@@ -1,8 +1,8 @@
-# Raisin (`package "grapes-t/raisin"`, `org.grapesnt.raisin`)
+# Raisin
 
-Декларативный UI-фреймворк для Android и плагинов **exteraGram / Telegram** на языке **GrapeLang (MandaLang)**.
+Декларативный UI-движок, написанный на **GrapeLang** для проектов на GrapeLang, работающих в среде **exteraGram**.
 
-Компилируется напрямую в Dalvik DEX (`manda.kdl` + `.mstub/abi.kdl`) с кросс-модульным DCE, zero-comment кодом и нулём предупреждений JADX.
+Пакет: `grapes-t/raisin` · Пространство имён: `org.grapesnt.raisin` · Сборка: Dalvik DEX (`manda.kdl` + `.mstub/abi.kdl`)
 
 ## Быстрый старт (новый плагин с GitHub)
 
