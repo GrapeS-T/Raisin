@@ -17,7 +17,7 @@ import com.exteragram.messenger:
         UniversalFragment$UniversalFragmentDelegate as PluginUniversalFragmentDelegate
 import java.lang:
     Boolean as JBool, CharSequence, Class as JClass, Integer as JInt, Runnable
-import java.util: Collections, HashMap
+import java.util: Collections, HashMap, HashSet
 import java.util.concurrent: ExecutorService, Executors
 import org.telegram:
     messenger: AndroidUtilities, NotificationCenter, UserConfig
@@ -26,7 +26,7 @@ import org.telegram:
         Components.ItemOptions
         LaunchActivity
 from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope
-from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.WeatherScreenController, WeatherUi._WUi
+from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.LocationsScreenController, WeatherUi.SearchScreenController, WeatherUi.WeatherScreenController, WeatherUi._WUi
 
 class _WeatherFragmentHost:
     frag: PluginUniversalFragment
@@ -53,6 +53,16 @@ class _WeatherFragmentHost:
             ExteraWeatherBridge.notifyDrawerRefresh()
         return null
 
+    sync fn onOpenLocsAction(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and self.frag != null and self.ctrl != null:
+            ExteraWeatherBridge.openLocations(self.frag, self.ctrl)
+        return null
+
+    sync fn onOpenSearchAction(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and self.frag != null and self.ctrl != null:
+            ExteraWeatherBridge.openSearch(self.frag, self.ctrl)
+        return null
+
     sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
         when javaMethod:
             "beforeCreateView":
@@ -71,7 +81,11 @@ class _WeatherFragmentHost:
 
                 val backRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onBackAction", self.fragScope, false) as? Runnable
                 val updRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onTempUpdated", self.fragScope, false) as? Runnable
+                val openLocsRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onOpenLocsAction", self.fragScope, false) as? Runnable
+                val openSearchRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onOpenSearchAction", self.fragScope, false) as? Runnable
                 val ctrl = WeatherScreenController(ctx, self.frag.getResourceProvider(), self.mediaDir, true, backRun, updRun)
+                ctrl.onOpenLocsCb = openLocsRun
+                ctrl.onOpenSearchCb = openSearchRun
                 self.ctrl = ctrl
                 ExteraWeatherBridge.activeFrag = self.frag
                 ExteraWeatherBridge.activeCtrl = ctrl
@@ -82,9 +96,120 @@ class _WeatherFragmentHost:
                 return rootView
             "onBackPressed", "onLongClick" -> return JBool.FALSE
             "onFragmentDestroy":
+                ExteraWeatherBridge.weatherFrags.remove(self.frag)
                 if ExteraWeatherBridge.activeFrag == self.frag:
                     ExteraWeatherBridge.activeFrag = null
                     ExteraWeatherBridge.activeCtrl = null
+                if self.ctrl != null:
+                    self.ctrl.dispose()
+                    self.ctrl = null
+                if self.fragScope != null:
+                    self.fragScope.dispose()
+                return null
+            "afterCreateView" -> return (args != null and args.length >= 1) ? args[0] : null
+            else -> return null
+
+class _LocationsFragmentHost:
+    frag: PluginUniversalFragment
+    fragScope: RaisinCallbackScope
+    owner: WeatherScreenController
+    ctrl: LocationsScreenController
+
+    init(frag: PluginUniversalFragment, owner: WeatherScreenController):
+        self.frag = frag
+        self.fragScope = RaisinCallbackScope()
+        self.owner = owner
+        self.ctrl = null
+
+    sync fn onCloseAction(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and self.frag != null:
+            try:
+                self.frag.finishFragment()
+            catch _e:
+                return null
+        return null
+
+    sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
+        when javaMethod:
+            "beforeCreateView":
+                guard self.frag != null else: return null
+                let ctx: Context = self.frag.getParentActivity()
+                if ctx == null:
+                    ctx = self.frag.getContext()
+                if ctx == null:
+                    ctx = ExteraWeatherBridge.appContext
+                guard ctx != null else: return null
+
+                val ab = self.frag.getActionBar()
+                if ab != null:
+                    ab.setAddToContainer(false)
+                MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
+
+                val closeRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onCloseAction", self.fragScope, false) as? Runnable
+                val ctrl = LocationsScreenController(ctx, self.frag.getResourceProvider(), self.owner, closeRun)
+                self.ctrl = ctrl
+                ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
+                val rootView = ctrl.getView()
+                MandaBridge.setField(self.frag, "fragmentView", rootView)
+                return rootView
+            "onBackPressed", "onLongClick" -> return JBool.FALSE
+            "onFragmentDestroy":
+                ExteraWeatherBridge.weatherFrags.remove(self.frag)
+                if self.ctrl != null:
+                    self.ctrl.dispose()
+                    self.ctrl = null
+                if self.fragScope != null:
+                    self.fragScope.dispose()
+                return null
+            "afterCreateView" -> return (args != null and args.length >= 1) ? args[0] : null
+            else -> return null
+
+class _SearchFragmentHost:
+    frag: PluginUniversalFragment
+    fragScope: RaisinCallbackScope
+    owner: WeatherScreenController
+    ctrl: SearchScreenController
+
+    init(frag: PluginUniversalFragment, owner: WeatherScreenController):
+        self.frag = frag
+        self.fragScope = RaisinCallbackScope()
+        self.owner = owner
+        self.ctrl = null
+
+    sync fn onCloseAction(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and self.frag != null:
+            try:
+                self.frag.finishFragment()
+            catch _e:
+                return null
+        return null
+
+    sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
+        when javaMethod:
+            "beforeCreateView":
+                guard self.frag != null else: return null
+                let ctx: Context = self.frag.getParentActivity()
+                if ctx == null:
+                    ctx = self.frag.getContext()
+                if ctx == null:
+                    ctx = ExteraWeatherBridge.appContext
+                guard ctx != null else: return null
+
+                val ab = self.frag.getActionBar()
+                if ab != null:
+                    ab.setAddToContainer(false)
+                MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
+
+                val closeRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onCloseAction", self.fragScope, false) as? Runnable
+                val ctrl = SearchScreenController(ctx, self.frag.getResourceProvider(), self.owner, closeRun)
+                self.ctrl = ctrl
+                ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
+                val rootView = ctrl.getView()
+                MandaBridge.setField(self.frag, "fragmentView", rootView)
+                return rootView
+            "onBackPressed", "onLongClick" -> return JBool.FALSE
+            "onFragmentDestroy":
+                ExteraWeatherBridge.weatherFrags.remove(self.frag)
                 if self.ctrl != null:
                     self.ctrl.dispose()
                     self.ctrl = null
@@ -156,23 +281,24 @@ class ExteraWeatherBridge:
     static volatile mainHandler: Handler = null
     static volatile activeFrag: PluginUniversalFragment = null
     static volatile activeCtrl: WeatherScreenController = null
+    static volatile weatherFrags: HashSet = HashSet()
 
     @main_thread
     @before(BaseFragment.isSupportEdgeToEdge, "()Z", 20)
     sync fn onWeatherFragEdgeToEdge(param: MethodHookParam) -> void:
-        if param.thisObject != null and param.thisObject == activeFrag:
+        if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JBool.TRUE)
 
     @main_thread
     @before(BaseFragment.drawEdgeNavigationBar, "()Z", 20)
     sync fn onWeatherFragDrawEdgeNav(param: MethodHookParam) -> void:
-        if param.thisObject != null and param.thisObject == activeFrag:
+        if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JBool.FALSE)
 
     @main_thread
     @before(BaseFragment.getNavigationBarColor, "()I", 20)
     sync fn onWeatherFragNavBarColor(param: MethodHookParam) -> void:
-        if param.thisObject != null and param.thisObject == activeFrag:
+        if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JInt.valueOf(0))
 
     static sync fn applyTransparentSystemBars(frag: BaseFragment) -> void:
@@ -202,9 +328,9 @@ class ExteraWeatherBridge:
     @main_thread
     @after(BaseFragment.onResume, "()V", 20)
     sync fn onWeatherFragResume(param: MethodHookParam) -> void:
-        if param.thisObject != null and param.thisObject == activeFrag:
-            applyTransparentSystemBars(activeFrag)
-            if activeCtrl != null:
+        if param.thisObject != null and weatherFrags.contains(param.thisObject):
+            applyTransparentSystemBars(param.thisObject as? BaseFragment)
+            if param.thisObject == activeFrag and activeCtrl != null:
                 activeCtrl.onResume()
 
     @main_thread
@@ -411,6 +537,7 @@ class ExteraWeatherBridge:
         try:
             val targetFrag = hostFrag != null ? hostFrag : LaunchActivity.getSafeLastFragment()
             val weatherFrag = PluginUniversalFragment()
+            weatherFrags.add(weatherFrag)
             val host = _WeatherFragmentHost(weatherFrag, mediaDirPath)
             weatherFrag.setDelegate(RaisinCallbacks.makeProxy(PluginUniversalFragmentDelegate.class, host, "onDelegate", host.fragScope, false) as? PluginUniversalFragmentDelegate)
             if targetFrag != null:
@@ -419,6 +546,28 @@ class ExteraWeatherBridge:
                 LaunchActivity.instance.presentFragment(weatherFrag)
         catch e:
             Log.e(TAG, "Failed presenting Weather fragment", e)
+
+    static sync fn openLocations(hostFrag: BaseFragment, owner: WeatherScreenController) -> void:
+        guard hostFrag != null and owner != null else: return
+        try:
+            val locsFrag = PluginUniversalFragment()
+            weatherFrags.add(locsFrag)
+            val host = _LocationsFragmentHost(locsFrag, owner)
+            locsFrag.setDelegate(RaisinCallbacks.makeProxy(PluginUniversalFragmentDelegate.class, host, "onDelegate", host.fragScope, false) as? PluginUniversalFragmentDelegate)
+            hostFrag.presentFragment(locsFrag)
+        catch e:
+            Log.e(TAG, "Failed presenting Locations fragment", e)
+
+    static sync fn openSearch(hostFrag: BaseFragment, owner: WeatherScreenController) -> void:
+        guard hostFrag != null and owner != null else: return
+        try:
+            val searchFrag = PluginUniversalFragment()
+            weatherFrags.add(searchFrag)
+            val host = _SearchFragmentHost(searchFrag, owner)
+            searchFrag.setDelegate(RaisinCallbacks.makeProxy(PluginUniversalFragmentDelegate.class, host, "onDelegate", host.fragScope, false) as? PluginUniversalFragmentDelegate)
+            hostFrag.presentFragment(searchFrag)
+        catch e:
+            Log.e(TAG, "Failed presenting Search fragment", e)
 
     static sync fn openWeatherFromPython() -> void = openWeather(null)
 
