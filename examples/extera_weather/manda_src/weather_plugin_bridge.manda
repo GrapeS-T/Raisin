@@ -250,6 +250,7 @@ class ExteraWeatherBridge:
     static BADGE_TAG: String = "extera_weather_temp_badge"
 
     static volatile installed: bool = false
+    static volatile attachedHookCount: i32 = 0
     static volatile suppressSave: bool = false
     static volatile appContext: Context = null
     static volatile drawerTitle: String = "Погода"
@@ -558,8 +559,9 @@ class ExteraWeatherBridge:
         if not MandaBridge.isHooksAttached():
             MandaBridge.installHooks()
             val attached = MandaBridge.attachHooks(cl)
+            attachedHookCount = attached
             installed = attached > 0
-            Log.i(TAG, f"Installed ExteraWeather native drawer hooks: {attached}")
+            Log.i(TAG, f"Installed ExteraWeather native drawer hooks: {attached} (backend={MandaBridge.getHookBackend()})")
         else:
             installed = true
 
@@ -601,10 +603,16 @@ class ExteraWeatherBridge:
         WeatherStore.clearMemCache()
         MandaBridge.unhookAll()
         installed = false
+        attachedHookCount = 0
         activeFrag = null
         activeCtrl = null
         appContext = null
         Log.i(TAG, "Unloaded ExteraWeather cleanly")
+
+    static sync fn getDebugSummary() -> String:
+        val backend = MandaBridge.getHookBackend()
+        val hasCtx = appContext != null
+        return f"installed={installed} hooks={attachedHookCount} backend={backend} ctx={hasCtx} media={mediaDirPath}"
 
     static sync fn mountForHost(ctx: Context, root: FrameLayout, rp: ResourcesProvider, mediaDir: String, liveMode: bool) -> WeatherScreenController:
         appContext = ctx.getApplicationContext()

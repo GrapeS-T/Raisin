@@ -16,13 +16,88 @@ from ui.settings import Divider, Header, Text
 
 BRIDGE_CLASS = "org.grapesnt.weather.ExteraWeatherBridge"
 GLOBAL_STATE_KEY = "_extera_weather_runtime_state"
+LOG_TAG = "[exteraWeather]"
 SCENES = ("clear_day", "clear_night", "cloudy", "overcast", "fog", "drizzle", "rain", "snow", "thunder")
 MEDIA_FILES = tuple((f"video/weather_{k}{ext}", f"weather_{k}{ext}") for k in SCENES for ext in ("_loop.mp4", "_poster.jpg"))
 
 
+def _app_log_lines(msg: str, level: str = "INFO") -> None:
+    """Emit each non-empty line separately to exteraGram android_utils.log so newlines are never truncated."""
+    prefix = f"{LOG_TAG} " if level == "INFO" else f"{LOG_TAG} [{level}] "
+    for raw_line in str(msg).splitlines():
+        line = raw_line.rstrip()
+        if line:
+            try:
+                app_log(f"{prefix}{line}")
+            except Exception:
+                pass
+
+
+def _unwrap_java_throwable(exc: Any):
+    """Unwrap Java InvocationTargetException / nested getCause() chains and return (root, full_stack_str)."""
+    chain = []
+    cur = exc
+    seen = set()
+    for _ in range(10):
+        if cur is None or id(cur) in seen:
+            break
+        seen.add(id(cur))
+        chain.append(cur)
+        nxt = None
+        for attr in ("getTargetException", "getCause"):
+            getter = getattr(cur, attr, None)
+            if callable(getter):
+                try:
+                    cand = getter()
+                    if cand is not None and cand is not cur:
+                        nxt = cand
+                        break
+                except Exception:
+                    pass
+        if nxt is None:
+            nxt = getattr(cur, "__cause__", None) or getattr(cur, "__context__", None)
+        cur = nxt
+
+    root = chain[-1] if chain else exc
+    java_stack = ""
+    try:
+        jlog = jclass("android.util.Log")
+        for item in reversed(chain):
+            try:
+                st = str(jlog.getStackTraceString(item) or "").strip()
+                if st:
+                    java_stack = st
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return root, java_stack
+
+
 def _fmt_err(e: Exception) -> str:
-    cause = getattr(e, "getCause", lambda: None)()
-    return f"{type(e).__name__}: {e}" + (f" | cause={cause}" if cause is not None else "")
+    root, _ = _unwrap_java_throwable(e)
+    base = f"{type(e).__name__}: {e}"
+    if root is not None and root is not e:
+        return f"{base} | root={type(root).__name__}: {root}"
+    return base
+
+
+def _log_exception(stage: str, exc: Exception, logger=None) -> None:
+    root, java_stack = _unwrap_java_throwable(exc)
+    summary = f"{stage}: {_fmt_err(exc)}"
+    _app_log_lines(summary, level="ERROR")
+    if java_stack:
+        _app_log_lines("Java stacktrace:\n" + java_stack, level="ERROR")
+    py_tb = traceback.format_exc()
+    if py_tb and py_tb.strip() != "NoneType: None":
+        _app_log_lines("Python traceback:\n" + py_tb, level="ERROR")
+    if logger is not None:
+        try:
+            full = summary + (f"\n{java_stack}" if java_stack else "") + (f"\n{py_tb}" if py_tb else "")
+            logger.error(full)
+        except Exception:
+            pass
 
 
 def _cleanup_previous_bridge(logger=None):
@@ -33,7 +108,9 @@ def _cleanup_previous_bridge(logger=None):
         inst, method = prev if isinstance(prev, tuple) and len(prev) == 2 else (None, prev)
         if method is not None:
             method.invoke(inst, jarray(JObject)([]))
+            _app_log_lines("Previous bridge unloaded cleanly", level="DEBUG")
     except Exception as e:
+        _app_log_lines(f"Previous bridge cleanup notice: {_fmt_err(e)}", level="WARN")
         if logger:
             logger.warning(f"Previous bridge cleanup notice: {e}")
     setattr(builtins, GLOBAL_STATE_KEY, None)
@@ -47,6 +124,7 @@ class ExteraWeatherPlugin(BasePlugin):
         self._bridge_cls = None
         self._m_on_unload = None
         self._m_open_weather = None
+        self._m_debug_summary = None
         self._load_gen = 0
 
     def on_plugin_load(self):
@@ -55,47 +133,67 @@ class ExteraWeatherPlugin(BasePlugin):
 
             self.ctx = ApplicationLoader.applicationContext
             if not self.ctx:
+                _app_log_lines("ApplicationContext is null, aborting load", level="ERROR")
                 self.logger.error("ApplicationContext is null, aborting")
                 return
 
             self._load_gen += 1
             gen = self._load_gen
 
-            loader = self._create_dex_loader(self._read_asset_bytes("dex/classes.dex"), self.ctx.getClassLoader())
+            dex_bytes = self._read_asset_bytes("dex/classes.dex")
+            dex_md5 = hashlib.md5(dex_bytes).hexdigest()[:10]
+            _app_log_lines(f"on_plugin_load gen={gen} dex={len(dex_bytes)}B md5={dex_md5}", level="DEBUG")
+
+            loader = self._create_dex_loader(dex_bytes, self.ctx.getClassLoader())
+            _app_log_lines(f"DexLoader={type(loader).__name__}", level="DEBUG")
+
             bridge_cls = loader.loadClass(BRIDGE_CLASS)
             obj_cls, str_cls = JClass.forName("java.lang.Object"), JClass.forName("java.lang.String")
 
             m_on_load = bridge_cls.getMethod("onLoad", jarray(JClass)([obj_cls, str_cls, str_cls]))
             m_on_unload = bridge_cls.getMethod("onUnload", jarray(JClass)([]))
             m_open_weather = bridge_cls.getMethod("openWeatherFromPython", jarray(JClass)([]))
+            try:
+                m_debug_summary = bridge_cls.getMethod("getDebugSummary", jarray(JClass)([]))
+            except Exception:
+                m_debug_summary = None
 
             media_dir = self._deploy_media_assets()
             drawer_title = str(strings("drawer_title") or "Погода")
             ctx_ref = self.ctx
+            _app_log_lines(f"Bridge resolved, scheduling UI attach (title='{drawer_title}', media='{media_dir}')", level="DEBUG")
 
             def _attach():
                 if self._load_gen != gen:
+                    _app_log_lines(f"Skipping stale UI attach gen={gen} (current={self._load_gen})", level="DEBUG")
                     return
                 try:
                     self._unload_sync()
                     _cleanup_previous_bridge(self.logger)
                     self._dex_loader, self._bridge_cls = loader, bridge_cls
                     self._m_on_unload, self._m_open_weather = m_on_unload, m_open_weather
+                    self._m_debug_summary = m_debug_summary
                     m_on_load.invoke(None, jarray(JObject)([ctx_ref, media_dir, drawer_title]))
                     setattr(builtins, GLOBAL_STATE_KEY, (None, m_on_unload))
-                    app_log("[exteraWeather] loaded OK")
-                except Exception:
-                    app_log(f"[exteraWeather] UI attach error:\n{traceback.format_exc()}")
+                    summary = ""
+                    if m_debug_summary is not None:
+                        try:
+                            summary = " | " + str(m_debug_summary.invoke(None, jarray(JObject)([])))
+                        except Exception:
+                            pass
+                    _app_log_lines(f"loaded OK{summary}")
+                except Exception as exc:
+                    _log_exception("UI attach error", exc, self.logger)
 
             run_on_ui_thread(_attach)
             self.logger.info(strings("loaded"))
-        except Exception:
-            self.logger.error(f"Failed to load exteraWeather:\n{traceback.format_exc()}")
-            app_log(f"[exteraWeather] Failed to load:\n{traceback.format_exc()}")
+        except Exception as exc:
+            _log_exception("Failed to load plugin", exc, self.logger)
             raise
 
     def on_plugin_unload(self):
         self._load_gen += 1
+        _app_log_lines(f"on_plugin_unload gen={self._load_gen}", level="DEBUG")
         run_on_ui_thread(lambda: (self._unload_sync(), _cleanup_previous_bridge(self.logger)))
         self.ctx = None
         self.logger.info(strings("unloaded"))
@@ -105,18 +203,20 @@ class ExteraWeatherPlugin(BasePlugin):
             try:
                 self._m_on_unload.invoke(None, jarray(JObject)([]))
             except Exception as e:
-                self.logger.warning(f"Unload notice: {e}")
-        self._bridge_cls = self._dex_loader = self._m_on_unload = self._m_open_weather = None
+                _log_exception("Unload error", e, self.logger)
+        self._bridge_cls = self._dex_loader = self._m_on_unload = self._m_open_weather = self._m_debug_summary = None
 
     def _open_weather_clicked(self, _view=None):
         if self._m_open_weather is None:
+            _app_log_lines("openWeather ignored: bridge not loaded", level="WARN")
             return
 
         def _launch():
             try:
+                _app_log_lines("Opening Weather screen...", level="DEBUG")
                 self._m_open_weather.invoke(None, jarray(JObject)([]))
             except Exception as e:
-                app_log(f"[exteraWeather] open error: {_fmt_err(e)}")
+                _log_exception("openWeather error", e, self.logger)
 
         run_on_ui_thread(_launch)
 
@@ -127,7 +227,7 @@ class ExteraWeatherPlugin(BasePlugin):
                 if frag is not None:
                     frag.presentFragment(jclass("com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity")())
             except Exception as e:
-                app_log(f"[exteraWeather] open nav settings error: {_fmt_err(e)}")
+                _log_exception("openNavSettings error", e, self.logger)
 
         run_on_ui_thread(_launch)
 
@@ -182,7 +282,7 @@ class ExteraWeatherPlugin(BasePlugin):
                     os.chmod(dest, 0o644)
             except Exception as e:
                 all_ok = False
-                app_log(f"[exteraWeather] media deploy warning for {rel_path}: {e}")
+                _app_log_lines(f"media deploy warning for {rel_path}: {_fmt_err(e)}", level="WARN")
         if all_ok:
             try:
                 with open(marker, "w") as mf:
@@ -199,6 +299,7 @@ class ExteraWeatherPlugin(BasePlugin):
             buf.position(0)
             return InMemoryDexClassLoader(buf, parent_loader)
         except Exception as e:
+            _app_log_lines(f"InMemoryDexClassLoader fallback -> DexClassLoader: {_fmt_err(e)}", level="WARN")
             self.logger.warning(f"InMemoryDexClassLoader fallback: {e}")
         return DexClassLoader(self._deploy_dex_bytes(dex_bytes), self.ctx.getDir("dex_opt", 0).getAbsolutePath(), None, parent_loader)
 
