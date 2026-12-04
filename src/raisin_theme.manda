@@ -196,6 +196,14 @@ class RaisinTheme:
             catch _e:
                 val _ = 0
             return Typeface.MONOSPACE
+        if weight == "light":
+            try:
+                val lightTf = Typeface.create("sans-serif-light", Typeface.NORMAL)
+                if lightTf != null:
+                    return lightTf
+            catch _el:
+                val _ = 0
+            return Typeface.DEFAULT
         val wantBold = (weight == "bold" or weight == "semibold" or weight == "medium") or ((weight == null or weight.length() == 0) and isStyleBold(styleName))
         if wantBold:
             try:
@@ -224,10 +232,10 @@ class RaisinTheme:
                 return ((0xFF << 24) | (rgb & 0x00FFFFFF))
             if len == 8:
                 val raw = JLong.parseLong(clean, 16)
-                val r = ((raw >> (24 as i64)) & (0xFF as i64)) as i32
-                val g = ((raw >> (16 as i64)) & (0xFF as i64)) as i32
-                val b = ((raw >> (8 as i64)) & (0xFF as i64)) as i32
-                val a = (raw & (0xFF as i64)) as i32
+                val a = ((raw >> (24 as i64)) & (0xFF as i64)) as i32
+                val r = ((raw >> (16 as i64)) & (0xFF as i64)) as i32
+                val g = ((raw >> (8 as i64)) & (0xFF as i64)) as i32
+                val b = (raw & (0xFF as i64)) as i32
                 return Color.argb(a, r, g, b)
         catch _e:
             return fallback
@@ -240,3 +248,4 @@ test "raisin theme font sizes and hex parsing":
     assert RaisinTheme.isStyleBold("title")
     assert not RaisinTheme.isStyleBold("body")
     assert RaisinTheme.parseHexColor("#2481cc", 0) == (0xFF2481CC as i32)
+    assert RaisinTheme.parseHexColor("#802481cc", 0) == (0x802481CC as i32)

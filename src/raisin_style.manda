@@ -15,6 +15,7 @@ class RaisinStyle:
     align: i32
     alignSelf: i32
     gravity: i32
+    layoutGravity: i32
 
     padL: f32
     padT: f32
@@ -28,6 +29,8 @@ class RaisinStyle:
 
     bgToken: String
     bgKey: i32
+    bgGradient: String
+    bgGradientDir: String
     fgToken: String
     fgKey: i32
     tintToken: String
@@ -41,6 +44,8 @@ class RaisinStyle:
     cornerBR: f32
     cornerBL: f32
     clipToBounds: bool
+    clipToPadding: bool
+    hasClipToPadding: bool
 
     shadowRadiusDp: f32
     opacity: f32
@@ -69,9 +74,16 @@ class RaisinStyle:
     strikethrough: bool
     underline: bool
     richTags: bool
+    textShadowRadiusDp: f32
+    textShadowDyDp: f32
+    textShadowColor: String
+    scaleType: String
+    plainInput: bool
+    hintColor: String
 
     hidden: bool
     disabled: bool
+    clickable: bool
     transitionKind: String
     springPreset: String
     staggerIndex: i32
@@ -100,6 +112,7 @@ class RaisinStyle:
         self.align = 0
         self.alignSelf = 0
         self.gravity = 0
+        self.layoutGravity = 0
         self.padL = 0.0f
         self.padT = 0.0f
         self.padR = 0.0f
@@ -110,6 +123,8 @@ class RaisinStyle:
         self.marB = 0.0f
         self.bgToken = ""
         self.bgKey = -1
+        self.bgGradient = ""
+        self.bgGradientDir = "tb"
         self.fgToken = ""
         self.fgKey = -1
         self.tintToken = ""
@@ -122,6 +137,8 @@ class RaisinStyle:
         self.cornerBR = -1.0f
         self.cornerBL = -1.0f
         self.clipToBounds = false
+        self.clipToPadding = true
+        self.hasClipToPadding = false
         self.shadowRadiusDp = 0.0f
         self.opacity = 1.0f
         self.offsetXDp = 0.0f
@@ -146,8 +163,15 @@ class RaisinStyle:
         self.strikethrough = false
         self.underline = false
         self.richTags = true
+        self.textShadowRadiusDp = 0.0f
+        self.textShadowDyDp = 0.0f
+        self.textShadowColor = ""
+        self.scaleType = ""
+        self.plainInput = false
+        self.hintColor = ""
         self.hidden = false
         self.disabled = false
+        self.clickable = false
         self.transitionKind = ""
         self.springPreset = "defaultSpatial"
         self.staggerIndex = 0
@@ -163,7 +187,7 @@ class RaisinStyle:
         return self.cornerTL >= 0.0f or self.cornerTR >= 0.0f or self.cornerBR >= 0.0f or self.cornerBL >= 0.0f
 
     sync fn hasBackground() -> bool:
-        return (self.bgToken != null and self.bgToken.length() > 0) or self.bgKey >= 0
+        return (self.bgToken != null and self.bgToken.length() > 0) or (self.bgGradient != null and self.bgGradient.length() > 0) or self.bgKey >= 0
 
     sync fn hasForeground() -> bool:
         return (self.fgToken != null and self.fgToken.length() > 0) or self.fgKey >= 0
@@ -190,6 +214,8 @@ class RaisinStyle:
         h = h * (31 as i64) + ((self.padB * 10.0f) as i64)
         h = h * (31 as i64) + (self.bgKey as i64)
         h = h * (31 as i64) + ((self.bgToken != null ? self.bgToken.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.bgGradient != null ? self.bgGradient.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.bgGradientDir != null ? self.bgGradientDir.hashCode() : 0) as i64)
         h = h * (31 as i64) + ((self.borderToken != null ? self.borderToken.hashCode() : 0) as i64)
         h = h * (31 as i64) + ((self.borderWidthDp * 10.0f) as i64)
         h = h * (31 as i64) + ((self.cornerRadiusDp * 10.0f) as i64)
@@ -198,6 +224,7 @@ class RaisinStyle:
         h = h * (31 as i64) + ((self.cornerBR * 10.0f) as i64)
         h = h * (31 as i64) + ((self.cornerBL * 10.0f) as i64)
         h = h * (31 as i64) + ((self.clipToBounds ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.clipToPadding ? 1 : 0) as i64)
         h = h * (31 as i64) + ((self.shadowRadiusDp * 10.0f) as i64)
         h = h * (31 as i64) + ((self.glassEnabled ? 1 : 0) as i64)
         h = h * (31 as i64) + ((self.glassPreset != null ? self.glassPreset.hashCode() : 0) as i64)
@@ -223,6 +250,12 @@ class RaisinStyle:
         h = h * (31 as i64) + ((self.strikethrough ? 1 : 0) as i64)
         h = h * (31 as i64) + ((self.underline ? 1 : 0) as i64)
         h = h * (31 as i64) + ((self.richTags ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.textShadowRadiusDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.textShadowDyDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.textShadowColor != null ? self.textShadowColor.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.scaleType != null ? self.scaleType.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.plainInput ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.hintColor != null ? self.hintColor.hashCode() : 0) as i64)
         h = h * (31 as i64) + ((self.widthDp * 10.0f) as i64)
         h = h * (31 as i64) + ((self.heightDp * 10.0f) as i64)
         h = h * (31 as i64) + (self.align as i64)

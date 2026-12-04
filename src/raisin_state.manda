@@ -117,7 +117,24 @@ class RaisinStore:
         if name == null:
             return RaisinValue.nullVal()
         val raw = self.slots.get(name) as? RaisinValue
-        return raw != null ? raw : RaisinValue.nullVal()
+        if raw != null:
+            return raw
+        val dot = name.indexOf(".")
+        if dot > 0:
+            val rootKey = name.substring(0, dot)
+            let cur = self.slots.get(rootKey) as? RaisinValue
+            if cur == null:
+                return RaisinValue.nullVal()
+            let pos = dot + 1
+            while pos <= name.length() and cur != null and not cur.isNull():
+                val nextDot = name.indexOf(".", pos)
+                val seg = nextDot >= 0 ? name.substring(pos, nextDot) : name.substring(pos)
+                cur = cur.getField(seg)
+                if nextDot < 0:
+                    break
+                pos = nextDot + 1
+            return cur != null ? cur : RaisinValue.nullVal()
+        return RaisinValue.nullVal()
 
     sync fn has(name: String) -> bool:
         if name == null:
@@ -192,6 +209,10 @@ class RaisinStore:
 
     sync fn setRecord(name: String, rec: RaisinRecord) -> bool:
         val lv = RaisinValue.ofRecord(rec)
+        return self.set(name, lv)
+
+    sync fn setObject(name: String, obj: Object) -> bool:
+        val lv = RaisinValue.ofObject(obj)
         return self.set(name, lv)
 
     sync fn toggle(name: String) -> bool:

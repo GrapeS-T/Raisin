@@ -97,14 +97,18 @@ object RaisinReconciler:
             if meta.binding != null:
                 meta.binding.node = node
                 meta.binding.store = store
+                meta.binding.rc = rc
             RaisinDebug.profIncReused()
         else:
             view = RaisinTelegramViews.createView(ctx, node, rc, store, scope)
-            val binding = RaisinTelegramViews.RaisinViewEventBinding(store, node)
+            val binding = RaisinTelegramViews.RaisinViewEventBinding(store, node, rc)
             meta = RaisinMountedMeta(node.kind, node.key, node.id, binding)
             view.setTag(TAG_MOUNTED, meta)
             isNew = true
             RaisinDebug.profIncCreated()
+
+        if node.id.length() > 0 and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
+            rc.registerSlot(node.id, view)
 
         val themeSame = (meta.lastThemeGen == rc.themeGeneration)
 
@@ -197,6 +201,7 @@ object RaisinReconciler:
         h = h * (31 as i64) + ((st.fillHeight ? 1 : 0) as i64)
         h = h * (31 as i64) + ((st.growWeight * 100.0f) as i64)
         h = h * (31 as i64) + (st.gravity as i64)
+        h = h * (31 as i64) + (st.layoutGravity as i64)
         h = h * (31 as i64) + (st.alignSelf as i64)
         h = h * (31 as i64) + ((st.marL * 10.0f) as i64)
         h = h * (31 as i64) + ((st.marT * 10.0f) as i64)
@@ -415,6 +420,11 @@ object RaisinReconciler:
                 h = AndroidUtilities.dp(44.0f)
             elif k == RaisinNode.KIND_DIVIDER:
                 h = 1
+            elif k == RaisinNode.KIND_SPACER:
+                if isHorizontal:
+                    h = 1
+                elif isVertical:
+                    w = 1
             elif k == RaisinNode.KIND_ANIMATED_TEXT:
                 val fDp = st.fontSizeDp > 0.0f ? st.fontSizeDp : RaisinTheme.fontSizeDp(st.fontStyle)
                 h = AndroidUtilities.dp(fDp + 10.0f)
@@ -429,12 +439,15 @@ object RaisinReconciler:
         if isZStack:
             val flp = FrameLayoutParams(w, h)
             flp.setMargins(ml, mt, mr, mb)
-            if st.gravity != 0:
-                flp.gravity = st.gravity
+            val zg = st.layoutGravity != 0 ? st.layoutGravity : st.gravity
+            if zg != 0:
+                flp.gravity = zg
             elif st.alignSelf == RaisinStyle.ALIGN_CENTER:
                 flp.gravity = Gravity.CENTER
             elif st.alignSelf == RaisinStyle.ALIGN_END:
                 flp.gravity = Gravity.BOTTOM | Gravity.RIGHT
+            elif st.alignSelf == RaisinStyle.ALIGN_START:
+                flp.gravity = Gravity.TOP | Gravity.LEFT
             return flp
 
         let weight = st.growWeight
@@ -448,8 +461,9 @@ object RaisinReconciler:
 
         val llp = LinearLayoutParams(w, h, weight)
         llp.setMargins(ml, mt, mr, mb)
-        if st.gravity != 0:
-            llp.gravity = st.gravity
+        val lg = st.layoutGravity != 0 ? st.layoutGravity : st.gravity
+        if lg != 0:
+            llp.gravity = lg
         elif st.alignSelf != RaisinStyle.ALIGN_UNSET:
             llp.gravity = RaisinTelegramViews.resolveGravity(st.alignSelf, isVertical)
         elif k == RaisinNode.KIND_SEGMENTS and isVertical:

@@ -128,6 +128,14 @@ object RaisinAnim:
     static sync fn springRotation(view: View, targetDeg: f32, preset: String = "defaultSpatial") -> SpringAnimation:
         return springProperty(view, DynamicAnimation.ROTATION, TAG_SPRING_RT, targetDeg, stiffnessFor(preset), dampingFor(preset), 0.25f)
 
+    static sync fn _animateFloat(view: View, prop: String, fromV: f32, toV: f32, dur: i64, delayMs: i64, interp: TimeInterpolator) -> void:
+        val vals: [f32] = [fromV, toV]
+        val anim = ObjectAnimator.ofFloat(view, prop, vals)
+        anim.setDuration(dur)
+        anim.setStartDelay(delayMs)
+        anim.setInterpolator(interp)
+        anim.start()
+
     static sync fn playEnter(
         view: View,
         transitionKind: String,
@@ -144,10 +152,12 @@ object RaisinAnim:
             view.setTranslationX(0.0f)
             return
 
-        val useSpring = springsPreferred() or transitionKind.startsWith("spring")
+        val forceCurve = (springPreset == "none" or springPreset == "quint")
+        val useSpring = (not forceCurve) and (springsPreferred() or transitionKind.startsWith("spring"))
         val preset = (springPreset != null and springPreset.length() > 0) ? springPreset : "defaultSpatial"
         val dur = durationMs > (0 as i64) ? durationMs : (280 as i64)
         val delayMs: i64 = staggerIndex > 0 ? ((staggerIndex as i64) * (42 as i64)) : (0 as i64)
+        val quint = curve("easeOutQuint")
 
         when transitionKind:
             "springPop", "pop", "scale", "springScale":
@@ -162,49 +172,48 @@ object RaisinAnim:
                     else:
                         startBlock.execute()
                 else:
-                    val interp = curve("easeOutQuint")
-                    val vA: [f32] = [0.0f, 1.0f]
-                    val vS: [f32] = [0.90f, 1.0f]
-                    val a1 = ObjectAnimator.ofFloat(view, "alpha", vA)
-                    val a2 = ObjectAnimator.ofFloat(view, "scaleX", vS)
-                    val a3 = ObjectAnimator.ofFloat(view, "scaleY", vS)
-                    a1.setDuration(dur)
-                    a2.setDuration(dur)
-                    a3.setDuration(dur)
-                    a1.setStartDelay(delayMs)
-                    a2.setStartDelay(delayMs)
-                    a3.setStartDelay(delayMs)
-                    a1.setInterpolator(interp)
-                    a2.setInterpolator(interp)
-                    a3.setInterpolator(interp)
-                    a1.start()
-                    a2.start()
-                    a3.start()
+                    _animateFloat(view, "alpha", 0.0f, 1.0f, dur, delayMs, quint)
+                    _animateFloat(view, "scaleX", 0.90f, 1.0f, dur, delayMs, quint)
+                    _animateFloat(view, "scaleY", 0.90f, 1.0f, dur, delayMs, quint)
 
-            "springSlideUp", "slide", "slideUp":
+            "springSlideUp", "slide", "slideUp", "fadeSlide", "fadeSlideUp":
                 val dy = AndroidUtilities.dpf2(22.0f)
                 view.setAlpha(0.0f)
                 view.setTranslationY(dy)
-                if useSpring:
+                if transitionKind.startsWith("fadeSlide"):
+                    view.setScaleX(0.96f)
+                    view.setScaleY(0.96f)
+                if useSpring and not transitionKind.startsWith("fadeSlide"):
                     val startBlock = RaisinSpringDelayRun(view, 2, preset)
                     if delayMs > (0 as i64):
                         view.postDelayed(startBlock.toRunnable(), delayMs)
                     else:
                         startBlock.execute()
                 else:
-                    val interp = curve("easeOutQuint")
-                    val vA: [f32] = [0.0f, 1.0f]
-                    val vY: [f32] = [dy, 0.0f]
-                    val a1 = ObjectAnimator.ofFloat(view, "alpha", vA)
-                    val a2 = ObjectAnimator.ofFloat(view, "translationY", vY)
-                    a1.setDuration(dur)
-                    a2.setDuration(dur)
-                    a1.setStartDelay(delayMs)
-                    a2.setStartDelay(delayMs)
-                    a1.setInterpolator(interp)
-                    a2.setInterpolator(interp)
-                    a1.start()
-                    a2.start()
+                    _animateFloat(view, "alpha", 0.0f, 1.0f, dur, delayMs, quint)
+                    _animateFloat(view, "translationY", dy, 0.0f, dur, delayMs, quint)
+                    if transitionKind.startsWith("fadeSlide"):
+                        _animateFloat(view, "scaleX", 0.96f, 1.0f, dur, delayMs, quint)
+                        _animateFloat(view, "scaleY", 0.96f, 1.0f, dur, delayMs, quint)
+
+            "slideX", "fadeSlideX":
+                val dx = AndroidUtilities.dpf2(14.0f)
+                view.setAlpha(0.0f)
+                view.setTranslationX(dx)
+                _animateFloat(view, "alpha", 0.0f, 1.0f, dur, delayMs, quint)
+                _animateFloat(view, "translationX", dx, 0.0f, dur, delayMs, quint)
+
+            "growX":
+                view.setPivotX(0.0f)
+                view.setScaleX(0.0f)
+                _animateFloat(view, "scaleX", 0.0f, 1.0f, dur, delayMs, quint)
+
+            "growY":
+                val lp = view.getLayoutParams()
+                val h = (lp != null and lp.height > 0) ? (lp.height as f32) : AndroidUtilities.dpf2(64.0f)
+                view.setPivotY(h)
+                view.setScaleY(0.0f)
+                _animateFloat(view, "scaleY", 0.0f, 1.0f, dur, delayMs, quint)
 
             "fade", "springFade":
                 view.setAlpha(0.0f)
@@ -215,12 +224,7 @@ object RaisinAnim:
                     else:
                         startBlock.execute()
                 else:
-                    val vA: [f32] = [0.0f, 1.0f]
-                    val a = ObjectAnimator.ofFloat(view, "alpha", vA)
-                    a.setDuration(dur)
-                    a.setStartDelay(delayMs)
-                    a.setInterpolator(curve("easeOutQuint"))
-                    a.start()
+                    _animateFloat(view, "alpha", 0.0f, 1.0f, dur, delayMs, quint)
             else -> val _ = 0
 
     static sync fn shakeError(view: View, shiftDp: f32 = 6.0f) -> void:

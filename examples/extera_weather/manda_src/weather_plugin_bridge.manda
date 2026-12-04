@@ -24,7 +24,7 @@ import org.telegram:
         ActionBar: BaseFragment, Theme$ResourcesProvider as ResourcesProvider
         Components.ItemOptions
         LaunchActivity
-from org.grapesnt.raisin import RaisinCallbacks, RaisinCallbackScope
+from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope
 from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.WeatherScreenController, WeatherUi._WUi
 
 class _WeatherFragmentHost:
@@ -291,11 +291,14 @@ class ExteraWeatherBridge:
             return
         val ctx = itemView.getContext()
         guard ctx != null else: return
-        val badge = _WUi.label(ctx, tempStr, 13.5f, 0xFF60A5FA as i32, true)
-        badge.setTag(BADGE_TAG)
+        val rv = Raisin.mountKdl(ctx, f"text \"{tempStr}\" id=\"badge\" size=13.5 bold=#true color=\"#FF60A5FA\" lines=1", null, null, false)
+        rv.setWrapContent(true)
+        val badgeTv = rv.findById("badge") as? TextView
+        if badgeTv != null:
+            badgeTv.setTag(BADGE_TAG)
         val lp = FrameLp(-2, -2, Gravity.RIGHT | Gravity.CENTER_VERTICAL)
         lp.rightMargin = _WUi.dp(18.0f)
-        itemView.addView(badge, lp)
+        itemView.addView(rv.getView(), lp)
 
     static sync fn resolveWeatherIconRes(ctx: Context) -> i32:
         guard ctx != null else: return 0

@@ -123,6 +123,7 @@ class RaisinNode:
     static KIND_GRAY_SECTION: i32 = 72
     static KIND_TG_ICON_SETTING: i32 = 73
 
+    static KIND_HEADER_FADE: i32 = 80
     static KIND_CUSTOM_VIEW: i32 = 90
 
     kind: i32
@@ -135,7 +136,9 @@ class RaisinNode:
     subtext: String
     placeholder: String
     iconRes: i32
+    iconName: String
     iconColor: i32
+    bitmapObj: Object
     lottieRes: i32
     lottieSizeDp: i32
     badgeCount: i32
@@ -180,7 +183,9 @@ class RaisinNode:
         self.subtext = ""
         self.placeholder = ""
         self.iconRes = 0
+        self.iconName = ""
         self.iconColor = 0
+        self.bitmapObj = null
         self.lottieRes = 0
         self.lottieSizeDp = 48
         self.badgeCount = 0
@@ -642,7 +647,7 @@ class RaisinNode:
             return false
         if self.minVal != other.minVal or self.maxVal != other.maxVal:
             return false
-        if self.iconRes != other.iconRes or self.iconColor != other.iconColor:
+        if self.iconRes != other.iconRes or self.iconName != other.iconName or self.iconColor != other.iconColor or self.bitmapObj != other.bitmapObj:
             return false
         if self.avatarId != other.avatarId or self.avatarTitle != other.avatarTitle:
             return false

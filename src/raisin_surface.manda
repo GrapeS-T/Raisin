@@ -2,11 +2,12 @@ module RaisinSurface alias org.grapesnt.raisin
 
 import android:
     graphics: Bitmap, Bitmap$Config as BitmapConfig, Canvas, RecordingCanvas
-    graphics.drawable: Drawable, GradientDrawable
+    graphics.drawable: Drawable, GradientDrawable, GradientDrawable$Orientation as GradientOrientation
     os: Build$VERSION as BuildVersion, SystemClock
     view: View, ViewGroup, ViewOutlineProvider, ViewTreeObserver$OnPreDrawListener as OnPreDrawListener
-import java.lang.Boolean as JBool
-import java.util.HashMap
+import com.exteragram.messenger.utils.ui.GlassUiHelper
+import java.lang: Boolean as JBool, Float as JFloat, Integer as JInt
+import java.util: ArrayList, HashMap
 import org.telegram:
     messenger: AndroidUtilities, LiteMode, NativeLoader, Utilities, utils.RenderNodeEffects, utils.ViewOutlineProviderImpl
     ui:
@@ -20,6 +21,7 @@ import org.telegram:
             blur3.utils.Blur3Utils
             chat.ViewPositionWatcher
     utils.glass: BaseFragmentSimpleGlass, GlassEngine
+    utils.glass.fade: GlassFadeBlurredDrawable, GlassFadeDirection, GlassFadeRangeParams, GlassFadeRangeParams$Gravity as FadeGravity
     utils.glass.source: GlassSource, GlassSourceBitmap, GlassSourceColor, GlassSourceRenderNode
 import .RaisinAnimations
 import .RaisinCallbackScope
@@ -28,18 +30,139 @@ import .RaisinDebug
 import .RaisinStyle
 import .RaisinTheme
 
+class _NeutralGlassColorProvider:
+    bgColor: i32
+
+    init(bgColor: i32):
+        self.bgColor = bgColor
+
+    sync fn onCall(javaMethod: String, args: [Object]) -> Object:
+        when javaMethod:
+            "getBackgroundColor" -> return JInt.valueOf(self.bgColor)
+            "getOutlineWidth", "getShadowDyOverride", "getShadowRadiusOverride" -> return JFloat.valueOf(0.0f)
+            "isDark" -> return JBool.TRUE
+            else -> return JInt.valueOf(0)
+
+class RaisinHeaderFade:
+    headerView: View
+    backdropView: View
+    contentView: View
+    headerSource: GlassSourceRenderNode
+    fadeDrawable: GlassFadeBlurredDrawable
+    overlayCol: GlassSourceColor
+    dirty: bool
+    disposed: bool
+
+    init(headerView: View, backdropView: View, contentView: View, overlayAlpha: i32 = 52):
+        self.headerView = headerView
+        self.backdropView = backdropView
+        self.contentView = contentView
+        self.headerSource = null
+        self.fadeDrawable = null
+        self.overlayCol = null
+        self.dirty = true
+        self.disposed = false
+        guard headerView != null else: return
+        try:
+            val ovCol = GlassSourceColor()
+            ovCol.setColor(0xFF000000 as i32)
+            self.overlayCol = ovCol
+
+            val hs = GlassSourceRenderNode(GlassSourceBitmap())
+            hs.setUnderSource(ovCol)
+            hs.noClip()
+            if BuildVersion.SDK_INT >= 31 and BuildVersion.SDK_INT < 33:
+                hs.setBlur(AndroidUtilities.dpf2(10.0f))
+            self.headerSource = hs
+
+            val fade = GlassFadeBlurredDrawable(hs as GlassSource)
+            if BuildVersion.SDK_INT >= 33:
+                val sigs: [f32] = [
+                    AndroidUtilities.dpf2(18.0f),
+                    AndroidUtilities.dpf2(16.0f),
+                    AndroidUtilities.dpf2(12.0f),
+                    AndroidUtilities.dpf2(6.5f),
+                    AndroidUtilities.dpf2(2.0f),
+                    0.0f
+                ]
+                fade.setProgressiveBlur(sigs)
+
+            fade.setDirection(GlassFadeDirection.TOP)
+            fade.setOverlayColorSource(ovCol)
+            fade.setOverlayAlpha(overlayAlpha)
+            fade.setOverlayOnlyAlpha(135)
+            fade.setMaskRange(GlassFadeRangeParams(AndroidUtilities.dp(44.0f), FadeGravity.START, 0, 0))
+            fade.setOverlayRange(GlassFadeRangeParams(AndroidUtilities.dp(64.0f), FadeGravity.START, 0, 0))
+            fade.setOverlayOnlyRange(GlassFadeRangeParams(AndroidUtilities.dp(50.0f), FadeGravity.START, 0, 0))
+            fade.setGradientProfile(GlassUiHelper.HEADER_FADE_ALPHAS, GlassUiHelper.HEADER_FADE_POSITIONS)
+            fade.setSourceOffset(0.0f, 0.0f)
+
+            self.fadeDrawable = fade
+            headerView.setBackground(fade as Drawable)
+        catch e:
+            RaisinDebug.e("RaisinBlur", "RaisinHeaderFade init failed", e)
+
+    sync fn updateRefs(backdropView: View, contentView: View) -> void:
+        if backdropView != null:
+            self.backdropView = backdropView
+        if contentView != null:
+            self.contentView = contentView
+        self.dirty = true
+
+    sync fn record(width: i32) -> void:
+        guard not self.disposed and self.headerSource != null and self.headerView != null and self.fadeDrawable != null else: return
+        guard self.headerView.getVisibility() == View.VISIBLE else: return
+        val hh = self.headerView.getHeight()
+        guard width > 0 and hh > 0 and not self.headerSource.inRecording() else: return
+        try:
+            val hrc: RecordingCanvas = self.headerSource.beginRecording(width, hh)
+            if hrc != null:
+                if self.backdropView != null:
+                    hrc.save()
+                    hrc.translate(self.backdropView.getX(), self.backdropView.getY())
+                    self.backdropView.draw(hrc)
+                    hrc.restore()
+                if self.contentView != null and self.contentView.getVisibility() == View.VISIBLE:
+                    hrc.save()
+                    hrc.translate(self.contentView.getX(), self.contentView.getY() - (self.contentView.getScrollY() as f32))
+                    self.contentView.draw(hrc)
+                    hrc.restore()
+                self.headerSource.endRecording()
+                self.fadeDrawable.buildDisplayList()
+                self.headerView.invalidate()
+                self.dirty = false
+        catch _e:
+            return
+
+    sync fn dispose() -> void:
+        self.disposed = true
+        if self.headerView != null:
+            try:
+                self.headerView.setBackground(null)
+            catch _e:
+                val _ = 0
+        self.headerView = null
+        self.backdropView = null
+        self.contentView = null
+        self.headerSource = null
+        self.fadeDrawable = null
+        self.overlayCol = null
+
 class RaisinGlassPreDrawRecorder:
     rootContainer: ViewGroup
     backdropView: View
     glassSource: GlassSourceRenderNode
     frostedSource: GlassSourceRenderNode
     bitmapFallback: GlassSourceBitmap
+    headerFade: RaisinHeaderFade
     downBmp: Bitmap
     blurBmp: Bitmap
     externalBitmapBlurTarget: Object
     externalBitmapBlurMethod: String
     loggedFirstFrame: bool
     dirty: bool
+    fastCapture: bool
+    paused: bool
     lastRecordMs: i64
     frameCount: i32
 
@@ -55,32 +178,66 @@ class RaisinGlassPreDrawRecorder:
         self.glassSource = glassSource
         self.frostedSource = frostedSource
         self.bitmapFallback = bitmapFallback
+        self.headerFade = null
         self.downBmp = null
         self.blurBmp = null
         self.externalBitmapBlurTarget = null
         self.externalBitmapBlurMethod = ""
         self.loggedFirstFrame = false
         self.dirty = true
+        self.fastCapture = false
+        self.paused = false
         self.lastRecordMs = 0 as i64
         self.frameCount = 0
 
     sync fn markDirty() -> void:
         self.dirty = true
+        if self.headerFade != null:
+            self.headerFade.dirty = true
+
+    sync fn forceRecordNow() -> void:
+        self.dirty = true
+        if self.headerFade != null:
+            self.headerFade.dirty = true
+        guard not self.paused and self.rootContainer != null and self.backdropView != null and self.rootContainer.isHardwareAccelerated() else: return
+        val now = SystemClock.uptimeMillis()
+        val minInterval = self.fastCapture ? (16 as i64) : (33 as i64)
+        if self.lastRecordMs == (0 as i64) or (now - self.lastRecordMs) >= minInterval:
+            val w = self.backdropView.getWidth()
+            val h = self.backdropView.getHeight()
+            if w > 0 and h > 0:
+                if self.glassSource != null and not self.glassSource.inRecording():
+                    try:
+                        val rc: RecordingCanvas = self.glassSource.beginRecording(w, h)
+                        if rc != null:
+                            self.backdropView.draw(rc)
+                            self.glassSource.endRecording()
+                            self.glassSource.invalidateDisplayListForDrawables()
+                    catch _e:
+                        val _ = 0
+                if self.headerFade != null:
+                    self.headerFade.record(self.rootContainer.getWidth())
+                self.lastRecordMs = now
+                self.dirty = false
 
     sync fn onPreDraw(javaMethod: String, args: [Object]) -> Object:
         if javaMethod != "onPreDraw":
             return JBool.TRUE
-        if self.rootContainer == null or self.backdropView == null:
+        if self.paused or self.rootContainer == null or self.backdropView == null:
             return JBool.TRUE
-        val w = self.rootContainer.getWidth()
-        val h = self.rootContainer.getHeight()
-        if w <= 0 or h <= 0:
+        val w = self.backdropView.getWidth()
+        val h = self.backdropView.getHeight()
+        val rw = self.rootContainer.getWidth()
+        if w <= 0 or h <= 0 or rw <= 0:
             return JBool.TRUE
         val hw = self.rootContainer.isHardwareAccelerated()
         val now = SystemClock.uptimeMillis()
         val needResize = (self.glassSource != null and self.glassSource.needUpdateDisplayList(w, h)) or (self.frostedSource != null and self.frostedSource.needUpdateDisplayList(w, h))
         val needInitial = self.lastRecordMs == (0 as i64) or needResize
-        if not needInitial and (not self.dirty or (now - self.lastRecordMs) < (33 as i64)):
+        val minInterval = self.fastCapture ? (16 as i64) : (33 as i64)
+        if not needInitial and (not self.dirty or (now - self.lastRecordMs) < minInterval):
+            if hw and self.headerFade != null and self.headerFade.dirty:
+                self.headerFade.record(rw)
             return JBool.TRUE
         if not self.loggedFirstFrame:
             self.loggedFirstFrame = true
@@ -140,6 +297,9 @@ class RaisinGlassPreDrawRecorder:
             catch e:
                 RaisinDebug.e("RaisinBlur", "Native GlassSourceBitmap fallback update failed", e)
 
+        if hw and self.headerFade != null:
+            self.headerFade.record(rw)
+
         self.lastRecordMs = now
         self.dirty = false
         self.frameCount = self.frameCount + 1
@@ -157,6 +317,9 @@ class RaisinRenderContext:
     preDrawListener: OnPreDrawListener
     positionWatcher: ViewPositionWatcher
     glassRoot: ViewGroup
+    backdropView: View
+    headerFade: RaisinHeaderFade
+    neutralProviders: HashMap
     liquidGlassAllowed: bool
     liveGlassActive: bool
     themeGeneration: i32
@@ -178,10 +341,57 @@ class RaisinRenderContext:
         self.preDrawListener = null
         self.positionWatcher = null
         self.glassRoot = null
+        self.backdropView = null
+        self.headerFade = null
+        self.neutralProviders = HashMap()
         self.liquidGlassAllowed = true
         self.liveGlassActive = (glassFactory != null)
         self.themeGeneration = 0
         self.viewSlots = HashMap()
+
+    sync fn markBackdropDirty() -> void:
+        if self.recorder != null:
+            self.recorder.markDirty()
+
+    sync fn requestGlassUpdate() -> void:
+        if self.recorder != null:
+            self.recorder.forceRecordNow()
+
+    sync fn setFastCapture(fast: bool) -> void:
+        if self.recorder != null:
+            self.recorder.fastCapture = fast
+            if fast:
+                self.recorder.markDirty()
+
+    sync fn setPaused(paused: bool) -> void:
+        if self.recorder != null:
+            self.recorder.paused = paused
+            if not paused:
+                self.recorder.markDirty()
+
+    sync fn onScrollSync() -> void:
+        if self.positionWatcher != null:
+            try:
+                self.positionWatcher.onPreDraw()
+            catch _e:
+                val _ = 0
+        if self.headerFade != null and self.glassRoot != null:
+            self.headerFade.dirty = true
+            if self.glassRoot.isHardwareAccelerated():
+                self.headerFade.record(self.glassRoot.getWidth())
+
+    sync fn attachHeaderFade(headerView: View, contentView: View = null, overlayAlpha: i32 = 52) -> void:
+        guard headerView != null else: return
+        if self.headerFade != null and self.headerFade.headerView == headerView:
+            self.headerFade.updateRefs(self.backdropView, contentView)
+            return
+        if self.headerFade != null:
+            self.headerFade.dispose()
+        val hf = RaisinHeaderFade(headerView, self.backdropView, contentView, overlayAlpha)
+        self.headerFade = hf
+        if self.recorder != null:
+            self.recorder.headerFade = hf
+            self.recorder.markDirty()
 
     sync fn registerSlot(name: String, view: View) -> RaisinRenderContext:
         if name != null and name.length() > 0:
@@ -236,6 +446,7 @@ class RaisinRenderContext:
 
             val glassSource = GlassSourceRenderNode(bmpFallback)
             glassSource.setUnderSource(staticColor)
+            glassSource.noClip()
             val glassRadPx = AndroidUtilities.dpf2(blurRadiusDp > 0.0f ? blurRadiusDp : 7.0f)
             if BuildVersion.SDK_INT >= 31:
                 if saturationBoost:
@@ -245,13 +456,15 @@ class RaisinRenderContext:
 
             val frostedSource = GlassSourceRenderNode(bmpFallback)
             frostedSource.setUnderSource(staticColor)
+            frostedSource.noClip()
             if BuildVersion.SDK_INT >= 31:
                 frostedSource.setBlur(AndroidUtilities.dpf2(36.0f))
 
+            val srcRootVg = (backdropView as? ViewGroup) != null ? (backdropView as? ViewGroup) : rootContainer
             val watcher = ViewPositionWatcher(rootContainer)
             val factory = BlurredBackgroundDrawableViewFactory(glassSource as GlassSource, frostedSource as GlassSource, staticColor as GlassSource)
-            factory.setSourceRootView(watcher, rootContainer)
-            factory.setLiquidGlassEffectAllowed(false)
+            factory.setSourceRootView(watcher, srcRootVg)
+            factory.setLiquidGlassEffectAllowed(true)
 
             val recorder = RaisinGlassPreDrawRecorder(rootContainer, backdropView, glassSource, frostedSource, bmpFallback)
             val listener = RaisinCallbacks.makeProxy(OnPreDrawListener.class, recorder, "onPreDraw", scope, false) as? OnPreDrawListener
@@ -265,6 +478,7 @@ class RaisinRenderContext:
             rc.preDrawListener = listener
             rc.positionWatcher = watcher
             rc.glassRoot = rootContainer
+            rc.backdropView = backdropView
             rc.glassFactory = factory
             rc.liquidGlassAllowed = true
             rc.liveGlassActive = true
@@ -392,6 +606,12 @@ class RaisinRenderContext:
                     vto.removeOnPreDrawListener(self.preDrawListener)
             catch _e:
                 val _ = 0
+        if self.headerFade != null:
+            self.headerFade.dispose()
+            self.headerFade = null
+        self.backdropView = null
+        self.glassRoot = null
+        self.recorder = null
         self.preDrawListener = null
 
     sync fn refreshGlassSettings() -> void:
@@ -406,11 +626,25 @@ class RaisinRenderContext:
         catch e:
             RaisinDebug.w("RaisinBlur", f"refreshGlassSettings notice: {e}")
 
+    sync fn resolveNeutralProvider(col: i32) -> BlurredBackgroundColorProvider:
+        val key = JInt.valueOf(col)
+        val cached = self.neutralProviders.get(key) as? BlurredBackgroundColorProvider
+        if cached != null:
+            return cached
+        val created = RaisinCallbacks.makeProxy(BlurredBackgroundColorProvider.class, _NeutralGlassColorProvider(col), "onCall", null, false) as? BlurredBackgroundColorProvider
+        if created != null:
+            self.neutralProviders.put(key, created)
+        return created
+
     sync fn resolveGlassProvider(preset: String) -> BlurredBackgroundColorProvider:
         val rp: ResourcesProvider = self.theme != null ? self.theme.rp : null
         val p = preset != null ? preset : "liquid"
         try:
             when p:
+                "neutral":
+                    return self.resolveNeutralProvider(0x2E000000 as i32)
+                "neutralActive":
+                    return self.resolveNeutralProvider(0x48000000 as i32)
                 "liquid", "panel", "sheet":
                     val alpha = self.theme.isDark() ? 0.30f : 0.34f
                     return BlurredBackgroundColorProviderThemed(rp, Theme.key_windowBackgroundWhite, alpha)
@@ -448,6 +682,8 @@ class RaisinRenderContext:
                 "button", "premium":
                     return BlurredBackgroundProviderImpl.premiumButton(rp)
                 else:
+                    if p.startsWith("#"):
+                        return self.resolveNeutralProvider(self.theme.resolveColor(p, 0x2E000000 as i32))
                     if self.glassColorProvider != null:
                         return self.glassColorProvider
                     return BlurredBackgroundProviderImpl.frostedSheet(rp)
@@ -571,6 +807,9 @@ object RaisinSurface:
             if st.padL != 0.0f or st.padT != 0.0f or st.padR != 0.0f or st.padB != 0.0f:
                 view.setPadding(dp(st.padL), dp(st.padT), dp(st.padR), dp(st.padB))
 
+        if st.hasClipToPadding and view is ViewGroup:
+            (view as ViewGroup).setClipToPadding(st.clipToPadding)
+
         if st.clipToBounds:
             val radDp = st.glassEnabled ? st.glassRadiusDp : resolveCornerRadiusDp(st, theme)
             if radDp >= 999.0f:
@@ -657,6 +896,29 @@ object RaisinSurface:
         view.setBackground(gd)
         return null
 
+    static sync fn parseGradientColors(spec: String, theme: RaisinTheme) -> [i32]:
+        if spec == null or spec.length() == 0:
+            return null
+        val list = ArrayList()
+        let start = 0
+        val n = spec.length()
+        while start <= n:
+            val comma = spec.indexOf(",", start)
+            val end = comma >= 0 ? comma : n
+            val part = spec.substring(start, end).trim()
+            if part.length() > 0:
+                list.add(JInt.valueOf(theme.resolveColor(part, 0)))
+            if comma < 0:
+                break
+            start = comma + 1
+        if list.size() < 2:
+            return null
+        val arr: [i32] = [i32; list.size()]
+        for i in 0..list.size():
+            val v = list.get(i) as? JInt
+            arr[i] = v != null ? v.intValue() : 0
+        return arr
+
     static sync fn applySolidOrRippleBackground(view: View, st: RaisinStyle, theme: RaisinTheme) -> void:
         let bgCol = 0
         if st.bgKey >= 0:
@@ -666,6 +928,26 @@ object RaisinSurface:
 
         val radDp = resolveCornerRadiusDp(st, theme)
         val radPx = dp(radDp)
+        val gradCols = parseGradientColors(st.bgGradient, theme)
+        if gradCols != null:
+            val orient = (st.bgGradientDir == "lr" or st.bgGradientDir == "horizontal") ? GradientOrientation.LEFT_RIGHT : GradientOrientation.TOP_BOTTOM
+            val gd = GradientDrawable(orient, gradCols)
+            gd.setShape(GradientDrawable.RECTANGLE)
+            if st.hasPerCornerRadii():
+                val baseR = radDp > 0.0f ? radDp : 0.0f
+                val tl = dpf(st.cornerTL >= 0.0f ? st.cornerTL : baseR)
+                val tr = dpf(st.cornerTR >= 0.0f ? st.cornerTR : baseR)
+                val br = dpf(st.cornerBR >= 0.0f ? st.cornerBR : baseR)
+                val bl = dpf(st.cornerBL >= 0.0f ? st.cornerBL : baseR)
+                val radii: [f32] = [tl, tl, tr, tr, br, br, bl, bl]
+                gd.setCornerRadii(radii)
+            elif radDp > 0.0f:
+                gd.setCornerRadius(dpf(radDp))
+            if st.hasBorder():
+                val bCol = theme.resolveColor(st.borderToken, theme.resolveToken("separator", 0x22000000))
+                gd.setStroke(dp(st.borderWidthDp), bCol)
+            view.setBackground(gd)
+            return
 
         if st.rippleEnabled and not st.hasBorder():
             val selCol = theme.resolveToken("selector", 0x1A000000)

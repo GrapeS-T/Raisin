@@ -17,10 +17,10 @@ project "MyPlugin" version="0.1.0" {
 }
 ```
 
-2. Подключи `Raisin` с GitHub (тег `v0.1.0`):
+2. Подключи `Raisin` с GitHub (тег `v0.2.0`):
 
 ```cmd
-manda add github.com/GrapeS-T/Raisin#v0.1.0
+manda add github.com/GrapeS-T/Raisin#v0.2.0
 ```
 
 Либо локально (если репозиторий клонирован рядом):
@@ -87,7 +87,7 @@ manda build
 ## Шоукейс и примеры
 
 - [`showcase/`](./showcase) — **ExteraWeather Live GPU Showcase** (скриншоты и GIF с Android 17 GPU).
-- [`examples/extera_weather`](./examples/extera_weather) — Исходники, конфиг `weather_config.kdl` и сборка `.elyx` плагина **ExteraWeather**.
+- [`examples/extera_weather`](./examples/extera_weather) — Исходники, конфиг `weather_config.kdl`, декларативный экран [`weather_ui.kdl`](./examples/extera_weather/manda_src/weather_ui.kdl) (KDL 2.0: `glass-card`, `glass-pill`, `header-fade`, `each`, `gradient`, `input`, `image`) и сборка `.elyx` плагина **ExteraWeather**.
 
 ## Сборка фреймворка
 

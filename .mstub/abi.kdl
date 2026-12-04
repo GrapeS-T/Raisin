@@ -11,6 +11,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "addChild" "(Lorg/grapesnt/raisin/KdlNode;)V"
         method "argAt" "(I)Lorg/grapesnt/raisin/RaisinValue;"
         method "getProp" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinValue;"
+        method "hasProp" "(Ljava/lang/String;)Z"
         method "propBool" "(Ljava/lang/String;Z)Z"
         method "propFloat" "(Ljava/lang/String;F)F"
         method "propInt" "(Ljava/lang/String;I)I"
@@ -438,14 +439,23 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "stateDefaults" "Ljava/util/HashMap;"
         field "stateOrder" "Ljava/util/ArrayList;"
         method "<init>" "()V"
-        method "applyKdlCommonStyle" "(Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/KdlNode;Lorg/grapesnt/raisin/RaisinStore;)V" static=#true
-        method "buildRaisinNodeFromKdl" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
-        method "evalKdlNode" "(Lorg/grapesnt/raisin/KdlNode;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/ArrayList;)V" static=#true
+        method "applyKdlCommonStyle" "(Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/KdlNode;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;)V" static=#true
+        method "buildRaisinNodeFromKdl" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
+        method "evalKdlNode" "(Lorg/grapesnt/raisin/KdlNode;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;Ljava/util/ArrayList;)V" static=#true
         method "evaluate" "(Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinNode;"
         method "initStore" "(Lorg/grapesnt/raisin/RaisinStore;)V"
-        method "interpolate" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;)Ljava/lang/String;" static=#true
-        method "resolveBoolProp" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Z)Z" static=#true
-        method "resolveDynamicValue" "(Lorg/grapesnt/raisin/RaisinValue;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinValue;" static=#true
+        method "interpolate" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;)Ljava/lang/String;" static=#true
+        method "lookupValue" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;)Lorg/grapesnt/raisin/RaisinValue;" static=#true
+        method "navBarDp" "()F" static=#true
+        method "parseGravitySpec" "(Ljava/lang/String;)I" static=#true
+        method "parseMetricDp" "(Ljava/lang/String;F)F" static=#true
+        method "propDynFloat" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;F)F" static=#true
+        method "propDynInt" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;I)I" static=#true
+        method "propDynStr" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "propDynValue" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;)Lorg/grapesnt/raisin/RaisinValue;" static=#true
+        method "resolveBoolProp" "(Lorg/grapesnt/raisin/KdlNode;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;ZLjava/util/HashMap;)Z" static=#true
+        method "resolveDynamicValue" "(Lorg/grapesnt/raisin/RaisinValue;Lorg/grapesnt/raisin/RaisinStore;Ljava/util/HashMap;)Lorg/grapesnt/raisin/RaisinValue;" static=#true
+        method "statusBarDp" "()F" static=#true
     }
     class "org/grapesnt/raisin/RaisinKdl$KdlParser" super="java/lang/Object" {
         field "errors" "Ljava/util/ArrayList;"
@@ -492,6 +502,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "KIND_GRAY_SECTION" "I" static=#true
         field "KIND_GRID" "I" static=#true
         field "KIND_GROUP" "I" static=#true
+        field "KIND_HEADER_FADE" "I" static=#true
         field "KIND_HSCROLL" "I" static=#true
         field "KIND_HSTACK" "I" static=#true
         field "KIND_IMAGE" "I" static=#true
@@ -534,6 +545,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "avatarTitle" "Ljava/lang/String;"
         field "badgeCount" "I"
         field "bindingSlot" "Ljava/lang/String;"
+        field "bitmapObj" "Ljava/lang/Object;"
         field "checked" "Z"
         field "children" "Ljava/util/ArrayList;"
         field "columns" "I"
@@ -544,6 +556,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "floatVal" "F"
         field "hasBadgeCount" "Z"
         field "iconColor" "I"
+        field "iconName" "Ljava/lang/String;"
         field "iconRes" "I"
         field "id" "Ljava/lang/String;"
         field "intVal" "I"
@@ -805,6 +818,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "setInitial" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinValue;)Lorg/grapesnt/raisin/RaisinStore;"
         method "setInt" "(Ljava/lang/String;I)Z"
         method "setList" "(Ljava/lang/String;Ljava/util/ArrayList;)Z"
+        method "setObject" "(Ljava/lang/String;Ljava/lang/Object;)Z"
         method "setRecord" "(Ljava/lang/String;Ljava/lang/Object;)Z"
         method "setString" "(Ljava/lang/String;Ljava/lang/String;)Z"
         method "toggle" "(Ljava/lang/String;)Z"
@@ -845,11 +859,15 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "align" "I"
         field "alignSelf" "I"
         field "animDurationMs" "I"
+        field "bgGradient" "Ljava/lang/String;"
+        field "bgGradientDir" "Ljava/lang/String;"
         field "bgKey" "I"
         field "bgToken" "Ljava/lang/String;"
         field "borderToken" "Ljava/lang/String;"
         field "borderWidthDp" "F"
+        field "clickable" "Z"
         field "clipToBounds" "Z"
+        field "clipToPadding" "Z"
         field "cornerBL" "F"
         field "cornerBR" "F"
         field "cornerRadiusDp" "F"
@@ -870,8 +888,11 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "glassRadiusDp" "F"
         field "gravity" "I"
         field "growWeight" "F"
+        field "hasClipToPadding" "Z"
         field "heightDp" "F"
         field "hidden" "Z"
+        field "hintColor" "Ljava/lang/String;"
+        field "layoutGravity" "I"
         field "lineLimit" "I"
         field "marB" "F"
         field "marL" "F"
@@ -889,10 +910,12 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "padL" "F"
         field "padR" "F"
         field "padT" "F"
+        field "plainInput" "Z"
         field "pressScale" "F"
         field "richTags" "Z"
         field "rippleEnabled" "Z"
         field "rotationDeg" "F"
+        field "scaleType" "Ljava/lang/String;"
         field "scaleX" "F"
         field "scaleY" "F"
         field "shadowRadiusDp" "F"
@@ -902,6 +925,9 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "staggerIndex" "I"
         field "strikethrough" "Z"
         field "textAlign" "I"
+        field "textShadowColor" "Ljava/lang/String;"
+        field "textShadowDyDp" "F"
+        field "textShadowRadiusDp" "F"
         field "tintKey" "I"
         field "tintToken" "Ljava/lang/String;"
         field "transitionKind" "Ljava/lang/String;"
@@ -931,6 +957,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "dpf" "(F)F" static=#true
         method "invalidateTree" "(Landroid/view/View;)V" static=#true
         method "isFrostedOnlyPreset" "(Ljava/lang/String;)Z" static=#true
+        method "parseGradientColors" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinTheme;)[I" static=#true
         method "playEnterTransition" "(Landroid/view/View;Ljava/lang/String;JLjava/lang/String;I)V" static=#true
         method "resolveCornerRadiusDp" "(Lorg/grapesnt/raisin/RaisinStyle;Lorg/grapesnt/raisin/RaisinTheme;)F" static=#true
     }
@@ -942,26 +969,47 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "downBmp" "Landroid/graphics/Bitmap;"
         field "externalBitmapBlurMethod" "Ljava/lang/String;"
         field "externalBitmapBlurTarget" "Ljava/lang/Object;"
+        field "fastCapture" "Z"
         field "frameCount" "I"
         field "frostedSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
         field "glassSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
+        field "headerFade" "Lorg/grapesnt/raisin/RaisinSurface$RaisinHeaderFade;"
         field "lastRecordMs" "J"
         field "loggedFirstFrame" "Z"
+        field "paused" "Z"
         field "rootContainer" "Landroid/view/ViewGroup;"
         method "<init>" "(Landroid/view/ViewGroup;Landroid/view/View;Lorg/telegram/utils/glass/source/GlassSourceRenderNode;Lorg/telegram/utils/glass/source/GlassSourceRenderNode;Lorg/telegram/utils/glass/source/GlassSourceBitmap;)V"
+        method "forceRecordNow" "()V"
         method "markDirty" "()V"
         method "onPreDraw" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
     }
+    class "org/grapesnt/raisin/RaisinSurface$RaisinHeaderFade" super="java/lang/Object" {
+        field "backdropView" "Landroid/view/View;"
+        field "contentView" "Landroid/view/View;"
+        field "dirty" "Z"
+        field "disposed" "Z"
+        field "fadeDrawable" "Lorg/telegram/utils/glass/fade/GlassFadeBlurredDrawable;"
+        field "headerSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
+        field "headerView" "Landroid/view/View;"
+        field "overlayCol" "Lorg/telegram/utils/glass/source/GlassSourceColor;"
+        method "<init>" "(Landroid/view/View;Landroid/view/View;Landroid/view/View;I)V"
+        method "dispose" "()V"
+        method "record" "(I)V"
+        method "updateRefs" "(Landroid/view/View;Landroid/view/View;)V"
+    }
     class "org/grapesnt/raisin/RaisinSurface$RaisinRenderContext" super="java/lang/Object" {
+        field "backdropView" "Landroid/view/View;"
         field "fallbackGlassFactory" "Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
         field "glassColorProvider" "Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;"
         field "glassFactory" "Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
         field "glassRoot" "Landroid/view/ViewGroup;"
+        field "headerFade" "Lorg/grapesnt/raisin/RaisinSurface$RaisinHeaderFade;"
         field "liquidGlassAllowed" "Z"
         field "liveBitmapFallback" "Lorg/telegram/utils/glass/source/GlassSourceBitmap;"
         field "liveFrostedSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
         field "liveGlassActive" "Z"
         field "liveGlassSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
+        field "neutralProviders" "Ljava/util/HashMap;"
         field "positionWatcher" "Lorg/telegram/ui/Components/chat/ViewPositionWatcher;"
         field "preDrawListener" "Landroid/view/ViewTreeObserver$OnPreDrawListener;"
         field "recorder" "Lorg/grapesnt/raisin/RaisinSurface$RaisinGlassPreDrawRecorder;"
@@ -969,16 +1017,23 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "themeGeneration" "I"
         field "viewSlots" "Ljava/util/HashMap;"
         method "<init>" "(Lorg/grapesnt/raisin/RaisinTheme;Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;)V"
+        method "attachHeaderFade" "(Landroid/view/View;Landroid/view/View;I)V"
         method "createLiveGlass" "(Lorg/grapesnt/raisin/RaisinTheme;Landroid/view/ViewGroup;Landroid/view/View;FZLorg/grapesnt/raisin/RaisinCallbackScope;)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
         method "createSnapshotGlass" "(Lorg/grapesnt/raisin/RaisinTheme;Landroid/view/ViewGroup;Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;F)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
         method "dispose" "()V"
         method "fromFragment" "(Lorg/telegram/ui/ActionBar/BaseFragment;)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
         method "getOrCreateGlassFactory" "()Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
+        method "markBackdropDirty" "()V"
+        method "onScrollSync" "()V"
         method "recaptureSnapshot" "(Landroid/view/View;)V"
         method "refreshGlassSettings" "()V"
         method "registerSlot" "(Ljava/lang/String;Landroid/view/View;)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;"
+        method "requestGlassUpdate" "()V"
         method "resolveGlassProvider" "(Ljava/lang/String;)Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;"
+        method "resolveNeutralProvider" "(I)Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;"
         method "resolveSlot" "(Ljava/lang/String;)Landroid/view/View;"
+        method "setFastCapture" "(Z)V"
+        method "setPaused" "(Z)V"
         method "unregisterSlot" "(Ljava/lang/String;)V"
     }
     class "org/grapesnt/raisin/RaisinTelegramViews" super="java/lang/Object" {
@@ -992,11 +1047,13 @@ manda-stub version=3 package="grapes-t/raisin" {
     }
     class "org/grapesnt/raisin/RaisinTelegramViews$RaisinViewEventBinding" super="java/lang/Object" {
         field "node" "Lorg/grapesnt/raisin/RaisinNode;"
+        field "rc" "Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
         field "suppressFeedback" "Z"
-        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;)V"
+        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)V"
         method "onClick" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
         method "onLongClick" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "onScrollChanged" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
         method "onSeekBarDelegate" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
         method "onStepSelected" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
         method "onSwitchChanged" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"

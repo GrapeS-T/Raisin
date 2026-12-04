@@ -37,6 +37,8 @@ class KdlNode:
         val v = self.args.get(idx) as? RaisinValue
         return v
 
+    sync fn hasProp(key: String) -> bool = self.props.containsKey(key)
+
     sync fn getProp(key: String) -> RaisinValue:
         val v = self.props.get(key) as? RaisinValue
         return v

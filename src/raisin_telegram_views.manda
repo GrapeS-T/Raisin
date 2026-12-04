@@ -2,12 +2,12 @@ module RaisinTelegramViews alias org.grapesnt.raisin
 
 import android:
     content.Context
-    graphics: Paint, Paint$FontMetricsInt as FontMetricsInt, PorterDuff$Mode as PorterDuffMode, PorterDuffColorFilter
+    graphics: Bitmap, Paint, Paint$FontMetricsInt as FontMetricsInt, PorterDuff$Mode as PorterDuffMode, PorterDuffColorFilter
     graphics.drawable: GradientDrawable, GradientDrawable$Orientation as GradientOrientation
     text: Editable, InputFilter, InputFilter$LengthFilter as LengthFilter, InputType, TextUtils$TruncateAt as TruncateAt, TextWatcher
     util.TypedValue
-    view: Gravity, HapticFeedbackConstants, View, View$OnClickListener as OnClickListener, View$OnLongClickListener as OnLongClickListener, ViewGroup
-    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, HorizontalScrollView, ImageView, LinearLayout, LinearLayout$LayoutParams as LinearLp, ScrollView, TextView
+    view: Gravity, HapticFeedbackConstants, View, View$OnClickListener as OnClickListener, View$OnLongClickListener as OnLongClickListener, View$OnScrollChangeListener as OnScrollChangeListener, ViewGroup
+    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, HorizontalScrollView, ImageView, ImageView$ScaleType as ImageScaleType, LinearLayout, LinearLayout$LayoutParams as LinearLp, ScrollView, TextView
 import com.exteragram.messenger: DividerStyle, ExteraConfig
 import com.exteragram.messenger.player.ui: WavySeekBar, WavySeekBar$Delegate as WavySeekBarDelegate
 import com.exteragram.messenger.preferences.components.HeaderSettingsCell
@@ -45,12 +45,19 @@ import .RaisinValue
 class RaisinViewEventBinding:
     store: RaisinStore
     node: RaisinNode
+    rc: RaisinSurface.RaisinRenderContext
     suppressFeedback: bool
 
-    init(store: RaisinStore, node: RaisinNode):
+    init(store: RaisinStore, node: RaisinNode, rc: RaisinSurface.RaisinRenderContext = null):
         self.store = store
         self.node = node
+        self.rc = rc
         self.suppressFeedback = false
+
+    sync fn onScrollChanged(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "onScrollChange" and self.rc != null:
+            self.rc.onScrollSync()
+        return null
 
     static sync fn runAction(act: RaisinAction, store: RaisinStore, newValue: RaisinValue = null) -> void:
         guard act != null else: return
@@ -338,6 +345,7 @@ object RaisinTelegramViews:
             RaisinNode.KIND_SCROLL:
                 val sv = ScrollView(ctx)
                 sv.setFillViewport(true)
+                sv.setVerticalScrollBarEnabled(false)
                 sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS)
                 val inner = LinearLayout(ctx)
                 inner.setOrientation(LinearLayout.VERTICAL)
@@ -409,6 +417,13 @@ object RaisinTelegramViews:
                 val rpv = RadialProgressView(ctx, rp)
                 return rpv
             RaisinNode.KIND_TEXT_FIELD:
+                if node.style.plainInput:
+                    val etPlain = EditTextBoldCursor(ctx)
+                    etPlain.setBackground(null)
+                    etPlain.setSingleLine(true)
+                    etPlain.setCursorWidth(1.5f)
+                    etPlain.setPadding(0, AndroidUtilities.dp(6.0f), 0, AndroidUtilities.dp(6.0f))
+                    return etPlain
                 val otc = OutlineTextContainerView(ctx, rp)
                 val et = EditTextBoldCursor(ctx)
                 et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f)
@@ -470,6 +485,10 @@ object RaisinTelegramViews:
                 return gsc
             RaisinNode.KIND_TG_ICON_SETTING:
                 return createIconSettingRow(ctx)
+            RaisinNode.KIND_HEADER_FADE:
+                val hf = View(ctx)
+                hf.setClickable(false)
+                return hf
             RaisinNode.KIND_CUSTOM_VIEW:
                 if node.customView != null:
                     val parent = node.customView.getParent() as? ViewGroup
@@ -556,6 +575,9 @@ object RaisinTelegramViews:
                     val fm = tv.getPaint().getFontMetricsInt()
                     val formatted = formatTelegramText(node.text, fm, st.richTags)
                     tv.setText(formatted)
+                    if st.textShadowRadiusDp > 0.0f:
+                        val shCol = st.textShadowColor.length() > 0 ? theme.resolveColor(st.textShadowColor, 0x55000000 as i32) : (0x55000000 as i32)
+                        tv.setShadowLayer(AndroidUtilities.dpf2(st.textShadowRadiusDp), 0.0f, AndroidUtilities.dpf2(st.textShadowDyDp), shCol)
             RaisinNode.KIND_ANIMATED_TEXT:
                 val atv = view as? AnimatedTextView
                 if atv != null:
@@ -574,14 +596,35 @@ object RaisinTelegramViews:
             RaisinNode.KIND_IMAGE:
                 val iv = view as? ImageView
                 if iv != null:
-                    if node.iconRes != 0:
-                        iv.setImageResource(node.iconRes)
+                    when st.scaleType:
+                        "centerCrop" -> iv.setScaleType(ImageScaleType.CENTER_CROP)
+                        "fitXY" -> iv.setScaleType(ImageScaleType.FIT_XY)
+                        "centerInside" -> iv.setScaleType(ImageScaleType.CENTER_INSIDE)
+                        else -> iv.setScaleType(ImageScaleType.FIT_CENTER)
+                    if node.bitmapObj != null:
+                        val bmp = node.bitmapObj as? Bitmap
+                        if bmp != null:
+                            iv.setImageBitmap(bmp)
+                    else:
+                        let resId = node.iconRes
+                        if resId == 0 and node.iconName != null and node.iconName.length() > 0:
+                            resId = iv.getContext().getResources().getIdentifier(node.iconName, "drawable", iv.getContext().getPackageName())
+                        if resId != 0:
+                            iv.setImageResource(resId)
                     if st.hasForeground() or st.hasTint() or node.iconColor != 0:
                         val tintCol = node.iconColor != 0 ? node.iconColor : (st.hasTint() ? theme.resolveColor(st.tintToken, 0) : resolveForeground(st, theme, "icon"))
                         if tintCol != 0:
-                            iv.setColorFilter(PorterDuffColorFilter(tintCol, PorterDuffMode.MULTIPLY))
+                            iv.setColorFilter(PorterDuffColorFilter(tintCol, PorterDuffMode.SRC_IN))
                         else:
                             iv.clearColorFilter()
+                    else:
+                        iv.clearColorFilter()
+            RaisinNode.KIND_SCROLL:
+                val sv = view as? ScrollView
+                if sv != null and isNew:
+                    val sl = RaisinCallbacks.makeProxy(OnScrollChangeListener.class, binding, "onScrollChanged", scope, false) as? OnScrollChangeListener
+                    if sl != null:
+                        sv.setOnScrollChangeListener(sl)
             RaisinNode.KIND_AVATAR, RaisinNode.KIND_STORY_RING:
                 val biv = view as? BackupImageView
                 if biv != null:
@@ -766,29 +809,35 @@ object RaisinTelegramViews:
                     if st.widthDp > 0.0f:
                         rpv.setSize(AndroidUtilities.dp(st.widthDp))
             RaisinNode.KIND_TEXT_FIELD:
+                let et: EditTextBoldCursor = view as? EditTextBoldCursor
                 val otc = view as? OutlineTextContainerView
                 if otc != null:
                     otc.updateColors()
                     otc.setText(node.placeholder)
-                    val et = otc.getAttachedEditText() as? EditTextBoldCursor
-                    if et != null:
-                        val txtCol = resolveForeground(st, theme, "text")
-                        et.setTextColor(txtCol)
-                        et.setHintColor(theme.resolveToken("hint", 0xFF8E8E93 as i32))
-                        et.setCursorColor(theme.resolveToken("accent", 0xFF2481CC as i32))
-                        if node.secureInput:
-                            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD)
-                        if node.maxChars > 0:
-                            val filters: [InputFilter] = [LengthFilter(node.maxChars)]
-                            et.setFilters(filters)
-                        val curText = et.getText() != null ? et.getText().toString() : ""
-                        if curText != node.text:
-                            et.setText(node.text)
-                            et.setSelection(node.text.length())
-                        if isNew:
-                            val tw = RaisinCallbacks.makeProxy(TextWatcher.class, binding, "onTextWatched", scope, false) as? TextWatcher
-                            if tw != null:
-                                et.addTextChangedListener(tw)
+                    et = otc.getAttachedEditText() as? EditTextBoldCursor
+                if et != null:
+                    val txtCol = st.hasForeground() ? resolveForeground(st, theme, "text") : (st.plainInput ? (0xFFFFFFFF as i32) : resolveForeground(st, theme, "text"))
+                    et.setTextColor(txtCol)
+                    val hCol = (st.hintColor != null and st.hintColor.length() > 0) ? theme.resolveColor(st.hintColor, 0x88FFFFFF as i32) : theme.resolveToken("hint", 0xFF8E8E93 as i32)
+                    et.setHintColor(hCol)
+                    et.setCursorColor(st.plainInput ? txtCol : theme.resolveToken("accent", 0xFF2481CC as i32))
+                    if st.fontSizeDp > 0.0f:
+                        et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, st.fontSizeDp)
+                    if st.plainInput and node.placeholder.length() > 0:
+                        et.setHint(node.placeholder)
+                    if node.secureInput:
+                        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                    if node.maxChars > 0:
+                        val filters: [InputFilter] = [LengthFilter(node.maxChars)]
+                        et.setFilters(filters)
+                    val curText = et.getText() != null ? et.getText().toString() : ""
+                    if curText != node.text:
+                        et.setText(node.text)
+                        et.setSelection(node.text.length())
+                    if isNew:
+                        val tw = RaisinCallbacks.makeProxy(TextWatcher.class, binding, "onTextWatched", scope, false) as? TextWatcher
+                        if tw != null:
+                            et.addTextChangedListener(tw)
             RaisinNode.KIND_SEARCH_FIELD:
                 val fsf = view as? FragmentSearchField
                 if fsf != null:
@@ -947,6 +996,10 @@ object RaisinTelegramViews:
                         hsc.imageView.setAutoRepeat(true)
                         hsc.imageView.setAnimation(node.lottieRes, sz, sz)
                         hsc.imageView.playAnimation()
+            RaisinNode.KIND_HEADER_FADE:
+                val targetContent = node.slotViewName.length() > 0 ? rc.resolveSlot(node.slotViewName) : null
+                val alpha = node.intVal > 0 ? node.intVal : 52
+                rc.attachHeaderFade(view, targetContent, alpha)
             else -> val _ = 0
 
         val needsClick = node.onTapAction != null or k == RaisinNode.KIND_TG_SWITCH_ROW or k == RaisinNode.KIND_TG_CHECK_ROW or k == RaisinNode.KIND_TOGGLE or k == RaisinNode.KIND_CHECKBOX or k == RaisinNode.KIND_RADIO
@@ -955,6 +1008,8 @@ object RaisinTelegramViews:
             if cl != null:
                 view.setClickable(true)
                 view.setOnClickListener(cl)
+        elif isNew and st.clickable:
+            view.setClickable(true)
         if isNew and node.onLongPressAction != null:
             val lcl = RaisinCallbacks.makeProxy(OnLongClickListener.class, binding, "onLongClick", scope, false) as? OnLongClickListener
             if lcl != null:
@@ -964,4 +1019,4 @@ object RaisinTelegramViews:
         binding.suppressFeedback = false
 
     static sync fn ownsBackground(kind: i32) -> bool:
-        return kind == RaisinNode.KIND_BUTTON or kind == RaisinNode.KIND_CIRCLE or kind == RaisinNode.KIND_DIVIDER or kind == RaisinNode.KIND_DIVIDER_CELL or kind == RaisinNode.KIND_GRAY_SECTION or kind == RaisinNode.KIND_SEGMENTS or kind == RaisinNode.KIND_SEARCH_FIELD or kind == RaisinNode.KIND_TEXT_FIELD or kind == RaisinNode.KIND_TG_SHADOW or kind == RaisinNode.KIND_TG_FOOTER
+        return kind == RaisinNode.KIND_BUTTON or kind == RaisinNode.KIND_CIRCLE or kind == RaisinNode.KIND_DIVIDER or kind == RaisinNode.KIND_DIVIDER_CELL or kind == RaisinNode.KIND_GRAY_SECTION or kind == RaisinNode.KIND_SEGMENTS or kind == RaisinNode.KIND_SEARCH_FIELD or kind == RaisinNode.KIND_TEXT_FIELD or kind == RaisinNode.KIND_TG_SHADOW or kind == RaisinNode.KIND_TG_FOOTER or kind == RaisinNode.KIND_HEADER_FADE
