@@ -65,7 +65,7 @@ zstack fillWidth=#true fillHeight=#true {
                 }
             }
 
-            glass-card key="hourly-${cityKey}" preset="neutral" radius=22 paddingH=18 paddingV=16 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=420 {
+            glass-card key="hourly-${cityKey}" preset="neutralFrosted" radius=22 paddingH=18 paddingV=16 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=420 {
                 text "${summaryText}" size=13.5 color="#E6FFFFFF" fillWidth=#true
                 rect bg="#24FFFFFF" height=1 fillWidth=#true marginV=12
                 hscroll fillWidth=#true spacing=6 {
@@ -79,7 +79,7 @@ zstack fillWidth=#true fillHeight=#true {
                 }
             }
 
-            glass-card key="daily-${cityKey}" preset="neutral" radius=22 padL=18 padT=16 padR=18 padB=12 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=1 {
+            glass-card key="daily-${cityKey}" preset="neutralFrosted" radius=22 padL=18 padT=16 padR=18 padB=12 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=1 {
                 text "ПРОГНОЗ НА 7 ДНЕЙ" size=11.5 bold=#true color="#B0FFFFFF" marB=8 fillWidth=#true
                 each "daily" as="dp" {
                     vstack key="dy-${cityKey}-${index}" spacing=0 fillWidth=#true {
@@ -113,7 +113,7 @@ zstack fillWidth=#true fillHeight=#true {
             }
 
             hstack fillWidth=#true spacing=12 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=2 {
-                glass-card key="m-wind-${cityKey}" preset="neutral" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
+                glass-card key="m-wind-${cityKey}" preset="neutralFrosted" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
                     hstack fillWidth=#true gravity="centerVertical" spacing=6 {
                         image icon="msg_location_solar" size=16 tint="#FFFFFFFF"
                         text "ВЕТЕР" size=11.5 bold=#true color="#B8FFFFFF" lines=1
@@ -121,7 +121,7 @@ zstack fillWidth=#true fillHeight=#true {
                     text "${windVal}" size=23 bold=#true color="#FFFFFFFF" lines=1 marT=10
                     text "${windSub}" size=12.5 color="#CCFFFFFF" lines=1 marT=6
                 }
-                glass-card key="m-hum-${cityKey}" preset="neutral" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
+                glass-card key="m-hum-${cityKey}" preset="neutralFrosted" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
                     hstack fillWidth=#true gravity="centerVertical" spacing=6 {
                         image icon="menu_night_mode_24_solar" size=16 tint="#FFFFFFFF"
                         text "ВЛАЖНОСТЬ" size=11.5 bold=#true color="#B8FFFFFF" lines=1
@@ -132,7 +132,7 @@ zstack fillWidth=#true fillHeight=#true {
             }
 
             hstack fillWidth=#true spacing=12 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=3 {
-                glass-card key="m-press-${cityKey}" preset="neutral" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
+                glass-card key="m-press-${cityKey}" preset="neutralFrosted" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
                     hstack fillWidth=#true gravity="centerVertical" spacing=6 {
                         image icon="extera_outline_solar" size=16 tint="#FFFFFFFF"
                         text "ДАВЛЕНИЕ" size=11.5 bold=#true color="#B8FFFFFF" lines=1
@@ -140,7 +140,7 @@ zstack fillWidth=#true fillHeight=#true {
                     text "${pressureVal}" size=23 bold=#true color="#FFFFFFFF" lines=1 marT=10
                     text "${pressureSub}" size=12.5 color="#CCFFFFFF" lines=1 marT=6
                 }
-                glass-card key="m-extra-${cityKey}" preset="neutral" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
+                glass-card key="m-extra-${cityKey}" preset="neutralFrosted" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
                     hstack fillWidth=#true gravity="centerVertical" spacing=6 {
                         image icon="menu_day_mode_solar" size=16 tint="#FFFFFFFF"
                         text "${metric4Title}" size=11.5 bold=#true color="#B8FFFFFF" lines=1
@@ -150,7 +150,7 @@ zstack fillWidth=#true fillHeight=#true {
                 }
             }
 
-            glass-card key="precip-${cityKey}" preset="neutral" radius=22 paddingH=18 paddingV=16 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=4 {
+            glass-card key="precip-${cityKey}" preset="neutralFrosted" radius=22 paddingH=18 paddingV=16 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=4 {
                 text "ОСАДКИ ПО ЧАСАМ" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
                 text "${precipDesc}" size=13 color="#CCFFFFFF" fillWidth=#true marT=4
                 hstack fillWidth=#true gravity="bottom" spacing=0 marT=14 {
@@ -166,7 +166,7 @@ zstack fillWidth=#true fillHeight=#true {
                 }
             }
 
-            glass-card key="aqi-${cityKey}" preset="neutral" radius=22 padL=18 padT=16 padR=18 padB=18 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=5 {
+            glass-card key="aqi-${cityKey}" preset="neutralFrosted" radius=22 padL=18 padT=16 padR=18 padB=18 spacing=0 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=5 {
                 text "КАЧЕСТВО ВОЗДУХА" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
                 text "${aqiTitle}" size=22 bold=#true color="#FFFFFFFF" fillWidth=#true marT=6
                 text "${aqiDesc}" size=13 color="#CCFFFFFF" fillWidth=#true marB=12
@@ -180,7 +180,7 @@ zstack fillWidth=#true fillHeight=#true {
                 }
             }
 
-            glass-card key="sun-${cityKey}" preset="neutral" radius=22 padL=18 padT=16 padR=18 padB=18 spacing=0 transition="fadeSlide" spring="quint" animDuration=430 stagger=6 {
+            glass-card key="sun-${cityKey}" preset="neutralFrosted" radius=22 padL=18 padT=16 padR=18 padB=18 spacing=0 transition="fadeSlide" spring="quint" animDuration=430 stagger=6 {
                 hstack fillWidth=#true gravity="centerVertical" marB=8 spacing=0 {
                     text "СОЛНЦЕ И ГОРИЗОНТ" size=11.5 bold=#true color="#B0FFFFFF" grow=1
                     text "${daylightStr}" size=11.5 color="#B8FFFFFF"
@@ -313,13 +313,13 @@ zstack fillWidth=#true fillHeight=#true {
             text "${searchStatus}" size=11.5 bold=#true color="#99FFFFFF" marB=10 fillWidth=#true
             scroll fillWidth=#true grow=1 spacing=10 {
                 unless "hasSearchResults" {
-                    glass-card key="search-empty" preset="neutral" radius=18 paddingH=18 paddingV=20 {
+                    glass-card key="search-empty" preset="neutralFrosted" radius=18 paddingH=18 paddingV=20 {
                         text "${searchEmptyMsg}" size=14 color="#B8FFFFFF" fillWidth=#true
                     }
                 }
                 if "hasSearchResults" {
                     each "searchResults" as="res" {
-                        glass-card key="sr-${index}-${res.name}" preset="neutral" radius=18 paddingH=16 paddingV=14 onTap="add_res" payload="${index}" pressScale=0.97 transition="fadeSlide" spring="quint" stagger=@index animDuration=320 {
+                        glass-card key="sr-${index}-${res.name}" preset="neutralFrosted" radius=18 paddingH=16 paddingV=14 onTap="add_res" payload="${index}" pressScale=0.97 transition="fadeSlide" spring="quint" stagger=@index animDuration=320 {
                             hstack fillWidth=#true gravity="centerVertical" spacing=0 {
                                 zstack width=36 height=36 radius=18 bg="#22FFFFFF" marR=12 {
                                     image icon="msg_location_solar" size=18 tint="#FFFFFFFF" alignSelf="center"

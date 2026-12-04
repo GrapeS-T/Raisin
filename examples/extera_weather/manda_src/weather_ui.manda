@@ -491,7 +491,7 @@ class _VideoPlayerController:
         if self.awaitingDissolve and slot == self.incomingSlot and slot.playFrames >= 2:
             self._startDissolve()
         val now = SystemClock.uptimeMillis()
-        val interval = self.dissolveAnim != null ? (16 as i64) : (33 as i64)
+        val interval = self.dissolveAnim != null ? (32 as i64) : (80 as i64)
         if (now - self.lastInvalidMs) >= interval:
             self.lastInvalidMs = now
             if self.raisinRc != null:
@@ -800,7 +800,7 @@ class WeatherScreenController:
         let dispH = dm.heightPixels > 0 ? dm.heightPixels : 2400
         if AndroidUtilities.displaySize != null and AndroidUtilities.displaySize.y > dispH:
             dispH = AndroidUtilities.displaySize.y
-        val overscanY = _WUi.dp(WeatherConfig.glassFloat("overscan-dp", 240.0f))
+        val overscanY = _WUi.dp(WeatherConfig.glassFloat("overscan-dp", 0.0f))
         val fullBackdropH = dispH + _WUi.sbHeight() + _WUi.navHeight() + (overscanY * 2)
         val initScene = self._resolveInitialSceneKey()
 
@@ -1048,7 +1048,7 @@ class WeatherScreenController:
 
             val sub = city.subtitle()
             val subText = isActive ? (sub.length() > 0 ? f"Текущий · {sub}" : "Текущий") : sub
-            val rec = RaisinRecord.create().putString("key", city.idKey()).putString("preset", isActive ? "neutralActive" : "neutral").putString("name", city.name).putBool("isActive", isActive).putBool("hasSub", subText.length() > 0).putString("sub", subText).putString("subColor", isActive ? "#E6FFFFFF" : "#A8FFFFFF").putString("condIcon", isRainy ? "menu_night_mode_24_solar" : "menu_day_mode_solar").putString("cond", condStr).putString("temp", tempStr).putString("hiLo", hiLoStr).putBool("canDelete", count > 1 and not isActive)
+            val rec = RaisinRecord.create().putString("key", city.idKey()).putString("preset", isActive ? "neutralActive" : "neutralFrosted").putString("name", city.name).putBool("isActive", isActive).putBool("hasSub", subText.length() > 0).putString("sub", subText).putString("subColor", isActive ? "#E6FFFFFF" : "#A8FFFFFF").putString("condIcon", isRainy ? "menu_night_mode_24_solar" : "menu_day_mode_solar").putString("cond", condStr).putString("temp", tempStr).putString("hiLo", hiLoStr).putBool("canDelete", count > 1 and not isActive)
             list.add(RaisinValue.ofRecord(rec))
         self.store.setList("cityCards", list)
         self.store.flushNow()
