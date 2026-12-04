@@ -32,7 +32,7 @@ manda add --path ../Raisin
 3. Напиши модуль плагина в `src/plugin.manda` без Java-импортов через `$`:
 
 ```manda
-module MyPlugin alias org.grapesnt.myplugin
+module MyPluginBridge alias org.grapesnt.myplugin
 
 import android.content.Context
 from org.grapesnt.raisin import Raisin, RaisinKdl, RaisinStore, KdlNode
