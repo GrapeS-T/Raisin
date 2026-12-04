@@ -1,0 +1,491 @@
+module RaisinUniversalList alias org.grapesnt.raisin
+
+import android:
+    content.Context
+    view.View
+import com.exteragram.messenger: DividerStyle, ExteraConfig
+import java.lang: Boolean as JBoolean, Integer as JInt
+import java.util.ArrayList
+import org.telegram:
+    messenger: AndroidUtilities, UserConfig
+    messenger: Utilities$Callback as Callback1, Utilities$Callback2 as Callback2, Utilities$Callback5 as Callback5, Utilities$Callback5Return as Callback5Return
+    ui:
+        ActionBar: Theme, Theme$ResourcesProvider as ResourcesProvider
+        Components: UItem, UniversalAdapter, UniversalRecyclerView
+        SettingsActivity$SettingCell$Factory as SettingCellFactory
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinDebug
+import .RaisinStore
+import .RaisinValue
+
+class RaisinListEntry:
+    static TYPE_HEADER: i32 = 1
+    static TYPE_ANIMATED_HEADER: i32 = 2
+    static TYPE_BUTTON: i32 = 3
+    static TYPE_SETTINGS: i32 = 4
+    static TYPE_CHECK: i32 = 5
+    static TYPE_RADIO: i32 = 6
+    static TYPE_SHADOW: i32 = 7
+    static TYPE_SPACE: i32 = 8
+    static TYPE_FLICKER: i32 = 9
+    static TYPE_SLIDER: i32 = 10
+    static TYPE_CUSTOM: i32 = 11
+    static TYPE_SECTION_START: i32 = 12
+    static TYPE_SECTION_END: i32 = 13
+    static TYPE_CUSTOM_SHADOW: i32 = 14
+    static TYPE_GRAY_SECTION: i32 = 15
+    static TYPE_SETTING_CELL: i32 = 16
+
+    kind: i32
+    id: i32
+    title: String
+    subtitle: String
+    valueText: String
+    iconRes: i32
+    colorTop: i32
+    colorBottom: i32
+    checked: bool
+    destructive: bool
+    accent: bool
+    enabled: bool
+    hideDivider: bool
+    intArg: i32
+    slotName: String
+    eventName: String
+    options: [String]
+    customView: View
+
+    init(kind: i32, id: i32 = 0):
+        self.kind = kind
+        self.id = id
+        self.title = ""
+        self.subtitle = ""
+        self.valueText = ""
+        self.iconRes = 0
+        self.colorTop = 0
+        self.colorBottom = 0
+        self.checked = false
+        self.destructive = false
+        self.accent = false
+        self.enabled = true
+        self.hideDivider = false
+        self.intArg = 0
+        self.slotName = ""
+        self.eventName = ""
+        self.options = null
+        self.customView = null
+
+class RaisinUniversalBuilder:
+    entries: ArrayList
+
+    init():
+        self.entries = ArrayList()
+
+    sync fn sectionStart() -> RaisinUniversalBuilder:
+        self.entries.add(RaisinListEntry(RaisinListEntry.TYPE_SECTION_START, 0))
+        return self
+
+    sync fn sectionEnd() -> RaisinUniversalBuilder:
+        self.entries.add(RaisinListEntry(RaisinListEntry.TYPE_SECTION_END, 0))
+        return self
+
+    sync fn header(title: String, id: i32 = 0) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_HEADER, id)
+        e.title = title != null ? title : ""
+        self.entries.add(e)
+        return self
+
+    sync fn animatedHeader(id: i32, title: String) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_ANIMATED_HEADER, id)
+        e.title = title != null ? title : ""
+        self.entries.add(e)
+        return self
+
+    sync fn graySection(title: String, id: i32 = 0) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_GRAY_SECTION, id)
+        e.title = title != null ? title : ""
+        self.entries.add(e)
+        return self
+
+    sync fn settingCell(
+        id: i32,
+        colorTop: i32,
+        colorBottom: i32,
+        iconRes: i32,
+        title: String,
+        subtitle: String = "",
+        valueText: String = "",
+        eventName: String = ""
+    ) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_SETTING_CELL, id)
+        e.colorTop = colorTop
+        e.colorBottom = colorBottom
+        e.iconRes = iconRes
+        e.title = title != null ? title : ""
+        e.subtitle = subtitle != null ? subtitle : ""
+        e.valueText = valueText != null ? valueText : ""
+        e.eventName = eventName != null ? eventName : ""
+        self.entries.add(e)
+        return self
+
+    sync fn button(id: i32, title: String, valueText: String = "", iconRes: i32 = 0, eventName: String = "", destructive: bool = false, accent: bool = false, showDivider: bool = true) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_BUTTON, id)
+        e.title = title != null ? title : ""
+        e.valueText = valueText != null ? valueText : ""
+        e.iconRes = iconRes
+        e.eventName = eventName != null ? eventName : ""
+        e.destructive = destructive
+        e.accent = accent
+        e.hideDivider = not showDivider
+        self.entries.add(e)
+        return self
+
+    sync fn setting(id: i32, title: String, valueText: String = "", iconRes: i32 = 0, eventName: String = "", showDivider: bool = true) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_SETTINGS, id)
+        e.title = title != null ? title : ""
+        e.valueText = valueText != null ? valueText : ""
+        e.iconRes = iconRes
+        e.eventName = eventName != null ? eventName : ""
+        e.hideDivider = not showDivider
+        self.entries.add(e)
+        return self
+
+    sync fn toggle(id: i32, title: String, subtitle: String, checked: bool, slotName: String = "", eventName: String = "", iconRes: i32 = 0, showDivider: bool = true) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_CHECK, id)
+        e.title = title != null ? title : ""
+        e.valueText = subtitle != null ? subtitle : ""
+        e.checked = checked
+        e.slotName = slotName != null ? slotName : ""
+        e.eventName = eventName != null ? eventName : ""
+        e.iconRes = iconRes
+        e.hideDivider = not showDivider
+        self.entries.add(e)
+        return self
+
+    sync fn radio(id: i32, title: String, subtitle: String, selected: bool, eventName: String = "") -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_RADIO, id)
+        e.title = title != null ? title : ""
+        e.valueText = subtitle != null ? subtitle : ""
+        e.checked = selected
+        e.eventName = eventName != null ? eventName : ""
+        self.entries.add(e)
+        return self
+
+    sync fn slideChoices(id: i32, options: [String], chosen: i32, slotName: String = "", eventName: String = "") -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_SLIDER, id)
+        e.options = options
+        e.intArg = chosen
+        e.slotName = slotName != null ? slotName : ""
+        e.eventName = eventName != null ? eventName : ""
+        self.entries.add(e)
+        return self
+
+    sync fn shadow(text: String = "", id: i32 = 0) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_SHADOW, id)
+        e.title = text != null ? text : ""
+        self.entries.add(e)
+        return self
+
+    sync fn space(heightDp: i32) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_SPACE, 0)
+        e.intArg = heightDp
+        self.entries.add(e)
+        return self
+
+    sync fn flicker(id: i32, flickerType: i32) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_FLICKER, id)
+        e.intArg = flickerType
+        self.entries.add(e)
+        return self
+
+    sync fn custom(id: i32, v: View) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_CUSTOM, id)
+        e.customView = v
+        self.entries.add(e)
+        return self
+
+    sync fn customShadow(id: i32, v: View, heightDp: i32 = 0) -> RaisinUniversalBuilder:
+        val e = RaisinListEntry(RaisinListEntry.TYPE_CUSTOM_SHADOW, id)
+        e.customView = v
+        e.intArg = heightDp
+        self.entries.add(e)
+        return self
+
+class RaisinSlideCallback:
+    store: RaisinStore
+    slotName: String
+    eventName: String
+    itemId: i32
+
+    init(store: RaisinStore, slotName: String, eventName: String, itemId: i32):
+        self.store = store
+        self.slotName = slotName
+        self.eventName = eventName
+        self.itemId = itemId
+
+    sync fn onSlide(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "run" and args != null and args.length >= 1 else: return null
+        val idxObj = args[0] as? JInt
+        val chosen = idxObj != null ? idxObj.intValue() : 0
+        if self.store != null:
+            if self.slotName.length() > 0:
+                self.store.setInt(self.slotName, chosen)
+            if self.eventName.length() > 0:
+                self.store.emit(self.eventName, RaisinValue.ofInt(chosen), RaisinValue.ofInt(self.itemId))
+        return null
+
+class RaisinUniversalList:
+    recyclerView: UniversalRecyclerView
+    store: RaisinStore
+    scope: RaisinCallbackScope
+    builderTarget: Object
+    builderMethod: String
+    lastEntries: ArrayList
+    rp: ResourcesProvider
+    isDialog: bool
+    useRoundedSections: bool
+
+    init(
+        ctx: Context,
+        store: RaisinStore,
+        builderTarget: Object,
+        builderMethod: String,
+        rp: ResourcesProvider = null,
+        isDialog: bool = false,
+        useRoundedSections: bool = true
+    ):
+        self.store = store != null ? store : RaisinStore.create()
+        self.scope = RaisinCallbackScope()
+        self.builderTarget = builderTarget
+        self.builderMethod = builderMethod
+        self.lastEntries = ArrayList()
+        self.rp = rp
+        self.isDialog = isDialog
+        self.useRoundedSections = useRoundedSections
+
+        val fillCb = RaisinCallbacks.makeProxy(Callback2.class, self, "onFillItems", self.scope, false) as? Callback2
+        val clickCb = RaisinCallbacks.makeProxy(Callback5.class, self, "onItemClick", self.scope, false) as? Callback5
+        val longClickCb = RaisinCallbacks.makeProxy(Callback5Return.class, self, "onItemLongClick", self.scope, false) as? Callback5Return
+
+        val acc = UserConfig.selectedAccount
+        val urv = UniversalRecyclerView(ctx, acc, 0, isDialog, fillCb, clickCb, longClickCb, rp)
+        if useRoundedSections:
+            if urv.adapter != null:
+                urv.adapter.setApplyBackground(false)
+            urv.setSections()
+            urv.setSectionsDrawBackground(true)
+            urv.setClipToPadding(false)
+            val bgKey = isDialog ? Theme.key_dialogBackgroundGray : Theme.key_windowBackgroundGray
+            val bgCol = rp != null ? Theme.getColor(bgKey, rp) : Theme.getColor(bgKey)
+            urv.setBackgroundColor(bgCol)
+        self.recyclerView = urv
+        self.store.onRender(self, "onStoreChanged")
+
+    sync fn getView() -> UniversalRecyclerView:
+        return self.recyclerView
+
+    sync fn update(animated: bool = true) -> void:
+        if self.recyclerView != null and self.recyclerView.adapter != null:
+            self.recyclerView.adapter.update(animated)
+
+    sync fn applyDividerStyle(mode: i32) -> void:
+        try:
+            let ds = DividerStyle.LINE
+            if mode == 0:
+                ds = DividerStyle.HIDDEN
+            elif mode == 2:
+                ds = DividerStyle.SEGMENTS
+            ExteraConfig.setDividerStyle(ds)
+            Theme.applyCommonTheme()
+            if self.recyclerView != null:
+                if self.useRoundedSections:
+                    self.recyclerView.setSections()
+                    self.recyclerView.setSectionsDrawBackground(true)
+                self.recyclerView.invalidateItemDecorations()
+                if self.recyclerView.adapter != null:
+                    self.recyclerView.adapter.notifyDataSetChanged()
+                self.recyclerView.invalidate()
+            RaisinDebug.i("RaisinDividers", f"Applied canonical exteraGram DividerStyle={ds} (sectionRadius={ExteraConfig.getSectionRadiusDp()}dp)")
+        catch e:
+            RaisinDebug.e("RaisinDividers", f"applyDividerStyle({mode}) failed", e)
+
+    sync fn updateColors() -> void:
+        if self.recyclerView == null:
+            return
+        val bgKey = self.isDialog ? Theme.key_dialogBackgroundGray : Theme.key_windowBackgroundGray
+        val bgCol = self.rp != null ? Theme.getColor(bgKey, self.rp) : Theme.getColor(bgKey)
+        self.recyclerView.setBackgroundColor(bgCol)
+        if self.useRoundedSections:
+            self.recyclerView.setSections()
+            self.recyclerView.setSectionsDrawBackground(true)
+        self.recyclerView.invalidateItemDecorations()
+        if self.recyclerView.adapter != null:
+            self.recyclerView.adapter.notifyDataSetChanged()
+        self.recyclerView.invalidate()
+
+    sync fn onStoreChanged(st: RaisinStore, dirty: ArrayList, anim: Object) -> void:
+        self.update(true)
+
+    sync fn onFillItems(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "run" and args != null and args.length >= 2 else: return null
+        val items = args[0] as? ArrayList
+        val adapter = args[1] as? UniversalAdapter
+        guard items != null else: return null
+
+        val builder = RaisinUniversalBuilder()
+        if self.builderTarget != null and self.builderMethod != null:
+            val callArgs: [Object] = [builder, self.store]
+            MandaBridge.callMethod(self.builderTarget, self.builderMethod, callArgs)
+
+        self.lastEntries = builder.entries
+        val n = builder.entries.size()
+        for i in 0..n:
+            val e = builder.entries.get(i) as? RaisinListEntry
+            if e == null:
+                continue
+            val k = e.kind
+            if k == RaisinListEntry.TYPE_SECTION_START:
+                if adapter != null:
+                    adapter.whiteSectionStart()
+                continue
+            if k == RaisinListEntry.TYPE_SECTION_END:
+                if adapter != null:
+                    adapter.whiteSectionEnd()
+                continue
+            val uitem = self.toUItem(e)
+            if uitem != null:
+                items.add(uitem)
+        return null
+
+    sync fn toUItem(e: RaisinListEntry) -> UItem:
+        val k = e.kind
+        let item: UItem = null
+        when k:
+            RaisinListEntry.TYPE_HEADER:
+                item = e.id != 0 ? UItem.asHeader(e.id, e.title) : UItem.asHeader(e.title)
+            RaisinListEntry.TYPE_ANIMATED_HEADER:
+                item = UItem.asAnimatedHeader(e.id, e.title)
+            RaisinListEntry.TYPE_GRAY_SECTION:
+                item = UItem.asGraySection(e.title)
+            RaisinListEntry.TYPE_SETTING_CELL:
+                if e.valueText.length() > 0:
+                    val sub = e.subtitle.length() > 0 ? e.subtitle : null
+                    item = SettingCellFactory.of(e.id, e.colorTop, e.colorBottom, e.iconRes, e.title, sub, e.valueText)
+                elif e.subtitle.length() > 0:
+                    item = SettingCellFactory.of(e.id, e.colorTop, e.colorBottom, e.iconRes, e.title, e.subtitle)
+                else:
+                    item = SettingCellFactory.of(e.id, e.colorTop, e.colorBottom, e.iconRes, e.title)
+            RaisinListEntry.TYPE_BUTTON:
+                val hasVal = e.valueText.length() > 0
+                if e.iconRes != 0 and hasVal:
+                    item = UItem.asButton(e.id, e.iconRes, e.title, e.valueText)
+                elif e.iconRes != 0:
+                    item = UItem.asButton(e.id, e.iconRes, e.title)
+                elif hasVal:
+                    item = UItem.asButton(e.id, e.title, e.valueText)
+                else:
+                    item = UItem.asButton(e.id, e.title)
+            RaisinListEntry.TYPE_SETTINGS:
+                if e.iconRes != 0 and e.valueText.length() > 0:
+                    item = UItem.asSettingsCell(e.id, e.iconRes, e.title, e.valueText)
+                elif e.iconRes != 0:
+                    item = UItem.asSettingsCell(e.id, e.iconRes, e.title)
+                else:
+                    item = UItem.asSettingsCell(e.id, e.title, e.valueText)
+            RaisinListEntry.TYPE_CHECK:
+                if e.valueText.length() > 0:
+                    item = UItem.asCheck(e.id, e.title, e.valueText, true)
+                elif e.iconRes != 0:
+                    item = UItem.asCheck(e.id, e.title, e.iconRes)
+                else:
+                    item = UItem.asCheck(e.id, e.title)
+                if item != null:
+                    item.setChecked(e.checked)
+            RaisinListEntry.TYPE_RADIO:
+                if e.valueText.length() > 0:
+                    item = UItem.asRadio(e.id, e.title, e.valueText)
+                else:
+                    item = UItem.asRadio(e.id, e.title)
+                if item != null:
+                    item.setChecked(e.checked)
+            RaisinListEntry.TYPE_SHADOW:
+                if e.title.length() > 0:
+                    item = e.id != 0 ? UItem.asShadow(e.id, e.title) : UItem.asShadow(e.title)
+                else:
+                    item = UItem.asShadow()
+            RaisinListEntry.TYPE_SPACE:
+                item = UItem.asSpace(AndroidUtilities.dp(e.intArg as f32))
+            RaisinListEntry.TYPE_FLICKER:
+                item = UItem.asFlicker(e.id, e.intArg)
+            RaisinListEntry.TYPE_SLIDER:
+                if e.options != null:
+                    val holder = RaisinSlideCallback(self.store, e.slotName, e.eventName, e.id)
+                    val cb = RaisinCallbacks.makeProxy(Callback1.class, holder, "onSlide", self.scope, false) as? Callback1
+                    item = UItem.asSlideView(e.id, e.options, e.intArg, cb)
+            RaisinListEntry.TYPE_CUSTOM:
+                if e.customView != null:
+                    item = UItem.asCustom(e.id, e.customView)
+            RaisinListEntry.TYPE_CUSTOM_SHADOW:
+                if e.customView != null:
+                    if e.intArg > 0:
+                        item = UItem.asCustomShadow(e.customView, e.intArg)
+                    else:
+                        item = UItem.asCustomShadow(e.id, e.customView)
+            else -> item = null
+
+        if item != null:
+            if e.destructive:
+                item.red()
+            if e.accent:
+                item.accent()
+            if not e.enabled:
+                item.setEnabled(false)
+            if e.hideDivider:
+                item.hideDivider = true
+        return item
+
+    sync fn findEntryById(itemId: i32) -> RaisinListEntry:
+        val n = self.lastEntries.size()
+        for i in 0..n:
+            val e = self.lastEntries.get(i) as? RaisinListEntry
+            if e != null and e.id == itemId:
+                return e
+        return null
+
+    sync fn onItemClick(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "run" and args != null and args.length >= 2 else: return null
+        val uitem = args[0] as? UItem
+        guard uitem != null else: return null
+        val entry = self.findEntryById(uitem.id)
+        if entry == null:
+            if self.store != null:
+                self.store.emit("list_click", RaisinValue.ofInt(uitem.id), null)
+            return null
+
+        if entry.kind == RaisinListEntry.TYPE_CHECK:
+            val nextB = not entry.checked
+            entry.checked = nextB
+            if self.store != null:
+                if entry.slotName.length() > 0:
+                    self.store.setBool(entry.slotName, nextB)
+                val ev = entry.eventName.length() > 0 ? entry.eventName : "list_toggle"
+                self.store.emit(ev, RaisinValue.ofBool(nextB), RaisinValue.ofInt(entry.id))
+            return null
+
+        if self.store != null:
+            val ev = entry.eventName.length() > 0 ? entry.eventName : "list_click"
+            self.store.emit(ev, RaisinValue.ofInt(entry.id), RaisinValue.ofString(entry.title))
+        return null
+
+    sync fn onItemLongClick(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "run" and args != null and args.length >= 1 else: return JBoolean.FALSE
+        val uitem = args[0] as? UItem
+        guard uitem != null else: return JBoolean.FALSE
+        if self.store != null:
+            self.store.emit("list_long_click", RaisinValue.ofInt(uitem.id), null)
+        return JBoolean.TRUE
+
+    sync fn dispose() -> void:
+        if self.scope != null:
+            self.scope.dispose()

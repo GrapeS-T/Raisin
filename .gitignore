@@ -1,0 +1,11 @@
+.manda_cache/
+__pycache__/
+*.pyc
+dist/
+builds/
+*.dex
+*.zip
+*.elyx
+*.log
+.DS_Store
+Thumbs.db

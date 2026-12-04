@@ -1,0 +1,241 @@
+module RaisinStyle alias org.grapesnt.raisin
+
+class RaisinStyle:
+    widthDp: f32
+    heightDp: f32
+    minWidthDp: f32
+    maxWidthDp: f32
+    minHeightDp: f32
+    maxHeightDp: f32
+    fillWidth: bool
+    fillHeight: bool
+    growWeight: f32
+
+    spacingDp: f32
+    align: i32
+    alignSelf: i32
+    gravity: i32
+
+    padL: f32
+    padT: f32
+    padR: f32
+    padB: f32
+
+    marL: f32
+    marT: f32
+    marR: f32
+    marB: f32
+
+    bgToken: String
+    bgKey: i32
+    fgToken: String
+    fgKey: i32
+    tintToken: String
+    tintKey: i32
+    borderToken: String
+    borderWidthDp: f32
+
+    cornerRadiusDp: f32
+    cornerTL: f32
+    cornerTR: f32
+    cornerBR: f32
+    cornerBL: f32
+    clipToBounds: bool
+
+    shadowRadiusDp: f32
+    opacity: f32
+    offsetXDp: f32
+    offsetYDp: f32
+    scaleX: f32
+    scaleY: f32
+    rotationDeg: f32
+
+    glassEnabled: bool
+    glassPreset: String
+    glassRadiusDp: f32
+    glassPaddingDp: f32
+    glassInteractive: bool
+
+    pressScale: f32
+    rippleEnabled: bool
+    shimmerEnabled: bool
+
+    fontStyle: String
+    fontSizeDp: f32
+    fontWeight: String
+    monospaced: bool
+    lineLimit: i32
+    textAlign: i32
+    strikethrough: bool
+    underline: bool
+    richTags: bool
+
+    hidden: bool
+    disabled: bool
+    transitionKind: String
+    springPreset: String
+    staggerIndex: i32
+    animDurationMs: i32
+    accessibilityLabel: String
+
+    static ALIGN_UNSET: i32 = 0
+    static ALIGN_START: i32 = 1
+    static ALIGN_CENTER: i32 = 2
+    static ALIGN_END: i32 = 3
+
+    static RADIUS_UNSET: f32 = -1.0f
+    static RADIUS_SECTION: f32 = -2.0f
+
+    init():
+        self.widthDp = -1.0f
+        self.heightDp = -1.0f
+        self.minWidthDp = -1.0f
+        self.maxWidthDp = -1.0f
+        self.minHeightDp = -1.0f
+        self.maxHeightDp = -1.0f
+        self.fillWidth = false
+        self.fillHeight = false
+        self.growWeight = 0.0f
+        self.spacingDp = 0.0f
+        self.align = 0
+        self.alignSelf = 0
+        self.gravity = 0
+        self.padL = 0.0f
+        self.padT = 0.0f
+        self.padR = 0.0f
+        self.padB = 0.0f
+        self.marL = 0.0f
+        self.marT = 0.0f
+        self.marR = 0.0f
+        self.marB = 0.0f
+        self.bgToken = ""
+        self.bgKey = -1
+        self.fgToken = ""
+        self.fgKey = -1
+        self.tintToken = ""
+        self.tintKey = -1
+        self.borderToken = ""
+        self.borderWidthDp = 0.0f
+        self.cornerRadiusDp = -1.0f
+        self.cornerTL = -1.0f
+        self.cornerTR = -1.0f
+        self.cornerBR = -1.0f
+        self.cornerBL = -1.0f
+        self.clipToBounds = false
+        self.shadowRadiusDp = 0.0f
+        self.opacity = 1.0f
+        self.offsetXDp = 0.0f
+        self.offsetYDp = 0.0f
+        self.scaleX = 1.0f
+        self.scaleY = 1.0f
+        self.rotationDeg = 0.0f
+        self.glassEnabled = false
+        self.glassPreset = "panel"
+        self.glassRadiusDp = 20.0f
+        self.glassPaddingDp = 4.0f
+        self.glassInteractive = false
+        self.pressScale = 0.0f
+        self.rippleEnabled = false
+        self.shimmerEnabled = false
+        self.fontStyle = "body"
+        self.fontSizeDp = 0.0f
+        self.fontWeight = ""
+        self.monospaced = false
+        self.lineLimit = 0
+        self.textAlign = 0
+        self.strikethrough = false
+        self.underline = false
+        self.richTags = true
+        self.hidden = false
+        self.disabled = false
+        self.transitionKind = ""
+        self.springPreset = "defaultSpatial"
+        self.staggerIndex = 0
+        self.animDurationMs = 0
+        self.accessibilityLabel = ""
+
+    sync fn hasAnyCorner() -> bool:
+        if self.cornerRadiusDp > 0.0f or self.cornerRadiusDp == -2.0f:
+            return true
+        return self.cornerTL > 0.0f or self.cornerTR > 0.0f or self.cornerBR > 0.0f or self.cornerBL > 0.0f
+
+    sync fn hasPerCornerRadii() -> bool:
+        return self.cornerTL >= 0.0f or self.cornerTR >= 0.0f or self.cornerBR >= 0.0f or self.cornerBL >= 0.0f
+
+    sync fn hasBackground() -> bool:
+        return (self.bgToken != null and self.bgToken.length() > 0) or self.bgKey >= 0
+
+    sync fn hasForeground() -> bool:
+        return (self.fgToken != null and self.fgToken.length() > 0) or self.fgKey >= 0
+
+    sync fn hasTint() -> bool:
+        return (self.tintToken != null and self.tintToken.length() > 0) or self.tintKey >= 0
+
+    sync fn hasBorder() -> bool:
+        return self.borderWidthDp > 0.0f and self.borderToken != null and self.borderToken.length() > 0
+
+    sync fn surfaceHash() -> i64:
+        let h: i64 = 17 as i64
+        h = h * (31 as i64) + ((self.hidden ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.disabled ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.opacity * 1000.0f) as i64)
+        h = h * (31 as i64) + ((self.offsetXDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.offsetYDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.scaleX * 1000.0f) as i64)
+        h = h * (31 as i64) + ((self.scaleY * 1000.0f) as i64)
+        h = h * (31 as i64) + ((self.rotationDeg * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.padL * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.padT * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.padR * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.padB * 10.0f) as i64)
+        h = h * (31 as i64) + (self.bgKey as i64)
+        h = h * (31 as i64) + ((self.bgToken != null ? self.bgToken.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.borderToken != null ? self.borderToken.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.borderWidthDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.cornerRadiusDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.cornerTL * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.cornerTR * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.cornerBR * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.cornerBL * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.clipToBounds ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.shadowRadiusDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.glassEnabled ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.glassPreset != null ? self.glassPreset.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.glassRadiusDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.glassPaddingDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.pressScale * 1000.0f) as i64)
+        h = h * (31 as i64) + ((self.rippleEnabled ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.shimmerEnabled ? 1 : 0) as i64)
+        return h
+
+    sync fn textStyleHash() -> i64:
+        let h: i64 = 17 as i64
+        h = h * (31 as i64) + (self.fgKey as i64)
+        h = h * (31 as i64) + ((self.fgToken != null ? self.fgToken.hashCode() : 0) as i64)
+        h = h * (31 as i64) + (self.tintKey as i64)
+        h = h * (31 as i64) + ((self.tintToken != null ? self.tintToken.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.fontStyle != null ? self.fontStyle.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.fontSizeDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.fontWeight != null ? self.fontWeight.hashCode() : 0) as i64)
+        h = h * (31 as i64) + ((self.monospaced ? 1 : 0) as i64)
+        h = h * (31 as i64) + (self.lineLimit as i64)
+        h = h * (31 as i64) + (self.textAlign as i64)
+        h = h * (31 as i64) + ((self.strikethrough ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.underline ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.richTags ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((self.widthDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((self.heightDp * 10.0f) as i64)
+        h = h * (31 as i64) + (self.align as i64)
+        h = h * (31 as i64) + ((self.disabled ? 1 : 0) as i64)
+        return h
+
+test "raisin style defaults":
+    val s = RaisinStyle()
+    assert s.opacity == 1.0f
+    assert s.scaleX == 1.0f
+    assert not s.hasBackground()
+    assert not s.hasAnyCorner()
+    s.bgToken = "card"
+    s.cornerRadiusDp = 12.0f
+    assert s.hasBackground()
+    assert s.hasAnyCorner()

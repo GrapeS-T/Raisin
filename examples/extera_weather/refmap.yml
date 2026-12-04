@@ -1,0 +1,4 @@
+metainfo: ExteraWeather/meta.yml
+main: ExteraWeather/src/main.py
+assets: ExteraWeather/res
+strings: ExteraWeather/locales

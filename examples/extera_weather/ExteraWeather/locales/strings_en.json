@@ -1,0 +1,10 @@
+{
+  "plugin_description": "Built-in Liquid Glass Weather with live video backdrops, Open-Meteo forecasts, city search, and a native editable drawer item.",
+  "loaded": "exteraWeather loaded",
+  "unloaded": "exteraWeather unloaded",
+  "drawer_title": "Weather",
+  "settings_header": "exteraWeather",
+  "open_weather": "Open Weather",
+  "open_nav_settings": "Drawer Placement Settings",
+  "divider_drawer_hint": "Weather is natively integrated into exteraGram Navigation. Open exteraGram Preferences → Appearance → App Navigation to drag, hide, or re-add it just like built-in menu items. Forecast & Air Quality data is powered by Open-Meteo."
+}

@@ -1,0 +1,30 @@
+module RaisinCallbackScope alias org.grapesnt.raisin
+
+import java.util.concurrent.CopyOnWriteArrayList
+import .RaisinCallbacks
+
+class RaisinCallbackScope:
+    tokens: CopyOnWriteArrayList
+    active: bool
+
+    init():
+        self.tokens = CopyOnWriteArrayList()
+        self.active = true
+
+    sync fn track(token: String) -> void:
+        if not self.active:
+            RaisinCallbacks.releaseToken(token)
+            return
+        if token != null and self.tokens != null:
+            self.tokens.add(token)
+
+    sync fn dispose() -> void:
+        self.active = false
+        if self.tokens == null:
+            return
+        val n = self.tokens.size()
+        for i in 0..n:
+            val tok = self.tokens.get(i) as? String
+            if tok != null:
+                RaisinCallbacks.releaseToken(tok)
+        self.tokens.clear()

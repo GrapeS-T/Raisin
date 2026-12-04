@@ -1,0 +1,2564 @@
+module WeatherUi alias org.grapesnt.weather
+
+import android:
+    animation: Animator, AnimatorSet, ObjectAnimator, TimeInterpolator, ValueAnimator, ValueAnimator$AnimatorUpdateListener as AnimatorUpdateListener
+    content.Context
+    graphics: Bitmap, Bitmap$Config as BitmapConfig, BitmapFactory, BitmapFactory$Options as BitmapOptions, Canvas, LinearGradient, Matrix, Paint, Paint$Cap as PaintCap, Paint$Style as PaintStyle, Path, PorterDuff$Mode as PorterDuffMode, RadialGradient, RecordingCanvas, Shader$TileMode as TileMode, SurfaceTexture, Typeface
+    graphics.drawable: Drawable, GradientDrawable, GradientDrawable$Orientation as GradOrient
+    media: MediaPlayer, MediaPlayer$OnPreparedListener as OnPreparedListener
+    os: Build$VERSION as BuildVersion, Handler, Looper, SystemClock
+    text: TextUtils$TruncateAt as TruncateAt, TextWatcher
+    util: Log, TypedValue
+    view: Gravity, Surface, TextureView, TextureView$SurfaceTextureListener as SurfaceTextureListener, View, View$OnClickListener as OnClickListener, View$OnScrollChangeListener as OnScrollChangeListener, ViewGroup, ViewPropertyAnimator, ViewTreeObserver$OnPreDrawListener as OnPreDrawListener
+    view.inputmethod.InputMethodManager
+    widget: EditText, FrameLayout, FrameLayout$LayoutParams as FrameLp, HorizontalScrollView, ImageView, ImageView$ScaleType as ScaleType, LinearLayout, LinearLayout$LayoutParams as LinearLp, ScrollView, TextView
+import java.io: File, FileInputStream
+import java.lang: Boolean as JBool, CharSequence, Float as JFloat, Integer as JInt, Math as JMath, Runnable
+import java.util: ArrayList, HashSet
+import java.util.concurrent: ExecutorService, Executors
+import com.exteragram.messenger.utils.ui.GlassUiHelper
+import org.telegram:
+    messenger.AndroidUtilities
+    ui:
+        ActionBar: Theme, Theme$ResourcesProvider as ResourcesProvider
+        Components: CubicBezierInterpolator, LayoutHelper
+        Components.blur3: BlurredBackgroundDrawableViewFactory, drawable.BlurredBackgroundDrawable, drawable.color.BlurredBackgroundColorProvider
+        Components.chat.ViewPositionWatcher
+    utils.glass:
+        fade: GlassFadeBlurredDrawable, GlassFadeDirection, GlassFadeRangeParams, GlassFadeRangeParams$Gravity as FadeGravity
+        source: GlassSource, GlassSourceBitmap, GlassSourceColor, GlassSourceRenderNode
+from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope
+from org.grapesnt.weather import WeatherApi, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
+
+object _WUi:
+    static sync fn dp(v: f32) -> i32 = AndroidUtilities.dp(v)
+    static sync fn dpf(v: f32) -> f32 = AndroidUtilities.dpf2(v)
+    static sync fn drawableId(ctx: Context, name: String) -> i32 = ctx.getResources().getIdentifier(name, "drawable", ctx.getPackageName())
+    static sync fn sbHeight() -> i32 = AndroidUtilities.statusBarHeight > 0 ? AndroidUtilities.statusBarHeight : dp(34.0f)
+    static sync fn navHeight() -> i32 = AndroidUtilities.navigationBarHeight > 0 ? AndroidUtilities.navigationBarHeight : dp(24.0f)
+
+    static sync fn makeRoundRect(color: i32, radiusDp: f32) -> GradientDrawable:
+        val gd = GradientDrawable()
+        gd.setColor(color)
+        gd.setCornerRadius(dpf(radiusDp))
+        return gd
+
+    static sync fn makeGradient(orient: GradOrient, c1: i32, c2: i32, radiusDp: f32 = 0.0f) -> GradientDrawable:
+        val cols: [i32] = [c1, c2]
+        val gd = GradientDrawable(orient, cols)
+        if radiusDp > 0.0f:
+            gd.setCornerRadius(dpf(radiusDp))
+        return gd
+
+    static sync fn makeGradient3(orient: GradOrient, c1: i32, c2: i32, c3: i32, radiusDp: f32 = 0.0f) -> GradientDrawable:
+        val cols: [i32] = [c1, c2, c3]
+        val gd = GradientDrawable(orient, cols)
+        if radiusDp > 0.0f:
+            gd.setCornerRadius(dpf(radiusDp))
+        return gd
+
+    static sync fn linLp(wDp: i32, hDp: i32) -> LinearLp = LayoutHelper.createLinear(wDp, hDp)
+
+    static sync fn linGap(wDp: i32, hDp: i32, rDp: f32, bDp: f32) -> LinearLp:
+        val lp = LayoutHelper.createLinear(wDp, hDp)
+        lp.setMargins(0, 0, dp(rDp), dp(bDp))
+        return lp
+
+    static sync fn linTop(wDp: i32, hDp: i32, tDp: f32, bDp: f32) -> LinearLp:
+        val lp = LayoutHelper.createLinear(wDp, hDp)
+        lp.setMargins(0, dp(tDp), 0, dp(bDp))
+        return lp
+
+    static sync fn linSide(wDp: i32, hDp: i32, lDp: f32, rDp: f32) -> LinearLp:
+        val lp = LayoutHelper.createLinear(wDp, hDp)
+        lp.setMargins(dp(lDp), 0, dp(rDp), 0)
+        return lp
+
+    static sync fn linWeight(wDp: i32, hDp: i32, weight: f32, l: f32 = 0.0f, r: f32 = 0.0f) -> LinearLp:
+        val lp = LayoutHelper.createLinear(wDp, hDp, weight)
+        if l != 0.0f or r != 0.0f:
+            lp.setMargins(dp(l), 0, dp(r), 0)
+        return lp
+
+    static sync fn vCol(ctx: Context, gravity: i32 = Gravity.NO_GRAVITY) -> LinearLayout:
+        val col = LinearLayout(ctx)
+        col.setOrientation(LinearLayout.VERTICAL)
+        if gravity != Gravity.NO_GRAVITY:
+            col.setGravity(gravity)
+        return col
+
+    static sync fn hRow(ctx: Context, gravity: i32 = Gravity.NO_GRAVITY) -> LinearLayout:
+        val row = LinearLayout(ctx)
+        row.setOrientation(LinearLayout.HORIZONTAL)
+        if gravity != Gravity.NO_GRAVITY:
+            row.setGravity(gravity)
+        return row
+
+    static sync fn scrollBox(ctx: Context, listener: OnScrollChangeListener, padL: i32 = 0, padT: i32 = 0, padR: i32 = 0, padB: i32 = 0) -> ScrollView:
+        val sc = ScrollView(ctx)
+        with sc:
+            setVerticalScrollBarEnabled(false)
+            setOverScrollMode(View.OVER_SCROLL_NEVER)
+            setClipToPadding(false)
+            if padL != 0 or padT != 0 or padR != 0 or padB != 0:
+                setPadding(padL, padT, padR, padB)
+            if listener != null:
+                setOnScrollChangeListener(listener)
+        return sc
+
+    static sync fn hscrollBox(ctx: Context) -> HorizontalScrollView:
+        val hs = HorizontalScrollView(ctx)
+        hs.setHorizontalScrollBarEnabled(false)
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER)
+        return hs
+
+    static sync fn label(ctx: Context, text: String, sizeSp: f32, color: i32, bold: bool) -> TextView:
+        val tv = TextView(ctx)
+        with tv:
+            setText(text)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeSp)
+            setTextColor(color)
+            setTypeface(bold ? AndroidUtilities.bold() : Typeface.DEFAULT)
+            setIncludeFontPadding(false)
+        return tv
+
+    static sync fn labelLine(ctx: Context, text: String, sizeSp: f32, color: i32, bold: bool) -> TextView:
+        val tv = label(ctx, text, sizeSp, color, bold)
+        with tv:
+            setSingleLine(true)
+            setMaxLines(1)
+            setEllipsize(TruncateAt.END)
+        return tv
+
+    static sync fn tintedIcon(ctx: Context, iconName: String, tintColor: i32) -> ImageView:
+        val iv = ImageView(ctx)
+        val res = drawableId(ctx, iconName)
+        if res != 0:
+            iv.setImageResource(res)
+            iv.setColorFilter(tintColor, PorterDuffMode.SRC_IN)
+        iv.setScaleType(ScaleType.FIT_CENTER)
+        return iv
+
+    static sync fn themeIconColor(rp: ResourcesProvider) -> i32:
+        let col = 0xF0FFFFFF as i32
+        try:
+            col = Theme.getColor(Theme.key_actionBarDefaultIcon, rp)
+        catch _e:
+            col = 0xF0FFFFFF as i32
+        val luma = ((((col >>> 16) & 0xFF) * 299) + (((col >>> 8) & 0xFF) * 587) + ((col & 0xFF) * 114)) / 1000
+        return luma < 175 ? (0xF0FFFFFF as i32) : col
+
+    static sync fn themeAccentColor(rp: ResourcesProvider) -> i32:
+        try:
+            val c = Theme.getColor(Theme.key_featuredStickers_addButton, rp)
+            if ((c >>> 24) & 0xFF) > 0:
+                return c
+        catch _e:
+            return 0xFF2AABEE as i32
+        return 0xFF2AABEE as i32
+
+    static sync fn glassBox(ctx: Context, eng: _WeatherGlassEngine, radDp: f32, active: bool) -> FrameLayout:
+        val fl = FrameLayout(ctx)
+        applyGlassCard(fl, eng, radDp, active)
+        return fl
+
+    static sync fn glassCard(ctx: Context, eng: _WeatherGlassEngine, radDp: f32, padH: f32, padV: f32) -> FrameLayout:
+        val fl = glassBox(ctx, eng, radDp, false)
+        if padH > 0.0f or padV > 0.0f:
+            fl.setPadding(dp(padH), dp(padV), dp(padH), dp(padV))
+        return fl
+
+    static sync fn applyGlassCard(view: View, glassEng: _WeatherGlassEngine, radiusDp: f32, active: bool = false) -> void:
+        guard view != null else: return
+        val glass = glassEng != null ? glassEng.createGlassFor(view, dpf(radiusDp), active) : null
+        val fallbackCol = active ? (0x4C000000 as i32) : (0x36000000 as i32)
+        view.setBackground(glass != null ? glass : makeRoundRect(fallbackCol, radiusDp))
+
+    static sync fn vpa(v: View) -> ViewPropertyAnimator = v.animate() as? ViewPropertyAnimator
+
+    static sync fn cancelAnim(v: View) -> void:
+        guard v != null else: return
+        val a = vpa(v)
+        if a != null:
+            a.cancel()
+
+    static sync fn _animateIn(v: View, fromA: f32, dxDp: f32, dyDp: f32, sx: f32, sy: f32, durMs: i64, delayMs: i64) -> void:
+        guard v != null else: return
+        try:
+            cancelAnim(v)
+            v.setAlpha(fromA)
+            if dxDp != 0.0f:
+                v.setTranslationX(dpf(dxDp))
+            if dyDp != 0.0f:
+                v.setTranslationY(dpf(dyDp))
+            if sx != 1.0f:
+                v.setScaleX(sx)
+            if sy != 1.0f:
+                v.setScaleY(sy)
+            val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            val a = vpa(v)
+            if a != null:
+                a.alpha(1.0f).translationX(0.0f).translationY(0.0f).scaleX(1.0f).scaleY(1.0f).setDuration(durMs).setStartDelay(delayMs).setInterpolator(interp).start()
+        catch _e:
+            v.setAlpha(1.0f)
+            v.setTranslationX(0.0f)
+            v.setTranslationY(0.0f)
+            v.setScaleX(1.0f)
+            v.setScaleY(1.0f)
+
+    static sync fn fadeSlideIn(v: View, dyDp: f32, scaleFrom: f32, durMs: i64, delayMs: i64) -> void = _animateIn(v, 0.0f, 0.0f, dyDp, scaleFrom, scaleFrom, durMs, delayMs)
+    static sync fn fadeSlideXIn(v: View, dxDp: f32, durMs: i64, delayMs: i64) -> void = _animateIn(v, 0.0f, dxDp, 0.0f, 1.0f, 1.0f, durMs, delayMs)
+    static sync fn softRefreshIn(v: View, dyDp: f32, durMs: i64, delayMs: i64) -> void = _animateIn(v, 0.45f, 0.0f, dyDp, 1.0f, 1.0f, durMs, delayMs)
+
+    static sync fn growBarX(v: View, durMs: i64, delayMs: i64) -> void:
+        guard v != null else: return
+        v.setPivotX(0.0f)
+        _animateIn(v, 0.35f, 0.0f, 0.0f, 0.02f, 1.0f, durMs, delayMs)
+
+    static sync fn growBarY(v: View, heightPx: f32, durMs: i64, delayMs: i64) -> void:
+        guard v != null else: return
+        v.setPivotY(heightPx)
+        _animateIn(v, 0.4f, 0.0f, 0.0f, 1.0f, 0.04f, durMs, delayMs)
+
+    static sync fn animView(v: View, alpha: f32, dyDp: f32, scale: f32, durMs: i64) -> void:
+        guard v != null else: return
+        val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+        val a = vpa(v)
+        if a != null:
+            a.cancel()
+            a.alpha(alpha).translationY(dpf(dyDp)).scaleX(scale).scaleY(scale).setDuration(durMs).setInterpolator(interp).start()
+        else:
+            v.setAlpha(alpha)
+            v.setTranslationY(dpf(dyDp))
+            v.setScaleX(scale)
+            v.setScaleY(scale)
+
+    static sync fn tapBounce(v: View) -> void:
+        guard v != null else: return
+        try:
+            v.setScaleX(0.94f)
+            v.setScaleY(0.94f)
+            Raisin.springScale(v, 1.0f, "bouncy")
+        catch _e:
+            v.setScaleX(1.0f)
+            v.setScaleY(1.0f)
+
+    static sync fn decodePosterFast(path: String) -> Bitmap:
+        guard path != null and path.length() > 0 else: return null
+        try:
+            val opts = BitmapOptions()
+            opts.inPreferredConfig = BitmapConfig.RGB_565
+            return BitmapFactory.decodeFile(path, opts)
+        catch _e:
+            return null
+
+    static sync fn releaseViewTree(v: View) -> void:
+        guard v != null else: return
+        try:
+            cancelAnim(v)
+            if v.getBackground() is BlurredBackgroundDrawable:
+                v.setBackground(null)
+            if v is ImageView:
+                (v as ImageView).setImageBitmap(null)
+            if v is ViewGroup:
+                val vg = v as ViewGroup
+                for i in 0..vg.getChildCount():
+                    releaseViewTree(vg.getChildAt(i))
+        catch _e:
+            return
+
+    static sync fn createSunArcBitmap(w: i32, h: i32, sunFrac: f32, rainy: bool) -> Bitmap:
+        val bmp = Bitmap.createBitmap(w, h, BitmapConfig.ARGB_8888)
+        val c = Canvas(bmp)
+        val fw = w as f32
+        val fh = h as f32
+        val horizonY = fh * 0.72f
+        val amp = fh * 0.50f
+
+        val horP = Paint(Paint.ANTI_ALIAS_FLAG)
+        horP.setColor(0x44FFFFFF as i32)
+        horP.setStrokeWidth(dpf(1.2f))
+        c.drawLine(0.0f, horizonY, fw, horizonY, horP)
+
+        val steps = 64
+        val bgPath = Path()
+        val progPath = Path()
+        val endStep = ((steps as f32) * sunFrac) as i32
+        let sunX = fw * 0.5f
+        let sunY = horizonY - amp
+        for i in 0..(steps + 1):
+            val t = (i as f32) / (steps as f32)
+            val x = fw * (0.06f + 0.88f * t)
+            val y = horizonY - ((JMath.sin((t as f64) * 3.141592653589793) as f32) * amp)
+            if i == 0:
+                bgPath.moveTo(x, y)
+                progPath.moveTo(x, y)
+            else:
+                bgPath.lineTo(x, y)
+                if i <= endStep:
+                    progPath.lineTo(x, y)
+            if i <= endStep:
+                sunX = x
+                sunY = y
+
+        val bgP = Paint(Paint.ANTI_ALIAS_FLAG)
+        with bgP:
+            setStyle(PaintStyle.STROKE)
+            setStrokeWidth(dpf(2.5f))
+            setColor(0x36FFFFFF as i32)
+        c.drawPath(bgPath, bgP)
+
+        val cStart = rainy ? (0xFF38BDF8 as i32) : (0xFFF59E0B as i32)
+        val cEnd = rainy ? (0xFFBAE6FD as i32) : (0xFFFEF08A as i32)
+        val progP = Paint(Paint.ANTI_ALIAS_FLAG)
+        with progP:
+            setStyle(PaintStyle.STROKE)
+            setStrokeCap(PaintCap.ROUND)
+            setStrokeWidth(dpf(3.5f))
+            setShader(LinearGradient(0.0f, horizonY, sunX, sunY, cStart, cEnd, TileMode.CLAMP))
+        c.drawPath(progPath, progP)
+
+        val glowCols: [i32] = [rainy ? (0x99BAE6FD as i32) : (0xCCFFE066 as i32), rainy ? (0x3360A5FA as i32) : (0x44F59E0B as i32), 0x00000000 as i32]
+        val glowStops: [f32] = [0.0f, 0.55f, 1.0f]
+        val glowR = dpf(18.0f)
+        val glowP = Paint(Paint.ANTI_ALIAS_FLAG)
+        glowP.setShader(RadialGradient(sunX, sunY, glowR, glowCols, glowStops, TileMode.CLAMP))
+        c.drawCircle(sunX, sunY, glowR, glowP)
+
+        val orbP = Paint(Paint.ANTI_ALIAS_FLAG)
+        orbP.setColor(0xFFFFFFFF as i32)
+        c.drawCircle(sunX, sunY, dpf(5.5f), orbP)
+        return bmp
+
+class _NeutralGlassProvider:
+    bgColor: i32
+
+    init(bgColor: i32):
+        self.bgColor = bgColor
+
+    sync fn onCall(javaMethod: String, args: [Object]) -> Object:
+        when javaMethod:
+            "getBackgroundColor" -> return JInt.valueOf(self.bgColor)
+            "getOutlineWidth", "getShadowDyOverride", "getShadowRadiusOverride" -> return JFloat.valueOf(0.0f)
+            else -> return JInt.valueOf(0)
+
+class _WeatherGlassEngine:
+    root: ViewGroup
+    backdrop: ViewGroup
+    glassSource: GlassSourceRenderNode
+    headerSource: GlassSourceRenderNode
+    headerFadeView: View
+    headerContent: View
+    headerFadeDrawable: GlassFadeBlurredDrawable
+    headerOverlayCol: GlassSourceColor
+    factory: BlurredBackgroundDrawableViewFactory
+    watcher: ViewPositionWatcher
+    preDrawListener: OnPreDrawListener
+    normalProv: BlurredBackgroundColorProvider
+    activeProv: BlurredBackgroundColorProvider
+    lastRecordMs: i64 = 0 as i64
+    dirty: bool = true
+    headerDirty: bool = true
+    fastCapture: bool = false
+    paused: bool = false
+    disposed: bool = false
+
+    init(root: ViewGroup, backdrop: ViewGroup, scope: RaisinCallbackScope):
+        self.root = root
+        self.backdrop = backdrop
+        try:
+            val staticCol = GlassSourceColor()
+            staticCol.setColor(WeatherConfig.glassInt("static-bg", 0xFF3A424E as i32))
+            val gs = GlassSourceRenderNode(GlassSourceBitmap())
+            gs.setUnderSource(staticCol)
+            gs.noClip()
+            if BuildVersion.SDK_INT >= 31:
+                gs.setBlur(AndroidUtilities.dpf2(WeatherConfig.glassFloat("blur-dp", 11.0f)))
+
+            val w = ViewPositionWatcher(root)
+            val f = BlurredBackgroundDrawableViewFactory(gs as GlassSource, gs as GlassSource, staticCol as GlassSource)
+            f.setSourceRootView(w, backdrop)
+            f.setLiquidGlassEffectAllowed(true)
+
+            val normCol = WeatherConfig.glassInt("normal-bg", 0x2E000000 as i32)
+            val actCol = WeatherConfig.glassInt("active-bg", 0x48000000 as i32)
+            self.normalProv = RaisinCallbacks.makeProxy(BlurredBackgroundColorProvider.class, _NeutralGlassProvider(normCol), "onCall", scope, false) as? BlurredBackgroundColorProvider
+            self.activeProv = RaisinCallbacks.makeProxy(BlurredBackgroundColorProvider.class, _NeutralGlassProvider(actCol), "onCall", scope, false) as? BlurredBackgroundColorProvider
+            self.glassSource = gs
+            self.factory = f
+            self.watcher = w
+
+            val pdl = RaisinCallbacks.makeProxy(OnPreDrawListener.class, self, "onPreDraw", scope, false) as? OnPreDrawListener
+            if pdl != null and root.getViewTreeObserver() != null:
+                root.getViewTreeObserver().addOnPreDrawListener(pdl)
+                self.preDrawListener = pdl
+        catch e:
+            Log.e("LoomBlur", "Failed initializing _WeatherGlassEngine", e)
+
+    sync fn createGlassFor(view: View, radPx: f32, active: bool) -> Drawable:
+        guard self.factory != null and view != null else: return null
+        try:
+            val glass: BlurredBackgroundDrawable = self.factory.create(view, active ? self.activeProv : self.normalProv)
+            guard glass != null else: return null
+            with glass:
+                setLiquidGlassEffectAllowed()
+                setRadius(radPx)
+                setPadding(0)
+            return glass as Drawable
+        catch _e:
+            return null
+
+    sync fn attachHeaderFade(headerView: View, contentView: View) -> void:
+        guard headerView != null and not self.disposed else: return
+        self.headerFadeView = headerView
+        self.headerContent = contentView
+        try:
+            val overlayCol = GlassSourceColor()
+            overlayCol.setColor(0xFF000000 as i32)
+            self.headerOverlayCol = overlayCol
+
+            val hs = GlassSourceRenderNode(GlassSourceBitmap())
+            hs.setUnderSource(overlayCol)
+            hs.noClip()
+            if BuildVersion.SDK_INT >= 31 and BuildVersion.SDK_INT < 33:
+                hs.setBlur(AndroidUtilities.dpf2(10.0f))
+            self.headerSource = hs
+
+            val fade = GlassFadeBlurredDrawable(hs as GlassSource)
+            if BuildVersion.SDK_INT >= 33:
+                val dpSigs = WeatherConfig.headerSigmas()
+                val sigmas = [f32; dpSigs.length]
+                for i in 0..dpSigs.length:
+                    sigmas[i] = AndroidUtilities.dpf2(dpSigs[i])
+                fade.setProgressiveBlur(sigmas)
+
+            with fade:
+                setDirection(GlassFadeDirection.TOP)
+                setOverlayColorSource(overlayCol)
+                setOverlayAlpha(WeatherConfig.glassInt("header-overlay-alpha", 52))
+                setOverlayOnlyAlpha(135)
+                setMaskRange(GlassFadeRangeParams(_WUi.dp(44.0f), FadeGravity.START, 0, 0))
+                setOverlayRange(GlassFadeRangeParams(_WUi.dp(64.0f), FadeGravity.START, 0, 0))
+                setOverlayOnlyRange(GlassFadeRangeParams(_WUi.dp(50.0f), FadeGravity.START, 0, 0))
+                setGradientProfile(GlassUiHelper.HEADER_FADE_ALPHAS, GlassUiHelper.HEADER_FADE_POSITIONS)
+                setSourceOffset(0.0f, 0.0f)
+
+            self.headerFadeDrawable = fade
+            self.headerDirty = true
+            headerView.setBackground(fade as Drawable)
+        catch e:
+            Log.e("LoomBlur", "Failed initializing progressive header fade", e)
+
+    sync fn _recordHeaderFade(w: i32) -> void:
+        guard not self.disposed and not self.paused and self.headerSource != null and self.headerFadeView != null and self.headerFadeDrawable != null else: return
+        guard self.headerFadeView.getVisibility() == View.VISIBLE else: return
+        val hh = self.headerFadeView.getHeight()
+        guard w > 0 and hh > 0 and not self.headerSource.inRecording() else: return
+        try:
+            val hrc: RecordingCanvas = self.headerSource.beginRecording(w, hh)
+            if hrc != null:
+                if self.backdrop != null:
+                    hrc.save()
+                    hrc.translate(self.backdrop.getX(), self.backdrop.getY())
+                    self.backdrop.draw(hrc)
+                    hrc.restore()
+                if self.headerContent != null and self.headerContent.getVisibility() == View.VISIBLE:
+                    hrc.save()
+                    hrc.translate(self.headerContent.getX(), self.headerContent.getY() - (self.headerContent.getScrollY() as f32))
+                    self.headerContent.draw(hrc)
+                    hrc.restore()
+                self.headerSource.endRecording()
+                self.headerFadeDrawable.buildDisplayList()
+                self.headerFadeView.invalidate()
+                self.headerDirty = false
+        catch _e:
+            return
+
+    sync fn markVideoFrameDirty() -> void:
+        self.dirty = true
+        self.headerDirty = true
+
+    sync fn requestGlassUpdate() -> void:
+        self.dirty = true
+        self.headerDirty = true
+        guard not self.disposed and not self.paused and self.root != null and self.backdrop != null and self.glassSource != null else: return
+        guard self.root.isHardwareAccelerated() else: return
+        val now = SystemClock.uptimeMillis()
+        val minInterval = self.fastCapture ? (16 as i64) : (33 as i64)
+        if self.lastRecordMs == (0 as i64) or (now - self.lastRecordMs) >= minInterval:
+            self._recordBackdropAndHeader(now)
+
+    sync fn _recordBackdropAndHeader(now: i64) -> void:
+        val bw = self.backdrop.getWidth()
+        val bh = self.backdrop.getHeight()
+        guard bw > 0 and bh > 0 else: return
+        if not self.glassSource.inRecording():
+            try:
+                val rc: RecordingCanvas = self.glassSource.beginRecording(bw, bh)
+                if rc != null:
+                    self.backdrop.draw(rc)
+                    self.glassSource.endRecording()
+                    self.glassSource.invalidateDisplayListForDrawables()
+                    self.lastRecordMs = now
+                    self.dirty = false
+            catch _e:
+                self.dirty = false
+        self._recordHeaderFade(self.root.getWidth())
+
+    sync fn setFastCapture(fast: bool) -> void:
+        self.fastCapture = fast
+        if fast:
+            self.markVideoFrameDirty()
+
+    sync fn setPaused(paused: bool) -> void:
+        self.paused = paused
+        if not paused:
+            self.markVideoFrameDirty()
+
+    sync fn onScrollSync() -> void:
+        guard not self.disposed and not self.paused else: return
+        if self.watcher != null:
+            try:
+                self.watcher.onPreDraw()
+            catch _e:
+                self.headerDirty = true
+        if self.root != null and self.root.isHardwareAccelerated():
+            self._recordHeaderFade(self.root.getWidth())
+
+    sync fn onPreDraw(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "onPreDraw" and not self.disposed and not self.paused else: return JBool.TRUE
+        guard self.root != null and self.backdrop != null and self.glassSource != null else: return JBool.TRUE
+        val bw = self.backdrop.getWidth()
+        val bh = self.backdrop.getHeight()
+        guard bw > 0 and bh > 0 and self.root.isHardwareAccelerated() else: return JBool.TRUE
+        val now = SystemClock.uptimeMillis()
+        val needInitial = self.lastRecordMs == (0 as i64) or self.glassSource.needUpdateDisplayList(bw, bh)
+        val minInterval = self.fastCapture ? (16 as i64) : (33 as i64)
+        if not needInitial and (not self.dirty or (now - self.lastRecordMs) < minInterval):
+            if self.headerDirty:
+                self._recordHeaderFade(self.root.getWidth())
+            return JBool.TRUE
+        self._recordBackdropAndHeader(now)
+        return JBool.TRUE
+
+    sync fn dispose() -> void:
+        self.disposed = true
+        self.paused = true
+        if self.preDrawListener != null and self.root != null:
+            try:
+                val vto = self.root.getViewTreeObserver()
+                if vto != null and vto.isAlive():
+                    vto.removeOnPreDrawListener(self.preDrawListener)
+            catch _e:
+                self.preDrawListener = null
+        if self.headerFadeView != null:
+            try:
+                self.headerFadeView.setBackground(null)
+            catch _eh:
+                self.headerFadeView = null
+        self.preDrawListener = null
+        self.glassSource = null
+        self.headerSource = null
+        self.headerFadeView = null
+        self.headerContent = null
+        self.headerFadeDrawable = null
+        self.headerOverlayCol = null
+        self.factory = null
+        self.watcher = null
+        self.normalProv = null
+        self.activeProv = null
+        self.backdrop = null
+        self.root = null
+
+class _TempCountAnimator:
+    targetTv: TextView = null
+    anim: ValueAnimator = null
+    updListener: AnimatorUpdateListener = null
+
+    sync fn start(tv: TextView, fromC: i32, toC: i32, scope: RaisinCallbackScope) -> void:
+        self.cancel()
+        guard tv != null else: return
+        self.targetTv = tv
+        if fromC == toC:
+            tv.setText(WeatherFormat.formatTemp(toC))
+            return
+        try:
+            tv.setText(WeatherFormat.formatTemp(fromC))
+            val vals: [i32] = [fromC, toC]
+            val va = ValueAnimator.ofInt(vals)
+            va.setDuration(WeatherConfig.animMs("temp-roll-ms", 520))
+            val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            va.setInterpolator(interp)
+            if self.updListener == null:
+                self.updListener = RaisinCallbacks.makeProxy(AnimatorUpdateListener.class, self, "onUpdate", scope, false) as? AnimatorUpdateListener
+            if self.updListener != null:
+                va.addUpdateListener(self.updListener)
+                self.anim = va
+                va.start()
+            else:
+                tv.setText(WeatherFormat.formatTemp(toC))
+        catch _e:
+            tv.setText(WeatherFormat.formatTemp(toC))
+
+    sync fn onUpdate(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "onAnimationUpdate" and args != null and args.length >= 1 and self.targetTv != null else: return null
+        val va = args[0] as? ValueAnimator
+        val vObj = va != null ? (va.getAnimatedValue() as? JInt) : null
+        if vObj != null:
+            self.targetTv.setText(WeatherFormat.formatTemp(vObj.intValue()))
+        return null
+
+    sync fn cancel() -> void:
+        if self.anim != null:
+            try:
+                self.anim.cancel()
+            catch _e:
+                self.anim = null
+            self.anim = null
+        self.targetTv = null
+
+class _VideoSlot:
+    owner: _VideoPlayerController
+    tv: TextureView
+    player: MediaPlayer = null
+    surface: Surface = null
+    currentSt: SurfaceTexture = null
+    prepListener: OnPreparedListener = null
+    pendingPath: String = ""
+    activePath: String = ""
+    lockedW: i32
+    lockedH: i32
+    videoW: i32 = 480
+    videoH: i32 = 854
+    frameCount: i32 = 0
+    playFrames: i32 = 0
+    paused: bool = false
+    released: bool = false
+
+    init(owner: _VideoPlayerController, tv: TextureView, lockedW: i32, lockedH: i32):
+        self.owner = owner
+        self.tv = tv
+        self.lockedW = lockedW > 0 ? lockedW : 1080
+        self.lockedH = lockedH > 0 ? lockedH : 2400
+
+    sync fn attach(scope: RaisinCallbackScope) -> void:
+        guard self.tv != null else: return
+        self.prepListener = RaisinCallbacks.makeProxy(OnPreparedListener.class, self, "onPreparedEvent", scope, false) as? OnPreparedListener
+        val listener = RaisinCallbacks.makeProxy(SurfaceTextureListener.class, self, "onSurfaceEvent", scope, false) as? SurfaceTextureListener
+        if listener != null:
+            self.tv.setSurfaceTextureListener(listener)
+        if self.tv.isAvailable():
+            val st = self.tv.getSurfaceTexture()
+            if st != null:
+                self.currentSt = st
+                if self.pendingPath.length() > 0:
+                    val p = self.pendingPath
+                    self.pendingPath = ""
+                    self._startPlayback(st, p)
+
+    sync fn pause() -> void:
+        self.paused = true
+        if self.player != null:
+            try:
+                if self.player.isPlaying():
+                    self.player.pause()
+            catch _e:
+                return
+
+    sync fn resume() -> void:
+        self.paused = false
+        if self.player != null and not self.released:
+            try:
+                if not self.player.isPlaying():
+                    self.player.start()
+            catch _e:
+                return
+
+    sync fn play(path: String) -> void:
+        guard not self.released and path != null and path.length() > 0 else: return
+        self.activePath = path
+        self.playFrames = 0
+        if self.currentSt != null:
+            self.pendingPath = ""
+            self._startPlayback(self.currentSt, path)
+        else:
+            self.pendingPath = path
+
+    sync fn _applyCenterCrop(viewW: i32, viewH: i32, vidW: i32, vidH: i32) -> void:
+        guard self.tv != null and viewW > 0 and viewH > 0 and vidW > 0 and vidH > 0 else: return
+        val viewRatio = (viewW as f32) / (viewH as f32)
+        val vidRatio = (vidW as f32) / (vidH as f32)
+        val sx = vidRatio > viewRatio ? (vidRatio / viewRatio) : 1.0f
+        val sy = vidRatio > viewRatio ? 1.0f : (viewRatio / vidRatio)
+        val m = Matrix()
+        m.setScale(sx, sy, (viewW as f32) * 0.5f, (viewH as f32) * 0.5f)
+        self.tv.setTransform(m)
+
+    sync fn _startPlayback(st: SurfaceTexture, path: String) -> void:
+        guard not self.released and st != null and path != null and path.length() > 0 else: return
+        self.releasePlayer()
+        let surf: Surface = null
+        let mp: MediaPlayer = null
+        let fis: FileInputStream = null
+        try:
+            surf = Surface(st)
+            mp = MediaPlayer()
+            fis = FileInputStream(path)
+            mp.setDataSource(fis.getFD())
+            fis.close()
+            fis = null
+            with mp:
+                setSurface(surf)
+                setLooping(true)
+                setVolume(0.0f, 0.0f)
+            if self.prepListener != null:
+                mp.setOnPreparedListener(self.prepListener)
+                self.surface = surf
+                self.player = mp
+                mp.prepareAsync()
+            else:
+                mp.prepare()
+                self.surface = surf
+                self.player = mp
+                self._onPlayerReady(mp)
+        catch e:
+            Log.e("LoomVideo", f"MediaPlayer failed for {path}", e)
+            if fis != null:
+                try:
+                    fis.close()
+                catch _ef:
+                    fis = null
+            if mp != null and mp != self.player:
+                try:
+                    mp.release()
+                catch _em:
+                    mp = null
+            if surf != null and surf != self.surface:
+                try:
+                    surf.release()
+                catch _es:
+                    surf = null
+
+    sync fn _onPlayerReady(mp: MediaPlayer) -> void:
+        guard not self.released and mp != null and mp == self.player else: return
+        try:
+            val vw = mp.getVideoWidth()
+            val vh = mp.getVideoHeight()
+            if vw > 0 and vh > 0:
+                self.videoW = vw
+                self.videoH = vh
+            self._applyCenterCrop(self.lockedW, self.lockedH, self.videoW, self.videoH)
+            if not self.paused:
+                mp.start()
+            self.owner.onSlotPrepared(self)
+            Log.i("LoomVideo", f"MediaPlayer async started {self.activePath} ({self.videoW}x{self.videoH} -> {self.lockedW}x{self.lockedH})")
+        catch e:
+            Log.e("LoomVideo", "MediaPlayer start failed", e)
+
+    sync fn onPreparedEvent(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "onPrepared" and args != null and args.length >= 1:
+            self._onPlayerReady(args[0] as? MediaPlayer)
+        return null
+
+    sync fn releasePlayer() -> void:
+        if self.player != null:
+            try:
+                self.player.setOnPreparedListener(null)
+                if self.player.isPlaying():
+                    self.player.stop()
+            catch _e0:
+                self.pendingPath = ""
+            try:
+                self.player.release()
+            catch _e1:
+                self.pendingPath = ""
+            self.player = null
+        if self.surface != null:
+            try:
+                self.surface.release()
+            catch _e2:
+                self.surface = null
+            self.surface = null
+        self.pendingPath = ""
+
+    sync fn stop() -> void:
+        self.released = true
+        self.currentSt = null
+        self.releasePlayer()
+
+    sync fn _updateSize(args: [Object]) -> void:
+        guard args != null and args.length >= 3 else: return
+        val wObj = args[1] as? JInt
+        val hObj = args[2] as? JInt
+        val w = wObj != null ? wObj.intValue() : self.lockedW
+        val h = hObj != null ? hObj.intValue() : self.lockedH
+        if w > self.lockedW:
+            self.lockedW = w
+        if h > self.lockedH:
+            self.lockedH = h
+
+    sync fn onSurfaceEvent(javaMethod: String, args: [Object]) -> Object:
+        when javaMethod:
+            "onSurfaceTextureAvailable":
+                guard args != null and args.length >= 3 else: return null
+                self._updateSize(args)
+                val st = args[0] as? SurfaceTexture
+                if st != null:
+                    self.currentSt = st
+                    if self.pendingPath.length() > 0:
+                        val p = self.pendingPath
+                        self.pendingPath = ""
+                        self._startPlayback(st, p)
+                return null
+            "onSurfaceTextureSizeChanged":
+                self._updateSize(args)
+                self._applyCenterCrop(self.lockedW, self.lockedH, self.videoW, self.videoH)
+                return null
+            "onSurfaceTextureUpdated":
+                self.frameCount += 1
+                self.playFrames += 1
+                if self.playFrames == 1 or self.playFrames == 30:
+                    Log.i("LoomVideo", f"Live 60fps video frame #{self.playFrames} rendered ({self.activePath})")
+                self.owner.onSlotFrame(self)
+                return null
+            "onSurfaceTextureDestroyed":
+                self.stop()
+                return JBool.TRUE
+            else -> return null
+
+class _VideoPlayerController:
+    videoPath: String
+    slotA: _VideoSlot
+    slotB: _VideoSlot
+    activeSlot: _VideoSlot
+    incomingSlot: _VideoSlot = null
+    veilView: View
+    screen: View
+    glassEng: _WeatherGlassEngine
+    scope: RaisinCallbackScope = null
+    mainHandler: Handler
+    dissolveAnim: ValueAnimator = null
+    dissolveUpdateListener: AnimatorUpdateListener = null
+    dissolveFallbackRun: Runnable = null
+    dissolveProgress: f32 = 0.0f
+    awaitingDissolve: bool = false
+    initialRevealed: bool = false
+    lastInvalidMs: i64 = 0 as i64
+    paused: bool = false
+    released: bool = false
+
+    init(videoPath: String, tvA: TextureView, tvB: TextureView, veilView: View, screen: View, glassEng: _WeatherGlassEngine, lockedW: i32, lockedH: i32):
+        self.videoPath = videoPath
+        self.veilView = veilView
+        self.screen = screen
+        self.glassEng = glassEng
+        self.mainHandler = Handler(Looper.getMainLooper())
+        self.slotA = _VideoSlot(self, tvA, lockedW, lockedH)
+        self.slotB = _VideoSlot(self, tvB, lockedW, lockedH)
+        self.activeSlot = self.slotA
+
+    sync fn isInitialRevealed() -> bool = self.initialRevealed
+
+    sync fn pause() -> void:
+        self.paused = true
+        self.slotA.pause()
+        self.slotB.pause()
+
+    sync fn resume() -> void:
+        self.paused = false
+        guard not self.released else: return
+        if self.activeSlot != null:
+            self.activeSlot.resume()
+        if self.incomingSlot != null:
+            self.incomingSlot.resume()
+
+    sync fn attach(scope: RaisinCallbackScope) -> void:
+        self.scope = scope
+        self.dissolveUpdateListener = RaisinCallbacks.makeProxy(AnimatorUpdateListener.class, self, "onDissolveUpdate", scope, false) as? AnimatorUpdateListener
+        self.dissolveFallbackRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onDissolveFallback", scope, false) as? Runnable
+        if self.slotA.tv != null:
+            self.slotA.tv.setAlpha(0.0f)
+        if self.slotB.tv != null:
+            self.slotB.tv.setAlpha(0.0f)
+        self.slotA.attach(scope)
+        self.slotB.attach(scope)
+        if self.videoPath != null and self.videoPath.length() > 0:
+            self.slotA.play(self.videoPath)
+
+    sync fn switchVideo(newPath: String) -> void:
+        guard not self.released and newPath != null and newPath.length() > 0 else: return
+        guard self.videoPath == null or not self.videoPath.equals(newPath) else: return
+        self.videoPath = newPath
+
+        if not self.initialRevealed:
+            self.activeSlot.play(newPath)
+            return
+
+        if self.incomingSlot != null:
+            self._finishDissolve(self.dissolveProgress >= 0.5f)
+        if self.mainHandler != null and self.dissolveFallbackRun != null:
+            self.mainHandler.removeCallbacks(self.dissolveFallbackRun)
+
+        val incoming = self.activeSlot == self.slotA ? self.slotB : self.slotA
+        self.incomingSlot = incoming
+        self.awaitingDissolve = true
+        self.dissolveProgress = 0.0f
+
+        if incoming.tv != null:
+            incoming.tv.bringToFront()
+            incoming.tv.setAlpha(0.0f)
+            incoming.tv.setScaleX(1.05f)
+            incoming.tv.setScaleY(1.05f)
+        if self.veilView != null:
+            self.veilView.bringToFront()
+        incoming.play(newPath)
+
+    sync fn onSlotPrepared(slot: _VideoSlot) -> void:
+        guard not self.released else: return
+        if slot == self.incomingSlot and self.awaitingDissolve and self.mainHandler != null and self.dissolveFallbackRun != null:
+            self.mainHandler.removeCallbacks(self.dissolveFallbackRun)
+            self.mainHandler.postDelayed(self.dissolveFallbackRun, 240 as i64)
+        if self.glassEng != null:
+            self.glassEng.requestGlassUpdate()
+
+    sync fn onSlotFrame(slot: _VideoSlot) -> void:
+        guard not self.released and not self.paused else: return
+        if not self.initialRevealed and slot == self.activeSlot and slot.tv != null:
+            self.initialRevealed = true
+            val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            val va = _WUi.vpa(slot.tv)
+            if va != null:
+                va.alpha(1.0f).setDuration(WeatherConfig.animMs("reveal-ms", 380)).setInterpolator(interp).start()
+            else:
+                slot.tv.setAlpha(1.0f)
+        if self.awaitingDissolve and slot == self.incomingSlot and slot.playFrames >= 2:
+            self._startDissolve()
+        val now = SystemClock.uptimeMillis()
+        val interval = self.dissolveAnim != null ? (16 as i64) : (33 as i64)
+        if (now - self.lastInvalidMs) >= interval:
+            self.lastInvalidMs = now
+            if self.glassEng != null:
+                self.glassEng.requestGlassUpdate()
+
+    sync fn _cancelDissolveAnim() -> void:
+        if self.dissolveAnim != null:
+            try:
+                self.dissolveAnim.cancel()
+            catch _e:
+                self.dissolveAnim = null
+            self.dissolveAnim = null
+
+    sync fn _startDissolve() -> void:
+        guard not self.released and self.awaitingDissolve and self.incomingSlot != null else: return
+        self.awaitingDissolve = false
+        if self.mainHandler != null and self.dissolveFallbackRun != null:
+            self.mainHandler.removeCallbacks(self.dissolveFallbackRun)
+        self._cancelDissolveAnim()
+        if self.glassEng != null:
+            self.glassEng.setFastCapture(true)
+        try:
+            val vals: [f32] = [0.0f, 1.0f]
+            val va = ValueAnimator.ofFloat(vals)
+            va.setDuration(WeatherConfig.animMs("dissolve-ms", 740))
+            val interp: TimeInterpolator = CubicBezierInterpolator.EASE_BOTH
+            va.setInterpolator(interp)
+            if self.dissolveUpdateListener != null:
+                va.addUpdateListener(self.dissolveUpdateListener)
+                self.dissolveAnim = va
+                va.start()
+            else:
+                self._finishDissolve(true)
+        catch _e:
+            self._finishDissolve(true)
+
+    sync fn onDissolveUpdate(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "onAnimationUpdate" and args != null and args.length >= 1 and not self.released else: return null
+        val va = args[0] as? ValueAnimator
+        val tObj = (va != null and self.incomingSlot != null) ? (va.getAnimatedValue() as? JFloat) : null
+        guard tObj != null else: return null
+        val t = tObj.floatValue()
+        self.dissolveProgress = t
+        val inc = self.incomingSlot
+        val out = self.activeSlot
+        if inc.tv != null:
+            val sIn = 1.05f - (0.05f * t)
+            inc.tv.setAlpha(t)
+            inc.tv.setScaleX(sIn)
+            inc.tv.setScaleY(sIn)
+        if out != null and out != inc and out.tv != null:
+            val sOut = 1.0f - (0.025f * t)
+            out.tv.setAlpha(1.0f - t)
+            out.tv.setScaleX(sOut)
+            out.tv.setScaleY(sOut)
+        if self.glassEng != null:
+            self.glassEng.requestGlassUpdate()
+        if t >= 0.995f:
+            self._finishDissolve(true)
+        return null
+
+    sync fn _resetSlotView(slot: _VideoSlot, alpha: f32) -> void:
+        if slot != null and slot.tv != null:
+            slot.tv.setAlpha(alpha)
+            slot.tv.setScaleX(1.0f)
+            slot.tv.setScaleY(1.0f)
+
+    sync fn _finishDissolve(promoteIncoming: bool) -> void:
+        self._cancelDissolveAnim()
+        self.awaitingDissolve = false
+        self.dissolveProgress = 0.0f
+        if self.glassEng != null:
+            self.glassEng.setFastCapture(false)
+        val inc = self.incomingSlot
+        val out = self.activeSlot
+        self.incomingSlot = null
+        guard inc != null else: return
+        if promoteIncoming:
+            self._resetSlotView(inc, 1.0f)
+            if out != null and out != inc:
+                out.releasePlayer()
+                self._resetSlotView(out, 0.0f)
+            self.activeSlot = inc
+        else:
+            inc.releasePlayer()
+            self._resetSlotView(inc, 0.0f)
+            self._resetSlotView(out, 1.0f)
+
+    sync fn onDissolveFallback(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and not self.released and self.awaitingDissolve:
+            self._startDissolve()
+        return null
+
+    sync fn stop() -> void:
+        self.released = true
+        self.paused = true
+        self._cancelDissolveAnim()
+        if self.glassEng != null:
+            self.glassEng.setFastCapture(false)
+        if self.mainHandler != null:
+            self.mainHandler.removeCallbacksAndMessages(null)
+        self.slotA.stop()
+        self.slotB.stop()
+        self.veilView = null
+        self.screen = null
+        self.glassEng = null
+
+class _WeatherFetchJob:
+    ctrl: WeatherScreenController
+    city: WeatherCity
+    gen: i32
+
+    init(ctrl: WeatherScreenController, city: WeatherCity, gen: i32):
+        self.ctrl = ctrl
+        self.city = city
+        self.gen = gen
+
+    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed:
+            self.ctrl.deliverFetchResult(self.gen, self.city, WeatherApi.fetchWeatherSync(self.ctrl.appCtx, self.city))
+        return null
+
+class _CitySearchJob:
+    ctrl: WeatherScreenController
+    query: String
+    gen: i32
+
+    init(ctrl: WeatherScreenController, query: String, gen: i32):
+        self.ctrl = ctrl
+        self.query = query
+        self.gen = gen
+
+    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed:
+            self.ctrl.deliverSearchResults(self.gen, self.query, WeatherApi.searchCitiesSync(self.query))
+        return null
+
+class _UiPostJob:
+    ctrl: WeatherScreenController
+    kind: i32
+    gen: i32
+    city: WeatherCity
+    snap: WeatherSnapshot
+    results: ArrayList
+    query: String
+
+    init(ctrl: WeatherScreenController, kind: i32, gen: i32, city: WeatherCity = null, snap: WeatherSnapshot = null, results: ArrayList = null, query: String = null):
+        self.ctrl = ctrl
+        self.kind = kind
+        self.gen = gen
+        self.city = city
+        self.snap = snap
+        self.results = results
+        self.query = query
+
+    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "run" and self.ctrl != null else: return null
+        when self.kind:
+            1 -> self.ctrl.applyFetchResultOnUi(self.gen, self.city, self.snap)
+            2 -> self.ctrl.applySearchResultsOnUi(self.gen, self.query, self.results)
+            3 -> self.ctrl.triggerSearchNow(self.gen, self.query)
+            4 -> self.ctrl.finishHideLocOverlay(self.gen)
+            5 -> self.ctrl.finishHideSearchOverlay(self.gen)
+            6 -> self.ctrl.finishHideMainUi(self.gen)
+            7 -> self.ctrl.onBackgroundRegionWarmed()
+            else -> return null
+        return null
+
+class _LocationWarmJob:
+    ctrl: WeatherScreenController
+    city: WeatherCity
+
+    init(ctrl: WeatherScreenController, city: WeatherCity):
+        self.ctrl = ctrl
+        self.city = city
+
+    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed and self.city != null else: return null
+        val snap = WeatherApi.fetchWeatherSync(self.ctrl.appCtx, self.city)
+        self.ctrl.onBackgroundRegionWarmFinished(self.city.idKey(), snap != null)
+        return null
+
+class WeatherScreenController:
+    ctx: Context
+    appCtx: Context
+    rp: ResourcesProvider
+    scope: RaisinCallbackScope
+    root: FrameLayout = null
+    posterIv: ImageView = null
+    veilView: View = null
+    headerFadeView: View = null
+    topBarView: View = null
+    cityTitleTv: TextView = null
+    heroTempTv: TextView = null
+    scroll: ScrollView = null
+    bodyCol: LinearLayout = null
+    glassEng: _WeatherGlassEngine = null
+    videoCtrl: _VideoPlayerController = null
+    tempAnim: _TempCountAnimator
+    mediaDir: String
+    iconColor: i32
+    accentColor: i32
+    clickListener: OnClickListener = null
+    scrollSyncListener: OnScrollChangeListener = null
+    hideLocRun: Runnable = null
+    hideSearchRun: Runnable = null
+    hideMainRun: Runnable = null
+    regionWarmedRun: Runnable = null
+    onBackCb: Runnable
+    onTempUpdatedCb: Runnable
+    executor: ExecutorService
+    mainHandler: Handler
+
+    cities: ArrayList
+    activeIdx: i32
+    currentSnap: WeatherSnapshot = null
+    liveMode: bool
+    disposed: bool = false
+    fetchGen: i32 = 0
+    searchGen: i32 = 0
+    overlayAnimGen: i32 = 0
+    lastCityKey: String = ""
+    lastCityName: String = ""
+    lastTempC: i32 = 0
+    lastFeelsC: i32 = 0
+    lastMaxC: i32 = 0
+    lastMinC: i32 = 0
+    lastHumPct: i32 = 0
+    lastIsDay: bool = true
+    lastWeatherCode: i32 = -1
+    lastPosterPath: String = ""
+    sunArcBmp: Bitmap = null
+    sunArcFracKey: i32 = -1
+    sunArcRainy: bool = false
+    warmingKeys: HashSet
+    hasRealSnap: bool = false
+
+    locOverlay: FrameLayout = null
+    locListCol: LinearLayout = null
+    locVisible: bool = false
+    searchOverlay: FrameLayout = null
+    searchInput: EditText = null
+    searchClearBtn: View = null
+    searchStatusTv: TextView = null
+    searchResultsCol: LinearLayout = null
+    searchResults: ArrayList
+    searchVisible: bool = false
+    returnToLocsAfterSearch: bool = false
+    suppressWatcher: bool = false
+    scrollAnim: AnimatorSet = null
+
+    init(ctx: Context, rp: ResourcesProvider, mediaDir: String, liveMode: bool, onBackCb: Runnable, onTempUpdatedCb: Runnable):
+        self.ctx = ctx
+        val ac = ctx != null ? ctx.getApplicationContext() : null
+        self.appCtx = ac != null ? ac : ctx
+        self.rp = rp
+        self.scope = RaisinCallbackScope()
+        self.mediaDir = mediaDir != null ? mediaDir : ""
+        self.iconColor = _WUi.themeIconColor(rp)
+        self.accentColor = _WUi.themeAccentColor(rp)
+        self.liveMode = liveMode
+        self.onBackCb = onBackCb
+        self.onTempUpdatedCb = onTempUpdatedCb
+        self.executor = Executors.newFixedThreadPool(2)
+        self.mainHandler = Handler(Looper.getMainLooper())
+        WeatherConfig.ensureInit()
+        self.cities = WeatherStore.loadCities(self.appCtx)
+        self.activeIdx = WeatherStore.getActiveIndex(self.appCtx, self.cities.size())
+        self.tempAnim = _TempCountAnimator()
+        self.warmingKeys = HashSet()
+        self.searchResults = ArrayList()
+        self.clickListener = RaisinCallbacks.makeProxy(OnClickListener.class, self, "onUiClick", self.scope, false) as? OnClickListener
+        self.scrollSyncListener = RaisinCallbacks.makeProxy(OnScrollChangeListener.class, self, "onScrollEvent", self.scope, false) as? OnScrollChangeListener
+        self.hideLocRun = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 4, 0), "onRun", self.scope, false) as? Runnable
+        self.hideSearchRun = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 5, 0), "onRun", self.scope, false) as? Runnable
+        self.hideMainRun = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 6, 0), "onRun", self.scope, false) as? Runnable
+        self.regionWarmedRun = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 7, 0), "onRun", self.scope, false) as? Runnable
+        self._buildViewTree()
+
+    sync fn onPause() -> void:
+        guard not self.disposed else: return
+        if self.videoCtrl != null:
+            self.videoCtrl.pause()
+        if self.glassEng != null:
+            self.glassEng.setPaused(true)
+
+    sync fn onResume() -> void:
+        guard not self.disposed else: return
+        if self.glassEng != null:
+            self.glassEng.setPaused(false)
+        if self.videoCtrl != null:
+            self.videoCtrl.resume()
+        if self.root != null:
+            self.root.invalidate()
+
+    sync fn getView() -> FrameLayout = self.root
+
+    sync fn _tagClick(v: View, tag: String) -> void:
+        v.setTag(tag)
+        if self.clickListener != null:
+            v.setOnClickListener(self.clickListener)
+
+    sync fn _resolveInitialSceneKey() -> String:
+        guard self.cities != null and self.activeIdx >= 0 and self.activeIdx < self.cities.size() else: return "cloudy"
+        val c = self.cities.get(self.activeIdx) as? WeatherCity
+        guard c != null else: return "cloudy"
+        val mem = WeatherStore.getMemSnapshot(c)
+        if mem != null:
+            return WeatherFormat.sceneKeyForWmo(mem.weatherCode, mem.isDay)
+        val cachedJson = WeatherStore.loadCachedForecastJson(self.appCtx, c)
+        guard cachedJson != null and cachedJson.length() > 10 else: return "cloudy"
+        val snap = WeatherApi.parseForecastJson(c, cachedJson, WeatherStore.loadCachedForecastAqi(self.appCtx, c))
+        if snap != null:
+            WeatherStore.putMemSnapshot(c, snap)
+            return WeatherFormat.sceneKeyForWmo(snap.weatherCode, snap.isDay)
+        return "cloudy"
+
+    sync fn _buildViewTree() -> void:
+        val ctx = self.ctx
+        val screen = FrameLayout(ctx)
+        screen.setBackgroundColor(0xFF0E1622 as i32)
+        screen.setClickable(true)
+        self.root = screen
+
+        val dm = ctx.getResources().getDisplayMetrics()
+        val dispW = dm.widthPixels > 0 ? dm.widthPixels : 1080
+        let dispH = dm.heightPixels > 0 ? dm.heightPixels : 2400
+        if AndroidUtilities.displaySize != null and AndroidUtilities.displaySize.y > dispH:
+            dispH = AndroidUtilities.displaySize.y
+        val sbH = _WUi.sbHeight()
+        val navH = _WUi.navHeight()
+        val overscanY = _WUi.dp(WeatherConfig.glassFloat("overscan-dp", 240.0f))
+        val fullBackdropH = dispH + sbH + navH + (overscanY * 2)
+        val initScene = self._resolveInitialSceneKey()
+
+        val wrap = FrameLayout(ctx)
+        wrap.setClipChildren(true)
+
+        val posterIv = ImageView(ctx)
+        posterIv.setScaleType(ScaleType.CENTER_CROP)
+        val initPosterPath = self._resolveMediaPath(initScene, false)
+        val initBmp = _WUi.decodePosterFast(initPosterPath)
+        if initBmp != null:
+            posterIv.setImageBitmap(initBmp)
+            self.lastPosterPath = initPosterPath
+        self.posterIv = posterIv
+        wrap.addView(posterIv, FrameLp(-1, fullBackdropH, Gravity.TOP))
+
+        val tvA = TextureView(ctx)
+        tvA.setOpaque(false)
+        wrap.addView(tvA, FrameLp(-1, fullBackdropH, Gravity.TOP))
+
+        val tvB = TextureView(ctx)
+        tvB.setOpaque(false)
+        wrap.addView(tvB, FrameLp(-1, fullBackdropH, Gravity.TOP))
+
+        val veil = View(ctx)
+        veil.setBackground(_WUi.makeGradient3(GradOrient.TOP_BOTTOM, 0x26000000 as i32, 0x0C000000 as i32, 0x42000000 as i32, 0.0f))
+        self.veilView = veil
+        wrap.addView(veil, FrameLp(-1, fullBackdropH, Gravity.TOP))
+
+        val wrapLp = FrameLp(-1, fullBackdropH, Gravity.TOP)
+        wrapLp.topMargin = -overscanY
+        screen.addView(wrap, wrapLp)
+
+        val glassEng = _WeatherGlassEngine(screen, wrap, self.scope)
+        self.glassEng = glassEng
+
+        val vCtrl = _VideoPlayerController(self._resolveMediaPath(initScene, true), tvA, tvB, veil, screen, glassEng, dispW, fullBackdropH)
+        self.videoCtrl = vCtrl
+
+        val scroll = _WUi.scrollBox(ctx, self.scrollSyncListener, _WUi.dp(14.0f), sbH + _WUi.dp(70.0f), _WUi.dp(14.0f), navH + _WUi.dp(36.0f))
+        val body = _WUi.vCol(ctx)
+        scroll.addView(body, FrameLp(-1, -2))
+        self.scroll = scroll
+        self.bodyCol = body
+        screen.addView(scroll, FrameLp(-1, -1))
+
+        val headerFade = View(ctx)
+        headerFade.setClickable(false)
+        self.headerFadeView = headerFade
+        screen.addView(headerFade, FrameLp(-1, sbH + _WUi.dp(WeatherConfig.glassFloat("header-height-dp", 94.0f)), Gravity.TOP))
+        glassEng.attachHeaderFade(headerFade, scroll)
+
+        val topBar = self._buildTopBar()
+        self.topBarView = topBar
+        screen.addView(topBar, FrameLp(-1, -2, Gravity.TOP))
+
+        self._buildLocationPickerOverlay()
+        screen.addView(self.locOverlay, FrameLp(-1, -1))
+        self._buildCitySearchOverlay()
+        screen.addView(self.searchOverlay, FrameLp(-1, -1))
+
+        vCtrl.attach(self.scope)
+
+    sync fn onScrollEvent(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "onScrollChange" and self.glassEng != null:
+            self.glassEng.onScrollSync()
+        return null
+
+    sync fn _buildTopBar() -> FrameLayout:
+        val ctx = self.ctx
+        val icCol = self.iconColor
+        val topBar = FrameLayout(ctx)
+        topBar.setPadding(_WUi.dp(14.0f), _WUi.sbHeight() + _WUi.dp(10.0f), _WUi.dp(14.0f), _WUi.dp(8.0f))
+
+        val backBtn = _WUi.glassBox(ctx, self.glassEng, 22.0f, false)
+        val backIv = _WUi.tintedIcon(ctx, "ic_ab_back_solar", icCol)
+        backBtn.addView(backIv, FrameLp(_WUi.dp(22.0f), _WUi.dp(22.0f), Gravity.CENTER))
+        self._tagClick(backBtn, "back")
+        topBar.addView(backBtn, FrameLp(_WUi.dp(44.0f), _WUi.dp(44.0f), Gravity.LEFT | Gravity.CENTER_VERTICAL))
+
+        val cityPill = _WUi.glassBox(ctx, self.glassEng, 22.0f, false)
+        cityPill.setPadding(_WUi.dp(16.0f), _WUi.dp(9.0f), _WUi.dp(14.0f), _WUi.dp(9.0f))
+        val cityRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        val locIv = _WUi.tintedIcon(ctx, "msg_location_solar", icCol)
+        cityRow.addView(locIv, _WUi.linGap(16, 16, 6.0f, 0.0f))
+        val cityTv = _WUi.labelLine(ctx, "Москва", 16.0f, 0xFFFFFFFF as i32, true)
+        self.cityTitleTv = cityTv
+        cityRow.addView(cityTv, _WUi.linGap(-2, -2, 5.0f, 0.0f))
+        val arrowIv = _WUi.tintedIcon(ctx, "arrow_more_solar", icCol)
+        cityRow.addView(arrowIv, _WUi.linLp(16, 16))
+        cityPill.addView(cityRow, FrameLp(-2, -2, Gravity.CENTER))
+        self._tagClick(cityPill, "open_locs")
+        topBar.addView(cityPill, FrameLp(-2, _WUi.dp(44.0f), Gravity.CENTER))
+
+        val searchBtn = _WUi.glassBox(ctx, self.glassEng, 22.0f, false)
+        val searchIv = _WUi.tintedIcon(ctx, "msg_search_solar", icCol)
+        searchBtn.addView(searchIv, FrameLp(_WUi.dp(21.0f), _WUi.dp(21.0f), Gravity.CENTER))
+        self._tagClick(searchBtn, "open_search")
+        topBar.addView(searchBtn, FrameLp(_WUi.dp(44.0f), _WUi.dp(44.0f), Gravity.RIGHT | Gravity.CENTER_VERTICAL))
+        return topBar
+
+    sync fn _buildLocationPickerOverlay() -> void:
+        val ctx = self.ctx
+        val ov = FrameLayout(ctx)
+        with ov:
+            setBackground(_WUi.makeGradient3(GradOrient.TOP_BOTTOM, 0x5407101E as i32, 0x240B182C as i32, 0x66060C18 as i32, 0.0f))
+            setClickable(true)
+            setVisibility(View.GONE)
+            setAlpha(0.0f)
+
+        val col = _WUi.vCol(ctx)
+        col.setPadding(_WUi.dp(16.0f), _WUi.sbHeight() + _WUi.dp(12.0f), _WUi.dp(16.0f), _WUi.navHeight() + _WUi.dp(24.0f))
+
+        val headRow = FrameLayout(ctx)
+        val titleCol = _WUi.vCol(ctx)
+        titleCol.addView(_WUi.label(ctx, "Локации", 28.0f, 0xFFFFFFFF as i32, true), _WUi.linLp(-2, -2))
+        titleCol.addView(_WUi.label(ctx, "Сохранённые города", 13.5f, 0xB8FFFFFF as i32, false), _WUi.linTop(-2, -2, 3.0f, 0.0f))
+        headRow.addView(titleCol, FrameLp(-2, -2, Gravity.LEFT | Gravity.CENTER_VERTICAL))
+
+        val closeBtn = _WUi.glassCard(ctx, self.glassEng, 20.0f, 16.0f, 9.0f)
+        closeBtn.addView(_WUi.label(ctx, "Готово", 14.0f, 0xFFFFFFFF as i32, true), FrameLp(-2, -2, Gravity.CENTER))
+        self._tagClick(closeBtn, "close_locs")
+        headRow.addView(closeBtn, FrameLp(-2, -2, Gravity.RIGHT | Gravity.CENTER_VERTICAL))
+        col.addView(headRow, _WUi.linGap(-1, -2, 0.0f, 18.0f))
+
+        val sc = _WUi.scrollBox(ctx, self.scrollSyncListener)
+        val listCol = _WUi.vCol(ctx)
+        sc.addView(listCol, FrameLp(-1, -2))
+        self.locListCol = listCol
+        col.addView(sc, _WUi.linWeight(-1, 0, 1.0f))
+
+        ov.addView(col, FrameLp(-1, -1))
+        self.locOverlay = ov
+
+    sync fn _buildLocationCard(i: i32, city: WeatherCity) -> FrameLayout:
+        val ctx = self.ctx
+        val isActive = i == self.activeIdx
+        let tempStr = "—°"
+        let condStr = "Загрузка прогноза…"
+        let hiLoStr = "Обновление данных"
+        let isRainy = false
+
+        if isActive and self.currentSnap != null and self.hasRealSnap and self.lastCityKey.equals(city.idKey()):
+            tempStr = WeatherFormat.formatTemp(self.currentSnap.tempC)
+            condStr = self.currentSnap.conditionText
+            hiLoStr = f"Макс. {WeatherFormat.formatTemp(self.currentSnap.maxC)} · Мин. {WeatherFormat.formatTemp(self.currentSnap.minC)}"
+            isRainy = self.currentSnap.isRainy
+        else:
+            val cached = WeatherStore.loadCityPreview(self.appCtx, city)
+            if cached != null and cached.length >= 4 and cached[0].length() > 0:
+                tempStr = cached[0]
+                condStr = cached[1]
+                hiLoStr = cached[2]
+                isRainy = cached[3].equals("1")
+            else:
+                val cJson = WeatherStore.loadCachedForecastJson(self.appCtx, city)
+                val parsed = (cJson != null and cJson.length() > 10) ? WeatherApi.parseForecastJson(city, cJson, WeatherStore.loadCachedForecastAqi(self.appCtx, city)) : null
+                if parsed != null:
+                    tempStr = WeatherFormat.formatTemp(parsed.tempC)
+                    condStr = parsed.conditionText
+                    hiLoStr = f"Макс. {WeatherFormat.formatTemp(parsed.maxC)} · Мин. {WeatherFormat.formatTemp(parsed.minC)}"
+                    isRainy = parsed.isRainy
+                    WeatherStore.saveCityPreview(self.appCtx, city, tempStr, condStr, hiLoStr, isRainy)
+
+        val card = _WUi.glassBox(ctx, self.glassEng, 22.0f, isActive)
+        val inner = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        inner.setPadding(_WUi.dp(18.0f), _WUi.dp(15.0f), _WUi.dp(16.0f), _WUi.dp(15.0f))
+
+        val icCol = self.iconColor
+        val leftCol = _WUi.vCol(ctx)
+        val titleRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        if isActive:
+            val pinIv = _WUi.tintedIcon(ctx, "msg_location_solar", icCol)
+            titleRow.addView(pinIv, _WUi.linGap(17, 17, 6.0f, 0.0f))
+        val nameTv = _WUi.labelLine(ctx, city.name, 19.5f, 0xFFFFFFFF as i32, true)
+        titleRow.addView(nameTv, _WUi.linWeight(0, -2, 1.0f))
+        leftCol.addView(titleRow, _WUi.linLp(-1, -2))
+
+        val sub = city.subtitle()
+        if isActive:
+            val activeText = sub.length() > 0 ? f"Текущий · {sub}" : "Текущий"
+            val subTv = _WUi.label(ctx, activeText, 12.5f, 0xE6FFFFFF as i32, true)
+            leftCol.addView(subTv, _WUi.linTop(-1, -2, 3.0f, 0.0f))
+        elif sub.length() > 0:
+            val subTv = _WUi.label(ctx, sub, 12.5f, 0xA8FFFFFF as i32, false)
+            leftCol.addView(subTv, _WUi.linTop(-1, -2, 3.0f, 0.0f))
+
+        val condRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        val condIconName = isRainy ? "menu_night_mode_24_solar" : "menu_day_mode_solar"
+        val condIv = _WUi.tintedIcon(ctx, condIconName, icCol)
+        condRow.addView(condIv, _WUi.linGap(15, 15, 6.0f, 0.0f))
+        val condTv = _WUi.label(ctx, condStr, 13.5f, 0xE6FFFFFF as i32, false)
+        condRow.addView(condTv, _WUi.linLp(-2, -2))
+        leftCol.addView(condRow, _WUi.linTop(-1, -2, 10.0f, 0.0f))
+        val leftLp = _WUi.linWeight(0, -2, 1.0f)
+        inner.addView(leftCol, leftLp)
+
+        val rightCol = _WUi.vCol(ctx, Gravity.RIGHT | Gravity.CENTER_VERTICAL)
+        val tTv = _WUi.label(ctx, tempStr, 36.0f, 0xFFFFFFFF as i32, false)
+        tTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL))
+        rightCol.addView(tTv, _WUi.linLp(-2, -2))
+        val hiLoTv = _WUi.label(ctx, hiLoStr, 11.5f, 0xBFFFFFFF as i32, false)
+        rightCol.addView(hiLoTv, _WUi.linTop(-2, -2, 4.0f, 0.0f))
+        val rightLp = _WUi.linSide(-2, -2, 8.0f, 0.0f)
+        inner.addView(rightCol, rightLp)
+
+        val showDel = self.cities.size() > 1 and not isActive
+        if showDel:
+            val delBtn = FrameLayout(ctx)
+            delBtn.setBackground(_WUi.makeRoundRect(0x28FFFFFF as i32, 13.0f))
+            val xTv = _WUi.label(ctx, "×", 16.0f, 0xCCFFFFFF as i32, true)
+            delBtn.addView(xTv, FrameLp(-2, -2, Gravity.CENTER))
+            self._tagClick(delBtn, f"del_city:{i}")
+            val delLp = _WUi.linSide(26, 26, 10.0f, 0.0f)
+            inner.addView(delBtn, delLp)
+
+        card.addView(inner, FrameLp(-1, -2))
+        self._tagClick(card, f"pick_city:{i}")
+        return card
+
+    sync fn _rebuildLocationCards() -> void:
+        guard self.locListCol != null else: return
+        _WUi.releaseViewTree(self.locListCol)
+        self.locListCol.removeAllViews()
+
+        let count = self.cities.size()
+        let i = 0
+        while i < count:
+            val city = self.cities.get(i) as? WeatherCity
+            if city != null:
+                val card = self._buildLocationCard(i, city)
+                val cardLp = _WUi.linGap(-1, -2, 0.0f, 12.0f)
+                self.locListCol.addView(card, cardLp)
+                val st = JMath.min(i, 8)
+                val delayMs = (st * 44) as i64
+                _WUi.fadeSlideIn(card, 22.0f, 0.96f, 360 as i64, delayMs)
+            i += 1
+
+    sync fn _appendQuickChip(row: LinearLayout, c: WeatherCity, rightGap: f32) -> void:
+        val ctx = self.ctx
+        val eng = self.glassEng
+        val chip = _WUi.glassBox(ctx, eng, 16.0f, false)
+        chip.setPadding(_WUi.dp(14.0f), _WUi.dp(8.0f), _WUi.dp(14.0f), _WUi.dp(8.0f))
+        val nameStr = c.name
+        val chipTv = _WUi.labelLine(ctx, nameStr, 13.5f, 0xF0FFFFFF as i32, true)
+        chip.addView(chipTv, FrameLp(-2, -2, Gravity.CENTER))
+        self._tagClick(chip, f"quick:{nameStr}")
+        val chipLp = _WUi.linGap(-2, -2, rightGap, 0.0f)
+        row.addView(chip, chipLp)
+
+    sync fn _buildQuickChipRow(rowIdx: i32) -> HorizontalScrollView:
+        val ctx = self.ctx
+        val chipScroll = _WUi.hscrollBox(ctx)
+        val row = _WUi.hRow(ctx)
+        val list = WeatherConfig.loadCityList("quick-cities", rowIdx)
+        val n = list.size()
+        for i in 0..n:
+            val c = list.get(i) as? WeatherCity
+            if c != null:
+                let gap = 0.0f
+                if i + 1 < n:
+                    gap = 8.0f
+                self._appendQuickChip(row, c, gap)
+        chipScroll.addView(row)
+        return chipScroll
+
+    sync fn _buildCitySearchOverlay() -> void:
+        val ctx = self.ctx
+        val eng = self.glassEng
+        val icCol = self.iconColor
+        val ov = FrameLayout(ctx)
+        with ov:
+            setBackground(_WUi.makeGradient3(GradOrient.TOP_BOTTOM, 0x5407101E as i32, 0x240B182C as i32, 0x66060C18 as i32, 0.0f))
+            setClickable(true)
+            setVisibility(View.GONE)
+            setAlpha(0.0f)
+
+        val col = _WUi.vCol(ctx)
+        col.setPadding(_WUi.dp(16.0f), _WUi.sbHeight() + _WUi.dp(12.0f), _WUi.dp(16.0f), _WUi.navHeight() + _WUi.dp(24.0f))
+
+        val barRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        val inputPill = _WUi.glassBox(ctx, eng, 18.0f, false)
+        inputPill.setPadding(_WUi.dp(12.0f), _WUi.dp(6.0f), _WUi.dp(12.0f), _WUi.dp(6.0f))
+        val inRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        val sIv = _WUi.tintedIcon(ctx, "msg_search_solar", icCol)
+        inRow.addView(sIv, _WUi.linGap(18, 18, 8.0f, 0.0f))
+
+        val ed = EditText(ctx)
+        with ed:
+            setBackground(null)
+            setHint("Введите город...")
+            setHintTextColor(0x88FFFFFF as i32)
+            setTextColor(0xFFFFFFFF as i32)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f)
+            setSingleLine(true)
+            setPadding(0, _WUi.dp(6.0f), 0, _WUi.dp(6.0f))
+        val watcher = RaisinCallbacks.makeProxy(TextWatcher.class, self, "onSearchTextEvent", self.scope, false) as? TextWatcher
+        if watcher != null:
+            ed.addTextChangedListener(watcher)
+        self.searchInput = ed
+        inRow.addView(ed, _WUi.linWeight(0, -2, 1.0f))
+
+        val clearBtn = FrameLayout(ctx)
+        clearBtn.setBackground(_WUi.makeRoundRect(0x28FFFFFF as i32, 12.0f))
+        val clearTv = _WUi.label(ctx, "×", 15.0f, 0xE6FFFFFF as i32, true)
+        clearBtn.addView(clearTv, FrameLp(-2, -2, Gravity.CENTER))
+        clearBtn.setVisibility(View.GONE)
+        self._tagClick(clearBtn, "clear_search")
+        self.searchClearBtn = clearBtn
+        inRow.addView(clearBtn, _WUi.linSide(24, 24, 6.0f, 0.0f))
+
+        inputPill.addView(inRow, FrameLp(-1, -2))
+        barRow.addView(inputPill, _WUi.linWeight(0, -2, 1.0f, 0.0f, 10.0f))
+
+        val cancelBtn = _WUi.glassBox(ctx, eng, 18.0f, false)
+        cancelBtn.setPadding(_WUi.dp(14.0f), _WUi.dp(11.0f), _WUi.dp(14.0f), _WUi.dp(11.0f))
+        val cancelTv = _WUi.label(ctx, "Отмена", 14.5f, icCol, true)
+        cancelBtn.addView(cancelTv, FrameLp(-2, -2, Gravity.CENTER))
+        self._tagClick(cancelBtn, "close_search")
+        barRow.addView(cancelBtn, _WUi.linLp(-2, -2))
+        col.addView(barRow, _WUi.linGap(-1, -2, 0.0f, 16.0f))
+
+        val popHdr = _WUi.label(ctx, "ПОПУЛЯРНЫЕ ГОРОДА", 11.5f, 0x99FFFFFF as i32, true)
+        col.addView(popHdr, _WUi.linGap(-1, -2, 0.0f, 10.0f))
+        val row1 = self._buildQuickChipRow(1)
+        val row1Lp = _WUi.linGap(-1, -2, 0.0f, 8.0f)
+        col.addView(row1, row1Lp)
+        val row2 = self._buildQuickChipRow(2)
+        val row2Lp = _WUi.linGap(-1, -2, 0.0f, 18.0f)
+        col.addView(row2, row2Lp)
+
+        val statusTv = _WUi.label(ctx, "РЕЗУЛЬТАТЫ ПОИСКА", 11.5f, 0x99FFFFFF as i32, true)
+        self.searchStatusTv = statusTv
+        val stLp = _WUi.linGap(-1, -2, 0.0f, 10.0f)
+        col.addView(statusTv, stLp)
+
+        val resScroll = _WUi.scrollBox(ctx, self.scrollSyncListener)
+        val resCol = _WUi.vCol(ctx)
+        resScroll.addView(resCol, FrameLp(-1, -2))
+        self.searchResultsCol = resCol
+        col.addView(resScroll, _WUi.linWeight(-1, 0, 1.0f))
+
+        ov.addView(col, FrameLp(-1, -1))
+        self.searchOverlay = ov
+
+    sync fn _rebuildSearchResultsUi() -> void:
+        guard self.searchResultsCol != null else: return
+        _WUi.releaseViewTree(self.searchResultsCol)
+        self.searchResultsCol.removeAllViews()
+        val ctx = self.ctx
+
+        if self.searchResults == null or self.searchResults.size() == 0:
+            val emptyCard = _WUi.glassCard(ctx, self.glassEng, 18.0f, 18.0f, 20.0f)
+            val q = self.searchInput != null ? self.searchInput.getText().toString().trim() : ""
+            val msg = q.length() < 2 ? "Начните вводить название города для поиска через Open-Meteo Geocoding API." : f"По запросу «{q}» ничего не найдено."
+            emptyCard.addView(_WUi.label(ctx, msg, 14.0f, 0xB8FFFFFF as i32, false), FrameLp(-1, -2))
+            self.searchResultsCol.addView(emptyCard, _WUi.linLp(-1, -2))
+            return
+
+        for i in 0..self.searchResults.size():
+            val res = self.searchResults.get(i) as? WeatherCity
+            if res == null:
+                continue
+            val alreadySaved = self._findCityIndex(res) >= 0
+            val card = _WUi.glassBox(ctx, self.glassEng, 18.0f, false)
+            card.setPadding(_WUi.dp(16.0f), _WUi.dp(14.0f), _WUi.dp(14.0f), _WUi.dp(14.0f))
+            val row = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+
+            val pinWrap = FrameLayout(ctx)
+            pinWrap.setBackground(_WUi.makeRoundRect(0x22FFFFFF as i32, 18.0f))
+            val pinIv = _WUi.tintedIcon(ctx, "msg_location_solar", self.iconColor)
+            pinWrap.addView(pinIv, FrameLp(_WUi.dp(18.0f), _WUi.dp(18.0f), Gravity.CENTER))
+            row.addView(pinWrap, _WUi.linGap(36, 36, 12.0f, 0.0f))
+
+            val infoCol = _WUi.vCol(ctx)
+            val nameTv = _WUi.label(ctx, res.name, 16.5f, 0xFFFFFFFF as i32, true)
+            infoCol.addView(nameTv, _WUi.linLp(-1, -2))
+            val sub = res.subtitle()
+            val coords = f"{WeatherStore.formatCoord(res.lat)}, {WeatherStore.formatCoord(res.lon)}"
+            val coordLine = sub.length() > 0 ? f"{sub} · {coords}" : coords
+            val subTv = _WUi.label(ctx, coordLine, 12.5f, 0xA8FFFFFF as i32, false)
+            infoCol.addView(subTv, _WUi.linTop(-1, -2, 3.0f, 0.0f))
+            row.addView(infoCol, _WUi.linWeight(0, -2, 1.0f))
+
+            val pillText = alreadySaved ? "Открыть" : "+ Добавить"
+            val pillCol = alreadySaved ? (0x28FFFFFF as i32) : self.accentColor
+            val actionPill = _WUi.label(ctx, pillText, 12.5f, 0xFFFFFFFF as i32, true)
+            actionPill.setBackground(_WUi.makeRoundRect(pillCol, 12.0f))
+            actionPill.setPadding(_WUi.dp(11.0f), _WUi.dp(6.0f), _WUi.dp(11.0f), _WUi.dp(6.0f))
+            row.addView(actionPill, _WUi.linSide(-2, -2, 8.0f, 0.0f))
+
+            card.addView(row, FrameLp(-1, -2))
+            self._tagClick(card, f"add_res:{i}")
+            val resLp = _WUi.linGap(-1, -2, 0.0f, 10.0f)
+            self.searchResultsCol.addView(card, resLp)
+            val delayMs = (JMath.min(i, 8) * 38) as i64
+            _WUi.fadeSlideIn(card, 18.0f, 0.97f, 320 as i64, delayMs)
+
+    sync fn _resolveMediaPath(sceneKey: String, isVideo: bool) -> String:
+        guard self.mediaDir != null and self.mediaDir.length() > 0 else: return ""
+        val ext = isVideo ? "_loop.mp4" : "_poster.jpg"
+        val exact = f"{self.mediaDir}/weather_{sceneKey}{ext}"
+        return File(exact).exists() ? exact : f"{self.mediaDir}/weather_cloudy{ext}"
+
+    sync fn applySnapshot(s: WeatherSnapshot) -> void:
+        guard s != null and not self.disposed else: return
+        val newKey = WeatherCity(s.cityName != null ? s.cityName : "", "", "", s.lat, s.lon).idKey()
+        val isLoading = s.hourly == null or s.hourly.size() == 0
+        val isCityChange = self.lastCityKey.length() > 0 and not self.lastCityKey.equals(newKey)
+        val isFirstReal = (not self.hasRealSnap) and (not isLoading)
+        val isSameRefresh = self.hasRealSnap and (not isCityChange) and (not isLoading)
+
+        if isSameRefresh and self.lastTempC == s.tempC and self.lastFeelsC == s.feelsLikeC and self.lastWeatherCode == s.weatherCode and self.lastIsDay == s.isDay and self.lastMaxC == s.maxC and self.lastMinC == s.minC and self.lastHumPct == s.humidityPct:
+            self.currentSnap = s
+            return
+
+        val prevTemp = self.hasRealSnap ? self.lastTempC : s.tempC
+        self.currentSnap = s
+        self.lastCityKey = newKey
+        self.lastCityName = s.cityName != null ? s.cityName : ""
+        if not isLoading:
+            self.lastTempC = s.tempC
+            self.lastFeelsC = s.feelsLikeC
+            self.lastMaxC = s.maxC
+            self.lastMinC = s.minC
+            self.lastHumPct = s.humidityPct
+            self.lastIsDay = s.isDay
+            self.lastWeatherCode = s.weatherCode
+            self.hasRealSnap = true
+
+        val rainy = s.isRainy
+        val sceneKey = WeatherFormat.sceneKeyForWmo(s.weatherCode, s.isDay)
+
+        if self.cityTitleTv != null:
+            self.cityTitleTv.setText(s.cityName)
+            if isCityChange:
+                _WUi.fadeSlideIn(self.cityTitleTv, 10.0f, 0.94f, 320 as i64, 0 as i64)
+
+        val targetVid = self._resolveMediaPath(sceneKey, true)
+        val targetPoster = self._resolveMediaPath(sceneKey, false)
+        if self.root != null:
+            self.root.setBackgroundColor(rainy ? (0xFF0A111E as i32) : (0xFF0E1D34 as i32))
+        val videoLive = self.videoCtrl != null and self.videoCtrl.isInitialRevealed()
+        if self.posterIv != null and not videoLive and targetPoster != null and not targetPoster.equals(self.lastPosterPath):
+            val bmp = _WUi.decodePosterFast(targetPoster)
+            if bmp != null:
+                self.lastPosterPath = targetPoster
+                self.posterIv.setImageBitmap(bmp)
+            elif rainy:
+                self.posterIv.setBackground(_WUi.makeGradient3(GradOrient.TOP_BOTTOM, 0xFF0B1324 as i32, 0xFF17253D as i32, 0xFF1E293B as i32, 0.0f))
+            else:
+                self.posterIv.setBackground(_WUi.makeGradient3(GradOrient.TOP_BOTTOM, 0xFF142850 as i32, 0xFF27496D as i32, 0xFF3E6B99 as i32, 0.0f))
+
+        if self.videoCtrl != null:
+            self.videoCtrl.switchVideo(targetVid)
+        if self.glassEng != null:
+            self.glassEng.requestGlassUpdate()
+
+        if not isLoading:
+            WeatherStore.saveLastSummary(self.appCtx, WeatherFormat.formatTemp(s.tempC), rainy)
+            if self.onTempUpdatedCb != null:
+                try:
+                    self.onTempUpdatedCb.run()
+                catch _ec:
+                    self.hasRealSnap = true
+
+        val animMode = (isCityChange or isFirstReal) ? 1 : (isSameRefresh ? 2 : 0)
+        self._rebuildWeatherBody(s, animMode, prevTemp)
+        if self.locVisible:
+            self._rebuildLocationCards()
+
+    sync fn _rebuildWeatherBody(s: WeatherSnapshot, animMode: i32, fromTempC: i32) -> void:
+        guard self.bodyCol != null else: return
+        _WUi.releaseViewTree(self.bodyCol)
+        self.bodyCol.removeAllViews()
+        self.heroTempTv = null
+        val anim = animMode != 0
+
+        self.bodyCol.addView(self._buildHero(s, anim), _WUi.linLp(-1, -2))
+        self.bodyCol.addView(self._buildHourlyCard(s, anim), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+        self.bodyCol.addView(self._buildDailyCard(s, anim), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+        self.bodyCol.addView(self._buildMetricsRow1(s), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+        self.bodyCol.addView(self._buildMetricsRow2(s), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+        self.bodyCol.addView(self._buildPrecipCard(s, anim), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+        self.bodyCol.addView(self._buildAqiCard(s, anim), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+        self.bodyCol.addView(self._buildSunCard(s), _WUi.linLp(-1, -2))
+
+        val count = self.bodyCol.getChildCount()
+        val cardDur = WeatherConfig.animMs("card-ms", 430)
+        val stagMs = WeatherConfig.animMs("stagger-ms", 46)
+        val refDur = WeatherConfig.animMs("refresh-ms", 340)
+        if animMode == 1:
+            for i in 0..count:
+                val dy = i == 0 ? 18.0f : 28.0f
+                val sc = i == 0 ? 0.94f : 0.96f
+                val dly = (i as i64) * stagMs
+                _WUi.fadeSlideIn(self.bodyCol.getChildAt(i), dy, sc, cardDur, dly)
+        elif animMode == 2:
+            for i in 0..count:
+                _WUi.softRefreshIn(self.bodyCol.getChildAt(i), 10.0f, refDur, (i as i64) * (28 as i64))
+
+        if self.heroTempTv != null and anim and fromTempC != s.tempC and self.tempAnim != null:
+            self.tempAnim.start(self.heroTempTv, fromTempC, s.tempC, self.scope)
+
+    sync fn _buildHeroChip(text: String) -> FrameLayout:
+        val pill = _WUi.glassCard(self.ctx, self.glassEng, 18.0f, 11.0f, 7.0f)
+        pill.addView(_WUi.labelLine(self.ctx, text, 12.0f, 0xFFF5F9FF as i32, true), FrameLp(-2, -2, Gravity.CENTER))
+        return pill
+
+    sync fn _buildHero(s: WeatherSnapshot, animate: bool) -> LinearLayout:
+        val ctx = self.ctx
+        val hero = _WUi.vCol(ctx, Gravity.CENTER_HORIZONTAL)
+        hero.setPadding(0, _WUi.dp(10.0f), 0, _WUi.dp(22.0f))
+
+        if s.weatherCode >= 82:
+            hero.addView(_WUi.label(ctx, "ШТОРМОВОЕ ПРЕДУПРЕЖДЕНИЕ", 11.0f, 0xDDFFFFFF as i32, true), _WUi.linLp(-2, -2))
+
+        val bigTemp = _WUi.label(ctx, WeatherFormat.formatTemp(s.tempC), 82.0f, 0xFFFFFFFF as i32, false)
+        bigTemp.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL))
+        bigTemp.setShadowLayer(_WUi.dpf(14.0f), 0.0f, _WUi.dpf(4.0f), 0x55000000 as i32)
+        self.heroTempTv = bigTemp
+        hero.addView(bigTemp, _WUi.linTop(-2, -2, 2.0f, 0.0f))
+
+        val condTv = _WUi.label(ctx, s.conditionText, 20.5f, 0xFFFFFFFF as i32, true)
+        condTv.setShadowLayer(_WUi.dpf(8.0f), 0.0f, _WUi.dpf(2.0f), 0x55000000 as i32)
+        hero.addView(condTv, _WUi.linTop(-2, -2, 2.0f, 0.0f))
+
+        val hiLoStr = f"Макс. {WeatherFormat.formatTemp(s.maxC)} · Мин. {WeatherFormat.formatTemp(s.minC)} · Ощущается {WeatherFormat.formatTemp(s.feelsLikeC)}"
+        hero.addView(_WUi.labelLine(ctx, hiLoStr, 13.5f, 0xDEFFFFFF as i32, false), _WUi.linTop(-2, -2, 6.0f, 0.0f))
+
+        val chipScroll = _WUi.hscrollBox(ctx)
+        val chipRow = _WUi.hRow(ctx, Gravity.CENTER)
+        val chips: [String] = [
+            f"Ветер {WeatherFormat.format1Dec(s.windMs)} м/с",
+            f"Влажность {s.humidityPct}%",
+            s.isRainy ? f"Осадки {WeatherFormat.format1Dec(s.precipMm)} мм" : f"УФ {JMath.round(s.uvIndex as f64) as i32} · {s.uvLabel}"
+        ]
+        for i in 0..chips.length:
+            val chip = self._buildHeroChip(chips[i])
+            chipRow.addView(chip, _WUi.linSide(-2, -2, 3.5f, 3.5f))
+            if animate:
+                _WUi.fadeSlideIn(chip, 10.0f, 0.92f, 340 as i64, (60 + i * 50) as i64)
+        chipScroll.addView(chipRow, FrameLp(-2, -2, Gravity.CENTER_HORIZONTAL))
+        hero.addView(chipScroll, _WUi.linTop(-2, -2, 16.0f, 0.0f))
+        return hero
+
+    sync fn _buildHourlyCard(s: WeatherSnapshot, animate: bool) -> FrameLayout:
+        val ctx = self.ctx
+        val card = _WUi.glassCard(ctx, self.glassEng, 22.0f, 18.0f, 16.0f)
+        val col = _WUi.vCol(ctx)
+        col.addView(_WUi.label(ctx, s.summaryText, 13.5f, 0xE6FFFFFF as i32, false), _WUi.linLp(-1, -2))
+
+        val hSep = View(ctx)
+        hSep.setBackgroundColor(0x24FFFFFF as i32)
+        col.addView(hSep, _WUi.linTop(-1, 1, 12.0f, 12.0f))
+
+        val hScroll = _WUi.hscrollBox(ctx)
+        val hRow = _WUi.hRow(ctx)
+        for i in 0..s.hourly.size():
+            val hp = s.hourly.get(i) as? HourlyPoint
+            if hp == null:
+                continue
+            val item = _WUi.vCol(ctx, Gravity.CENTER_HORIZONTAL)
+            item.setPadding(_WUi.dp(8.0f), _WUi.dp(10.0f), _WUi.dp(8.0f), _WUi.dp(10.0f))
+            if hp.active:
+                item.setBackground(_WUi.makeRoundRect(0x28FFFFFF as i32, 16.0f))
+            val hCol = hp.active ? (0xFFFFFFFF as i32) : (0xCCFFFFFF as i32)
+            val hTv = _WUi.label(ctx, hp.hourLabel, 12.5f, hCol, hp.active)
+            item.addView(hTv, _WUi.linLp(-2, -2))
+            val hIv = _WUi.tintedIcon(ctx, hp.iconName, self.iconColor)
+            item.addView(hIv, _WUi.linTop(24, 24, 10.0f, 10.0f))
+            val tTv = _WUi.label(ctx, hp.tempStr, 16.0f, 0xFFFFFFFF as i32, true)
+            item.addView(tTv, _WUi.linLp(-2, -2))
+            hRow.addView(item, _WUi.linGap(-2, -2, 6.0f, 0.0f))
+            if animate and i < 8:
+                _WUi.fadeSlideXIn(item, 14.0f, 340 as i64, (80 + i * 26) as i64)
+        hScroll.addView(hRow)
+        col.addView(hScroll, _WUi.linLp(-1, -2))
+        card.addView(col, FrameLp(-1, -2))
+        return card
+
+    sync fn _buildDailyCard(s: WeatherSnapshot, animate: bool) -> FrameLayout:
+        val ctx = self.ctx
+        val card = _WUi.glassBox(ctx, self.glassEng, 22.0f, false)
+        card.setPadding(_WUi.dp(18.0f), _WUi.dp(16.0f), _WUi.dp(18.0f), _WUi.dp(12.0f))
+        val col = _WUi.vCol(ctx)
+        col.addView(_WUi.label(ctx, "ПРОГНОЗ НА 7 ДНЕЙ", 11.5f, 0xB0FFFFFF as i32, true), _WUi.linGap(-1, -2, 0.0f, 8.0f))
+
+        val n = s.daily.size()
+        for i in 0..n:
+            val dp = s.daily.get(i) as? DailyPoint
+            if dp == null:
+                continue
+            val wrap = _WUi.vCol(ctx)
+            val row = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+            row.setPadding(0, _WUi.dp(11.0f), 0, _WUi.dp(11.0f))
+
+            row.addView(_WUi.labelLine(ctx, dp.dayLabel, 15.0f, 0xFFFFFFFF as i32, dp.isToday), _WUi.linLp(66, -2))
+            row.addView(_WUi.tintedIcon(ctx, dp.iconName, self.iconColor), _WUi.linGap(20, 20, 8.0f, 0.0f))
+
+            val minTv = _WUi.labelLine(ctx, f"{dp.minTemp}°", 14.5f, 0xB8FFFFFF as i32, false)
+            minTv.setGravity(Gravity.RIGHT)
+            row.addView(minTv, _WUi.linGap(36, -2, 8.0f, 0.0f))
+
+            val track = FrameLayout(ctx)
+            track.setBackground(_WUi.makeRoundRect(0x28000000 as i32, 3.5f))
+            val bWidth = dp.barWidth < 0.16f ? 0.16f : dp.barWidth
+            let bStart = dp.barStart < 0.0f ? 0.0f : dp.barStart
+            if bStart + bWidth > 1.0f:
+                bStart = 1.0f - bWidth
+            val bEnd = (1.0f - (bStart + bWidth)) > 0.0f ? (1.0f - (bStart + bWidth)) : 0.0f
+
+            val barRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+            if bStart > 0.001f:
+                barRow.addView(View(ctx), _WUi.linWeight(0, 1, bStart))
+            val fillWrap = FrameLayout(ctx)
+            val fill = View(ctx)
+            val fillGrad = s.isRainy ? _WUi.makeGradient3(GradOrient.LEFT_RIGHT, 0xFF2563EB as i32, 0xFF38BDF8 as i32, 0xFF7DD3FC as i32, 3.5f) : _WUi.makeGradient3(GradOrient.LEFT_RIGHT, 0xFF38BDF8 as i32, 0xFFFACC15 as i32, 0xFFFB923C as i32, 3.5f)
+            fill.setBackground(fillGrad)
+            fillWrap.addView(fill, FrameLp(-1, _WUi.dp(6.0f), Gravity.CENTER_VERTICAL))
+            if animate:
+                _WUi.growBarX(fill, 480 as i64, (140 + i * 44) as i64)
+            if dp.isToday:
+                val dot = View(ctx)
+                dot.setBackground(_WUi.makeRoundRect(0xFFFFFFFF as i32, 4.5f))
+                fillWrap.addView(dot, FrameLp(_WUi.dp(8.0f), _WUi.dp(8.0f), Gravity.CENTER))
+            barRow.addView(fillWrap, _WUi.linWeight(0, -1, bWidth))
+            if bEnd > 0.001f:
+                barRow.addView(View(ctx), _WUi.linWeight(0, 1, bEnd))
+            track.addView(barRow, FrameLp(-1, -1))
+            row.addView(track, _WUi.linWeight(0, 8, 1.0f))
+
+            val maxTv = _WUi.labelLine(ctx, f"{dp.maxTemp}°", 14.5f, 0xFFFFFFFF as i32, true)
+            maxTv.setGravity(Gravity.RIGHT)
+            row.addView(maxTv, _WUi.linSide(38, -2, 8.0f, 0.0f))
+
+            wrap.addView(row, _WUi.linLp(-1, -2))
+            if i + 1 < n:
+                val sep = View(ctx)
+                sep.setBackgroundColor(0x20FFFFFF as i32)
+                wrap.addView(sep, LinearLp(-1, 1))
+            col.addView(wrap, _WUi.linLp(-1, -2))
+
+        card.addView(col, FrameLp(-1, -2))
+        return card
+
+    sync fn _buildMetricTile(title: String, value: String, subtitle: String, iconName: String) -> FrameLayout:
+        val ctx = self.ctx
+        val card = _WUi.glassCard(ctx, self.glassEng, 20.0f, 16.0f, 15.0f)
+        val col = _WUi.vCol(ctx)
+        val head = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        head.addView(_WUi.tintedIcon(ctx, iconName, self.iconColor), _WUi.linGap(16, 16, 6.0f, 0.0f))
+        head.addView(_WUi.labelLine(ctx, title, 11.5f, 0xB8FFFFFF as i32, true), _WUi.linLp(-2, -2))
+        col.addView(head, _WUi.linLp(-1, -2))
+        col.addView(_WUi.labelLine(ctx, value, 23.0f, 0xFFFFFFFF as i32, true), _WUi.linTop(-1, -2, 10.0f, 0.0f))
+        col.addView(_WUi.labelLine(ctx, subtitle, 12.5f, 0xCCFFFFFF as i32, false), _WUi.linTop(-1, -2, 6.0f, 0.0f))
+        card.addView(col, FrameLp(-1, -2))
+        return card
+
+    sync fn _buildMetricsRow1(s: WeatherSnapshot) -> LinearLayout:
+        val row = _WUi.hRow(self.ctx)
+        row.addView(self._buildMetricTile("ВЕТЕР", f"{WeatherFormat.format1Dec(s.windMs)} м/с", f"{s.windDirText} · порывы до {JMath.round(s.windGustsMs as f64) as i32} м/с", "msg_location_solar"), _WUi.linWeight(0, -2, 1.0f, 0.0f, 6.0f))
+        row.addView(self._buildMetricTile("ВЛАЖНОСТЬ", f"{s.humidityPct}%", f"Точка росы {WeatherFormat.formatTemp(s.dewPointC)}", "menu_night_mode_24_solar"), _WUi.linWeight(0, -2, 1.0f, 6.0f, 0.0f))
+        return row
+
+    sync fn _buildMetricsRow2(s: WeatherSnapshot) -> LinearLayout:
+        val row = _WUi.hRow(self.ctx)
+        row.addView(self._buildMetricTile("ДАВЛЕНИЕ", f"{s.pressureMmHg} мм", s.pressureSub, "extera_outline_solar"), _WUi.linWeight(0, -2, 1.0f, 0.0f, 6.0f))
+        val title = s.isRainy ? "ОСАДКИ" : "УФ-ИНДЕКС"
+        val valStr = s.isRainy ? f"{WeatherFormat.format1Dec(s.precipMm)} мм" : f"{JMath.round(s.uvIndex as f64) as i32} · {s.uvLabel}"
+        val subStr = s.isRainy ? "За ближайшие 3 часа" : "Максимум за день"
+        row.addView(self._buildMetricTile(title, valStr, subStr, "menu_day_mode_solar"), _WUi.linWeight(0, -2, 1.0f, 6.0f, 0.0f))
+        return row
+
+    sync fn _buildPrecipCard(s: WeatherSnapshot, animate: bool) -> FrameLayout:
+        val ctx = self.ctx
+        val card = _WUi.glassCard(ctx, self.glassEng, 22.0f, 18.0f, 16.0f)
+        val col = _WUi.vCol(ctx)
+        col.addView(_WUi.label(ctx, "ОСАДКИ ПО ЧАСАМ", 11.5f, 0xB0FFFFFF as i32, true), _WUi.linLp(-1, -2))
+        col.addView(_WUi.label(ctx, s.precipDesc, 13.0f, 0xCCFFFFFF as i32, false), _WUi.linTop(-1, -2, 4.0f, 0.0f))
+
+        val bars = _WUi.hRow(ctx, Gravity.BOTTOM)
+        val maxH = _WUi.dp(68.0f)
+        val cTop = s.isRainy ? (0xFF60A5FA as i32) : (0xFF38BDF8 as i32)
+        val cBot = s.isRainy ? (0xFF2563EB as i32) : (0xFF0284C7 as i32)
+        for i in 0..s.precipBars.size():
+            val bp = s.precipBars.get(i) as? PrecipBarPoint
+            if bp == null:
+                continue
+            val bCol = _WUi.vCol(ctx, Gravity.CENTER_HORIZONTAL)
+            bCol.addView(_WUi.label(ctx, f"{bp.pct}%", 11.0f, 0xCCFFFFFF as i32, bp.pct >= 60), _WUi.linGap(-2, -2, 0.0f, 6.0f))
+            val barBox = FrameLayout(ctx)
+            barBox.setBackground(_WUi.makeRoundRect(0x22FFFFFF as i32, 6.0f))
+            val fillH = (maxH * bp.pct) / 100
+            val effH = fillH > _WUi.dp(6.0f) ? fillH : _WUi.dp(6.0f)
+            val fill = View(ctx)
+            fill.setBackground(_WUi.makeGradient(GradOrient.TOP_BOTTOM, cTop, cBot, 6.0f))
+            barBox.addView(fill, FrameLp(-1, effH, Gravity.BOTTOM))
+            if animate:
+                _WUi.growBarY(fill, effH as f32, 460 as i64, (140 + i * 32) as i64)
+            bCol.addView(barBox, _WUi.linLp(18, 68))
+            bCol.addView(_WUi.label(ctx, bp.hourLabel, 11.5f, 0xB8FFFFFF as i32, false), _WUi.linTop(-2, -2, 6.0f, 0.0f))
+            bars.addView(bCol, _WUi.linWeight(0, -2, 1.0f))
+        col.addView(bars, _WUi.linTop(-1, -2, 14.0f, 0.0f))
+        card.addView(col, FrameLp(-1, -2))
+        return card
+
+    sync fn _buildAqiCard(s: WeatherSnapshot, animate: bool) -> FrameLayout:
+        val ctx = self.ctx
+        val card = _WUi.glassBox(ctx, self.glassEng, 22.0f, false)
+        card.setPadding(_WUi.dp(18.0f), _WUi.dp(16.0f), _WUi.dp(18.0f), _WUi.dp(18.0f))
+        val col = _WUi.vCol(ctx)
+        col.addView(_WUi.label(ctx, "КАЧЕСТВО ВОЗДУХА", 11.5f, 0xB0FFFFFF as i32, true), _WUi.linLp(-1, -2))
+        col.addView(_WUi.label(ctx, s.aqiTitle, 22.0f, 0xFFFFFFFF as i32, true), _WUi.linTop(-1, -2, 6.0f, 0.0f))
+        col.addView(_WUi.label(ctx, s.aqiDesc, 13.0f, 0xCCFFFFFF as i32, false), _WUi.linGap(-1, -2, 0.0f, 12.0f))
+
+        val barWrap = FrameLayout(ctx)
+        val bar = View(ctx)
+        bar.setBackground(_WUi.makeGradient3(GradOrient.LEFT_RIGHT, 0xFF34D399 as i32, 0xFFFBBF24 as i32, 0xFFEF4444 as i32, 4.0f))
+        barWrap.addView(bar, FrameLp(-1, _WUi.dp(7.0f), Gravity.CENTER_VERTICAL))
+
+        val rawFrac = (s.aqiValue as f32) / 100.0f
+        val frac = rawFrac < 0.04f ? 0.04f : (rawFrac > 0.94f ? 0.94f : rawFrac)
+        val dotRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        dotRow.addView(View(ctx), _WUi.linWeight(0, 1, frac))
+        val dot = View(ctx)
+        dot.setBackground(_WUi.makeRoundRect(0xFFFFFFFF as i32, 6.0f))
+        dotRow.addView(dot, _WUi.linLp(12, 12))
+        dotRow.addView(View(ctx), _WUi.linWeight(0, 1, 1.0f - frac))
+        barWrap.addView(dotRow, FrameLp(-1, -1))
+        if animate:
+            _WUi._animateIn(dot, 0.0f, 0.0f, 0.0f, 0.3f, 0.3f, 460 as i64, 180 as i64)
+
+        col.addView(barWrap, _WUi.linLp(-1, 14))
+        card.addView(col, FrameLp(-1, -2))
+        return card
+
+    sync fn _buildSunCard(s: WeatherSnapshot) -> FrameLayout:
+        val ctx = self.ctx
+        val card = _WUi.glassBox(ctx, self.glassEng, 22.0f, false)
+        card.setPadding(_WUi.dp(18.0f), _WUi.dp(16.0f), _WUi.dp(18.0f), _WUi.dp(18.0f))
+        val col = _WUi.vCol(ctx)
+
+        val headRow = _WUi.hRow(ctx, Gravity.CENTER_VERTICAL)
+        headRow.addView(_WUi.label(ctx, "СОЛНЦЕ И ГОРИЗОНТ", 11.5f, 0xB0FFFFFF as i32, true), _WUi.linWeight(0, -2, 1.0f))
+        headRow.addView(_WUi.label(ctx, s.daylightStr, 11.5f, 0xB8FFFFFF as i32, false), _WUi.linLp(-2, -2))
+        col.addView(headRow, _WUi.linGap(-1, -2, 0.0f, 8.0f))
+
+        val fracKey = JMath.round((s.sunFrac * 100.0f) as f64) as i32
+        if self.sunArcBmp == null or self.sunArcFracKey != fracKey or self.sunArcRainy != s.isRainy:
+            self.sunArcBmp = _WUi.createSunArcBitmap(680, 180, s.sunFrac, s.isRainy)
+            self.sunArcFracKey = fracKey
+            self.sunArcRainy = s.isRainy
+        val arcIv = ImageView(ctx)
+        arcIv.setScaleType(ScaleType.FIT_XY)
+        arcIv.setImageBitmap(self.sunArcBmp)
+        col.addView(arcIv, _WUi.linLp(-1, 84))
+
+        val sunTimes = _WUi.hRow(ctx)
+        val srCol = _WUi.vCol(ctx)
+        srCol.addView(_WUi.label(ctx, "Восход", 11.5f, 0xA8FFFFFF as i32, false), _WUi.linLp(-2, -2))
+        srCol.addView(_WUi.label(ctx, s.sunriseStr, 17.0f, 0xFFFFFFFF as i32, true), _WUi.linTop(-2, -2, 2.0f, 0.0f))
+        sunTimes.addView(srCol, _WUi.linWeight(0, -2, 1.0f))
+
+        val ssCol = _WUi.vCol(ctx, Gravity.RIGHT)
+        ssCol.addView(_WUi.label(ctx, "Закат", 11.5f, 0xA8FFFFFF as i32, false), _WUi.linLp(-2, -2))
+        ssCol.addView(_WUi.label(ctx, s.sunsetStr, 17.0f, 0xFFFFFFFF as i32, true), _WUi.linTop(-2, -2, 2.0f, 0.0f))
+        sunTimes.addView(ssCol, _WUi.linWeight(0, -2, 1.0f))
+        col.addView(sunTimes, _WUi.linTop(-1, -2, 4.0f, 0.0f))
+
+        val sep = View(ctx)
+        sep.setBackgroundColor(0x22FFFFFF as i32)
+        col.addView(sep, _WUi.linTop(-1, 1, 14.0f, 12.0f))
+
+        val extraRow = _WUi.hRow(ctx)
+        val visCol = _WUi.vCol(ctx)
+        visCol.addView(_WUi.label(ctx, "ВИДИМОСТЬ", 10.5f, 0xA8FFFFFF as i32, true), _WUi.linLp(-2, -2))
+        visCol.addView(_WUi.label(ctx, s.visibilityStr, 14.5f, 0xFFFFFFFF as i32, true), _WUi.linTop(-2, -2, 3.0f, 0.0f))
+        extraRow.addView(visCol, _WUi.linWeight(0, -2, 1.0f))
+
+        val moonCol = _WUi.vCol(ctx, Gravity.RIGHT)
+        moonCol.addView(_WUi.label(ctx, "ФАЗА ЛУНЫ", 10.5f, 0xA8FFFFFF as i32, true), _WUi.linLp(-2, -2))
+        moonCol.addView(_WUi.label(ctx, s.moonPhaseStr, 14.5f, 0xFFFFFFFF as i32, true), _WUi.linTop(-2, -2, 3.0f, 0.0f))
+        extraRow.addView(moonCol, _WUi.linWeight(0, -2, 1.0f))
+
+        col.addView(extraRow, _WUi.linLp(-1, -2))
+        card.addView(col, FrameLp(-1, -2))
+        return card
+
+    sync fn _scheduleHide(kind: i32, delayMs: i64) -> void:
+        guard self.mainHandler != null and not self.disposed else: return
+        val r = kind == 4 ? self.hideLocRun : (kind == 5 ? self.hideSearchRun : (kind == 6 ? self.hideMainRun : null))
+        if r != null:
+            self.mainHandler.removeCallbacks(r)
+            self.mainHandler.postDelayed(r, delayMs)
+
+    sync fn finishHideLocOverlay(gen: i32) -> void:
+        if not self.locVisible and self.locOverlay != null:
+            self.locOverlay.setVisibility(View.GONE)
+
+    sync fn finishHideSearchOverlay(gen: i32) -> void:
+        if not self.searchVisible and self.searchOverlay != null:
+            self.searchOverlay.setVisibility(View.GONE)
+
+    sync fn finishHideMainUi(gen: i32) -> void:
+        guard self.hasOpenOverlay() else: return
+        if self.scroll != null:
+            self.scroll.setVisibility(View.GONE)
+        if self.headerFadeView != null:
+            self.headerFadeView.setVisibility(View.GONE)
+        if self.topBarView != null:
+            self.topBarView.setVisibility(View.GONE)
+
+    sync fn _setMainWeatherUiVisible(visible: bool, animated: bool = true) -> void:
+        if visible:
+            if self.scroll != null:
+                _WUi.cancelAnim(self.scroll)
+                self.scroll.setVisibility(View.VISIBLE)
+                if animated:
+                    _WUi._animateIn(self.scroll, 0.0f, 0.0f, 0.0f, 0.95f, 0.95f, 300 as i64, 0 as i64)
+                else:
+                    self.scroll.setAlpha(1.0f)
+                    self.scroll.setScaleX(1.0f)
+                    self.scroll.setScaleY(1.0f)
+            if self.headerFadeView != null:
+                _WUi.cancelAnim(self.headerFadeView)
+                self.headerFadeView.setVisibility(View.VISIBLE)
+                if animated:
+                    _WUi._animateIn(self.headerFadeView, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 260 as i64, 0 as i64)
+                else:
+                    self.headerFadeView.setAlpha(1.0f)
+            if self.topBarView != null:
+                _WUi.cancelAnim(self.topBarView)
+                self.topBarView.setVisibility(View.VISIBLE)
+                if animated:
+                    _WUi._animateIn(self.topBarView, 0.0f, 0.0f, -10.0f, 1.0f, 1.0f, 260 as i64, 0 as i64)
+                else:
+                    self.topBarView.setAlpha(1.0f)
+                    self.topBarView.setTranslationY(0.0f)
+        else:
+            if not animated:
+                if self.scroll != null:
+                    _WUi.cancelAnim(self.scroll)
+                    self.scroll.setVisibility(View.GONE)
+                if self.headerFadeView != null:
+                    _WUi.cancelAnim(self.headerFadeView)
+                    self.headerFadeView.setVisibility(View.GONE)
+                if self.topBarView != null:
+                    _WUi.cancelAnim(self.topBarView)
+                    self.topBarView.setVisibility(View.GONE)
+                return
+            self.overlayAnimGen += 1
+            if self.scroll != null:
+                _WUi.animView(self.scroll, 0.0f, 0.0f, 0.94f, 170 as i64)
+            if self.headerFadeView != null:
+                _WUi.animView(self.headerFadeView, 0.0f, 0.0f, 1.0f, 150 as i64)
+            if self.topBarView != null:
+                _WUi.animView(self.topBarView, 0.0f, -8.0f, 1.0f, 150 as i64)
+            self._scheduleHide(6, 180 as i64)
+
+    sync fn _showOverlay(ov: View, dyDp: f32, durMs: i64) -> void:
+        guard ov != null else: return
+        ov.setVisibility(View.VISIBLE)
+        _WUi._animateIn(ov, 0.0f, 0.0f, dyDp, 0.95f, 0.95f, durMs, 0 as i64)
+
+    sync fn _hideOverlay(ov: View, hideKind: i32, dyDp: f32, durMs: i64) -> void:
+        guard ov != null else: return
+        self.overlayAnimGen += 1
+        _WUi.animView(ov, 0.0f, dyDp, 0.96f, durMs)
+        self._scheduleHide(hideKind, durMs + (10 as i64))
+
+    sync fn hasOpenOverlay() -> bool = self.searchVisible or self.locVisible
+
+    sync fn openLocations() -> void:
+        guard self.locOverlay != null else: return
+        self._hideKeyboard()
+        self.searchVisible = false
+        if self.searchOverlay != null:
+            _WUi.cancelAnim(self.searchOverlay)
+            self.searchOverlay.setVisibility(View.GONE)
+        self._setMainWeatherUiVisible(false, true)
+        self._rebuildLocationCards()
+        self._warmSavedRegionsInBackground()
+        self.locVisible = true
+        self._showOverlay(self.locOverlay, 36.0f, 320 as i64)
+
+    sync fn closeLocations() -> void:
+        guard self.locOverlay != null else: return
+        self.locVisible = false
+        self._hideOverlay(self.locOverlay, 4, 26.0f, 200 as i64)
+        if not self.searchVisible:
+            self._setMainWeatherUiVisible(true, true)
+
+    sync fn openSearch() -> void:
+        guard self.searchOverlay != null else: return
+        self.returnToLocsAfterSearch = self.locVisible
+        self.locVisible = false
+        if self.locOverlay != null:
+            _WUi.cancelAnim(self.locOverlay)
+            self.locOverlay.setVisibility(View.GONE)
+        self._setMainWeatherUiVisible(false, true)
+        self.searchVisible = true
+        self._showOverlay(self.searchOverlay, 32.0f, 300 as i64)
+        self._rebuildSearchResultsUi()
+
+    sync fn closeSearch() -> void:
+        guard self.searchOverlay != null else: return
+        self._hideKeyboard()
+        self.searchVisible = false
+        self._hideOverlay(self.searchOverlay, 5, 24.0f, 190 as i64)
+        if self.returnToLocsAfterSearch:
+            self.returnToLocsAfterSearch = false
+            self.openLocations()
+        else:
+            self._setMainWeatherUiVisible(true, true)
+
+    sync fn _dismissOverlaysToWeather() -> void:
+        self.returnToLocsAfterSearch = false
+        if self.searchVisible:
+            self.searchVisible = false
+            self._hideOverlay(self.searchOverlay, 5, 16.0f, 180 as i64)
+        if self.locVisible:
+            self.locVisible = false
+            self._hideOverlay(self.locOverlay, 4, 16.0f, 180 as i64)
+        self._hideKeyboard()
+        self._setMainWeatherUiVisible(true, true)
+
+    sync fn _hideKeyboard() -> void:
+        guard self.searchInput != null and self.ctx != null else: return
+        try:
+            val imm = self.ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            if imm != null:
+                imm.hideSoftInputFromWindow(self.searchInput.getWindowToken(), 0)
+        catch _e:
+            return
+
+    sync fn handleBackPressed() -> bool:
+        if self.searchVisible:
+            self.closeSearch()
+            return true
+        if self.locVisible:
+            self.closeLocations()
+            return true
+        return false
+
+    sync fn _findCityIndex(city: WeatherCity) -> i32:
+        guard city != null and self.cities != null else: return -1
+        val target = city.idKey()
+        for i in 0..self.cities.size():
+            val c = self.cities.get(i) as? WeatherCity
+            if c != null and c.idKey().equals(target):
+                return i
+        return -1
+
+    sync fn _showLoadingState(city: WeatherCity) -> void:
+        guard city != null and self.bodyCol != null else: return
+        self.hasRealSnap = false
+        self.lastCityKey = city.idKey()
+        self.lastCityName = city.name
+        if self.cityTitleTv != null:
+            self.cityTitleTv.setText(city.name)
+            _WUi.fadeSlideIn(self.cityTitleTv, 10.0f, 0.94f, 300 as i64, 0 as i64)
+        _WUi.releaseViewTree(self.bodyCol)
+        self.bodyCol.removeAllViews()
+        self.heroTempTv = null
+
+        val hero = _WUi.vCol(self.ctx, Gravity.CENTER_HORIZONTAL)
+        hero.setPadding(0, _WUi.dp(32.0f), 0, _WUi.dp(28.0f))
+        hero.addView(_WUi.label(self.ctx, "ОБНОВЛЕНИЕ ДАННЫХ", 11.5f, 0xB8FFFFFF as i32, true), _WUi.linLp(-2, -2))
+        val dashTemp = _WUi.label(self.ctx, "—°", 78.0f, 0xE6FFFFFF as i32, false)
+        dashTemp.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL))
+        hero.addView(dashTemp, _WUi.linTop(-2, -2, 6.0f, 0.0f))
+        hero.addView(_WUi.label(self.ctx, f"Загружаем прогноз для {city.name}…", 15.5f, 0xCCFFFFFF as i32, false), _WUi.linTop(-2, -2, 6.0f, 0.0f))
+        self.bodyCol.addView(hero, _WUi.linLp(-1, -2))
+        _WUi.fadeSlideIn(hero, 18.0f, 0.96f, 320 as i64, 0 as i64)
+
+    sync fn _warmSavedRegionsInBackground() -> void:
+        guard not self.disposed and self.liveMode and self.executor != null and self.cities != null else: return
+        val staleMs = (WeatherConfig.pluginInt("stale-min", 15) * 60 * 1000) as i64
+        for i in 0..self.cities.size():
+            if i == self.activeIdx:
+                continue
+            val c = self.cities.get(i) as? WeatherCity
+            if c == null:
+                continue
+            val key = c.idKey()
+            if self.warmingKeys.contains(key):
+                continue
+            val cJson = WeatherStore.loadCachedForecastJson(self.appCtx, c)
+            if cJson == null or cJson.length() < 10 or WeatherStore.getCachedForecastAgeMs(self.appCtx, c) >= staleMs:
+                self.warmingKeys.add(key)
+                val r = RaisinCallbacks.makeProxy(Runnable.class, _LocationWarmJob(self, c), "onRun", self.scope, false) as? Runnable
+                if r != null:
+                    try:
+                        self.executor.execute(r)
+                    catch _e:
+                        self.warmingKeys.remove(key)
+
+    sync fn onBackgroundRegionWarmFinished(key: String, updated: bool) -> void:
+        if key != null and self.warmingKeys != null:
+            try:
+                self.warmingKeys.remove(key)
+            catch _e:
+                self.warmingKeys.clear()
+        if updated and not self.disposed and self.mainHandler != null and self.regionWarmedRun != null:
+            self.mainHandler.removeCallbacks(self.regionWarmedRun)
+            self.mainHandler.post(self.regionWarmedRun)
+
+    sync fn onBackgroundRegionWarmed() -> void:
+        if not self.disposed and self.locVisible:
+            self._rebuildLocationCards()
+
+    sync fn loadActiveCity(fetchLive: bool) -> void:
+        if self.cities == null or self.cities.size() == 0:
+            self.cities = WeatherStore.defaultCities()
+        if self.activeIdx < 0 or self.activeIdx >= self.cities.size():
+            self.activeIdx = 0
+        val city = self.cities.get(self.activeIdx) as? WeatherCity
+        guard city != null else: return
+        let initialSnap = WeatherStore.getMemSnapshot(city)
+        if initialSnap == null:
+            val cJson = WeatherStore.loadCachedForecastJson(self.appCtx, city)
+            if cJson != null and cJson.length() > 10:
+                initialSnap = WeatherApi.parseForecastJson(city, cJson, WeatherStore.loadCachedForecastAqi(self.appCtx, city))
+                if initialSnap != null:
+                    WeatherStore.putMemSnapshot(city, initialSnap)
+        if initialSnap != null:
+            self.applySnapshot(initialSnap)
+        elif not fetchLive:
+            self.applySnapshot(WeatherFormat.buildDemoSnapshot(city.name, city.name.equals("Санкт-Петербург") or city.name.equals("Лондон")))
+        else:
+            self._showLoadingState(city)
+        if fetchLive:
+            self._startFetchWeather(city)
+
+    sync fn _startFetchWeather(city: WeatherCity) -> void:
+        guard not self.disposed and self.executor != null and city != null else: return
+        self.fetchGen += 1
+        val r = RaisinCallbacks.makeProxy(Runnable.class, _WeatherFetchJob(self, city, self.fetchGen), "onRun", self.scope, false) as? Runnable
+        if r != null:
+            try:
+                self.executor.execute(r)
+            catch _e:
+                return
+
+    sync fn deliverFetchResult(gen: i32, city: WeatherCity, snap: WeatherSnapshot) -> void:
+        guard not self.disposed and self.mainHandler != null else: return
+        val r = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 1, gen, city, snap), "onRun", self.scope, false) as? Runnable
+        if r != null:
+            self.mainHandler.post(r)
+
+    sync fn applyFetchResultOnUi(gen: i32, city: WeatherCity, snap: WeatherSnapshot) -> void:
+        guard not self.disposed else: return
+        if self.locVisible:
+            self._rebuildLocationCards()
+        guard gen == self.fetchGen and city != null else: return
+        val activeCity = (self.cities != null and self.activeIdx >= 0 and self.activeIdx < self.cities.size()) ? (self.cities.get(self.activeIdx) as? WeatherCity) : null
+        guard activeCity != null and activeCity.idKey().equals(city.idKey()) else: return
+        if snap != null:
+            self.applySnapshot(snap)
+
+    sync fn triggerSearchNow(gen: i32, query: String) -> void:
+        guard not self.disposed and gen == self.searchGen and self.executor != null else: return
+        if self.searchStatusTv != null:
+            self.searchStatusTv.setText(f"ПОИСК «{query}»...")
+        val r = RaisinCallbacks.makeProxy(Runnable.class, _CitySearchJob(self, query, gen), "onRun", self.scope, false) as? Runnable
+        if r != null:
+            try:
+                self.executor.execute(r)
+            catch _e:
+                return
+
+    sync fn deliverSearchResults(gen: i32, query: String, results: ArrayList) -> void:
+        guard not self.disposed and self.mainHandler != null else: return
+        val r = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 2, gen, null, null, results, query), "onRun", self.scope, false) as? Runnable
+        if r != null:
+            self.mainHandler.post(r)
+
+    sync fn applySearchResultsOnUi(gen: i32, query: String, results: ArrayList) -> void:
+        guard not self.disposed and gen == self.searchGen else: return
+        self.searchResults = results != null ? results : ArrayList()
+        if self.searchStatusTv != null:
+            self.searchStatusTv.setText(f"НАЙДЕНО: {self.searchResults.size()}")
+        self._rebuildSearchResultsUi()
+
+    sync fn setSearchQueryDemo(query: String, demoResults: ArrayList) -> void:
+        self.suppressWatcher = true
+        if self.searchInput != null:
+            self.searchInput.setText(query)
+            self.searchInput.setSelection(query.length())
+        if self.searchClearBtn != null:
+            self.searchClearBtn.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE)
+        self.suppressWatcher = false
+        if demoResults != null:
+            self.searchResults = demoResults
+            if self.searchStatusTv != null:
+                self.searchStatusTv.setText(f"НАЙДЕНО: {demoResults.size()}")
+            self._rebuildSearchResultsUi()
+        elif query.length() >= 2:
+            self.searchGen += 1
+            self.triggerSearchNow(self.searchGen, query)
+
+    sync fn selectCityByIndex(idx: i32, fetchLive: bool) -> void:
+        guard self.cities != null and idx >= 0 and idx < self.cities.size() else: return
+        val sameCity = (idx == self.activeIdx) and self.hasRealSnap
+        self.activeIdx = idx
+        WeatherStore.setActiveIndex(self.appCtx, idx)
+        self._dismissOverlaysToWeather()
+        if sameCity:
+            val city = self.cities.get(idx) as? WeatherCity
+            if fetchLive and city != null and WeatherStore.getCachedForecastAgeMs(self.appCtx, city) >= ((2 * 60 * 1000) as i64):
+                self._startFetchWeather(city)
+            return
+        if self.scroll != null:
+            self.scroll.scrollTo(0, 0)
+        self.loadActiveCity(fetchLive)
+
+    sync fn selectSearchResult(city: WeatherCity, fetchLive: bool, demoSnap: WeatherSnapshot = null) -> void:
+        guard city != null else: return
+        let idx = self._findCityIndex(city)
+        if idx < 0:
+            self.cities.add(0, city)
+            WeatherStore.saveCities(self.appCtx, self.cities)
+            idx = 0
+        self.activeIdx = idx
+        WeatherStore.setActiveIndex(self.appCtx, idx)
+        self._dismissOverlaysToWeather()
+        if self.scroll != null:
+            self.scroll.scrollTo(0, 0)
+        if demoSnap != null:
+            self.applySnapshot(demoSnap)
+        else:
+            self.loadActiveCity(fetchLive)
+
+    sync fn startSmoothScroll() -> void:
+        guard self.scroll != null else: return
+        val child = self.scroll.getChildAt(0)
+        let maxY = 2300
+        if child != null:
+            val calc = child.getHeight() + self.scroll.getPaddingTop() + self.scroll.getPaddingBottom() - self.scroll.getHeight()
+            if calc > 200:
+                maxY = calc
+        val downVals: [i32] = [0, maxY]
+        val upVals: [i32] = [maxY, 0]
+        val interp: TimeInterpolator = CubicBezierInterpolator.EASE_BOTH
+        val aDown = ObjectAnimator.ofInt(self.scroll, "scrollY", downVals)
+        aDown.setDuration(2300 as i64)
+        aDown.setInterpolator(interp)
+        val aUp = ObjectAnimator.ofInt(self.scroll, "scrollY", upVals)
+        aUp.setStartDelay(550 as i64)
+        aUp.setDuration(1950 as i64)
+        aUp.setInterpolator(interp)
+        val set = AnimatorSet()
+        val seq: [Animator] = [aDown as Animator, aUp as Animator]
+        set.playSequentially(seq)
+        self.scrollAnim = set
+        set.start()
+
+    sync fn onSearchTextEvent(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "onTextChanged" and not self.suppressWatcher and not self.disposed else: return null
+        val q = (args != null and args.length >= 1 and args[0] != null) ? (args[0] as CharSequence).toString().trim() : ""
+        if self.searchClearBtn != null:
+            self.searchClearBtn.setVisibility(q.length() > 0 ? View.VISIBLE : View.GONE)
+        self.searchGen += 1
+        if q.length() < 2:
+            self.searchResults = ArrayList()
+            if self.searchStatusTv != null:
+                self.searchStatusTv.setText("РЕЗУЛЬТАТЫ ПОИСКА")
+            self._rebuildSearchResultsUi()
+            return null
+        val r = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 3, self.searchGen, null, null, null, q), "onRun", self.scope, false) as? Runnable
+        if r != null and self.mainHandler != null:
+            self.mainHandler.postDelayed(r, 320 as i64)
+        return null
+
+    sync fn onUiClick(javaMethod: String, args: [Object]) -> Object:
+        guard javaMethod == "onClick" and args != null and args.length >= 1 else: return null
+        val v = args[0] as? View
+        val tag = v != null ? (v.getTag() as? String) : null
+        guard tag != null else: return null
+        _WUi.tapBounce(v)
+
+        when tag:
+            "back":
+                if not self.handleBackPressed() and self.onBackCb != null:
+                    self.onBackCb.run()
+                return null
+            "open_locs":
+                self.openLocations()
+                return null
+            "close_locs":
+                self.closeLocations()
+                return null
+            "open_search":
+                self.openSearch()
+                return null
+            "close_search":
+                self.closeSearch()
+                return null
+            "clear_search":
+                if self.searchInput != null:
+                    self.searchInput.setText("")
+                return null
+
+        if tag.startsWith("pick_city:"):
+            try:
+                self.selectCityByIndex(java.lang.Integer.parseInt(tag.substring(10)), self.liveMode)
+            catch _e:
+                return null
+        elif tag.startsWith("del_city:"):
+            try:
+                val idx = java.lang.Integer.parseInt(tag.substring(9))
+                if idx >= 0 and idx < self.cities.size() and self.cities.size() > 1:
+                    val removed = self.cities.remove(idx) as? WeatherCity
+                    if removed != null:
+                        WeatherStore.clearCityCache(self.appCtx, removed)
+                    if self.activeIdx >= self.cities.size():
+                        self.activeIdx = self.cities.size() - 1
+                    elif idx < self.activeIdx:
+                        self.activeIdx -= 1
+                    WeatherStore.saveCities(self.appCtx, self.cities)
+                    WeatherStore.setActiveIndex(self.appCtx, self.activeIdx)
+                    self._rebuildLocationCards()
+            catch _e:
+                return null
+        elif tag.startsWith("add_res:"):
+            try:
+                val idx = java.lang.Integer.parseInt(tag.substring(8))
+                if self.searchResults != null and idx >= 0 and idx < self.searchResults.size():
+                    self.selectSearchResult(self.searchResults.get(idx) as? WeatherCity, self.liveMode, null)
+            catch _e:
+                return null
+        elif tag.startsWith("quick:"):
+            self.selectSearchResult(WeatherConfig.resolveQuickCity(tag.substring(6)), self.liveMode, null)
+        return null
+
+    sync fn dispose() -> void:
+        self.disposed = true
+        if self.tempAnim != null:
+            self.tempAnim.cancel()
+            self.tempAnim = null
+        if self.scrollAnim != null:
+            try:
+                self.scrollAnim.cancel()
+            catch _es:
+                self.scrollAnim = null
+            self.scrollAnim = null
+        if self.mainHandler != null:
+            self.mainHandler.removeCallbacksAndMessages(null)
+            self.mainHandler = null
+        if self.executor != null:
+            try:
+                self.executor.shutdownNow()
+            catch _ex:
+                self.executor = null
+            self.executor = null
+        if self.videoCtrl != null:
+            self.videoCtrl.stop()
+            self.videoCtrl = null
+        if self.glassEng != null:
+            self.glassEng.dispose()
+            self.glassEng = null
+        if self.root != null:
+            _WUi.releaseViewTree(self.root)
+            self.root.removeAllViews()
+            self.root = null
+        if self.warmingKeys != null:
+            self.warmingKeys.clear()
+        self.sunArcBmp = null
+        self.posterIv = null
+        self.veilView = null
+        self.headerFadeView = null
+        self.topBarView = null
+        self.cityTitleTv = null
+        self.heroTempTv = null
+        self.scroll = null
+        self.bodyCol = null
+        self.locOverlay = null
+        self.locListCol = null
+        self.searchOverlay = null
+        self.searchInput = null
+        self.searchClearBtn = null
+        self.searchStatusTv = null
+        self.searchResultsCol = null
+        self.onBackCb = null
+        self.onTempUpdatedCb = null
+        self.clickListener = null
+        self.scrollSyncListener = null
+        self.hideLocRun = null
+        self.hideSearchRun = null
+        self.hideMainRun = null
+        self.regionWarmedRun = null
+        if self.scope != null:
+            self.scope.dispose()
+            self.scope = null

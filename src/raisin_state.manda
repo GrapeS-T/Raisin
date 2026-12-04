@@ -1,0 +1,355 @@
+module RaisinStore alias org.grapesnt.raisin
+
+import java.lang.Runnable
+import java.util: ArrayList, HashMap
+import java.util.concurrent.atomic.AtomicInteger
+import org.telegram.messenger.AndroidUtilities
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinValue
+
+class RaisinTimerHandle:
+    id: i32
+    cancelled: bool
+    repeating: bool
+    intervalMs: i64
+    store: RaisinStore
+    target: Object
+    methodName: String
+    key: String
+    runnable: Runnable
+
+    init(id: i32, store: RaisinStore, target: Object, methodName: String, repeating: bool, intervalMs: i64, key: String = ""):
+        self.id = id
+        self.cancelled = false
+        self.repeating = repeating
+        self.intervalMs = intervalMs
+        self.store = store
+        self.target = target
+        self.methodName = methodName
+        self.key = key
+        self.runnable = null
+
+    sync fn cancel() -> void:
+        if self.cancelled:
+            return
+        self.cancelled = true
+        val r = self.runnable
+        if r != null:
+            try:
+                AndroidUtilities.cancelRunOnUIThread(r)
+            catch _e:
+                val _ = 0
+        self.runnable = null
+
+    sync fn onFire(javaMethod: String, args: [Object]) -> Object:
+        if self.cancelled:
+            return null
+        if self.store != null and self.store.disposed:
+            self.cancelled = true
+            return null
+        if self.target != null and self.methodName != null:
+            val callArgs: [Object] = [self.key]
+            MandaBridge.callMethod(self.target, self.methodName, callArgs)
+        if self.repeating and not self.cancelled and self.runnable != null and self.intervalMs >= (16 as i64):
+            AndroidUtilities.runOnUIThread(self.runnable, self.intervalMs)
+        return null
+
+class RaisinAnimationSpec:
+    durationMs: i64
+    spring: bool
+    active: bool
+
+    init(durationMs: i64 = 250, spring: bool = true):
+        self.durationMs = durationMs
+        self.spring = spring
+        self.active = durationMs > (0 as i64)
+
+class RaisinSubscriber:
+    target: Object
+    methodName: String
+
+    init(target: Object, methodName: String):
+        self.target = target
+        self.methodName = methodName
+
+class RaisinStore:
+    slots: HashMap
+    slotVersions: HashMap
+    dirtySlots: ArrayList
+    renderListeners: ArrayList
+    eventListeners: ArrayList
+    activeTimers: ArrayList
+    debounceMap: HashMap
+    throttleMap: HashMap
+    callbackScope: RaisinCallbackScope
+    nextTimerId: AtomicInteger
+    version: i32
+    batchDepth: i32
+    flushScheduled: bool
+    pendingAnim: RaisinAnimationSpec
+    flushRunnable: Runnable
+    disposed: bool
+
+    init():
+        self.slots = HashMap()
+        self.slotVersions = HashMap()
+        self.dirtySlots = ArrayList()
+        self.renderListeners = ArrayList()
+        self.eventListeners = ArrayList()
+        self.activeTimers = ArrayList()
+        self.debounceMap = HashMap()
+        self.throttleMap = HashMap()
+        self.callbackScope = RaisinCallbackScope()
+        self.nextTimerId = AtomicInteger(1)
+        self.version = 0
+        self.batchDepth = 0
+        self.flushScheduled = false
+        self.pendingAnim = null
+        self.flushRunnable = null
+        self.disposed = false
+
+    static sync fn create() -> RaisinStore:
+        val st = RaisinStore()
+        return st
+
+    sync fn get(name: String) -> RaisinValue:
+        if name == null:
+            return RaisinValue.nullVal()
+        val raw = self.slots.get(name) as? RaisinValue
+        return raw != null ? raw : RaisinValue.nullVal()
+
+    sync fn has(name: String) -> bool:
+        if name == null:
+            return false
+        return self.slots.containsKey(name)
+
+    sync fn getBool(name: String, fallback: bool = false) -> bool:
+        val v = self.get(name)
+        if v.isNull():
+            return fallback
+        return v.asBool(fallback)
+
+    sync fn getInt(name: String, fallback: i32 = 0) -> i32:
+        val v = self.get(name)
+        if v.isNull():
+            return fallback
+        return v.asInt(fallback)
+
+    sync fn getFloat(name: String, fallback: f32 = 0.0f) -> f32:
+        val v = self.get(name)
+        if v.isNull():
+            return fallback
+        return v.asFloat(fallback)
+
+    sync fn getString(name: String, fallback: String = "") -> String:
+        val v = self.get(name)
+        if v.isNull():
+            return fallback
+        return v.asText()
+
+    sync fn setInitial(name: String, v: RaisinValue) -> RaisinStore:
+        if name == null or self.slots.containsKey(name):
+            return self
+        val safeVal = v != null ? v : RaisinValue.nullVal()
+        self.slots.put(name, safeVal)
+        return self
+
+    sync fn set(name: String, v: RaisinValue) -> bool:
+        if name == null or self.disposed:
+            return false
+        val nextVal = v != null ? v : RaisinValue.nullVal()
+        val prev = self.slots.get(name) as? RaisinValue
+        if prev != null and prev.deepEquals(nextVal):
+            return false
+        self.slots.put(name, nextVal)
+        self.version += 1
+        if not self.dirtySlots.contains(name):
+            self.dirtySlots.add(name)
+        if self.batchDepth <= 0:
+            self.scheduleFlush()
+        return true
+
+    sync fn setBool(name: String, b: bool) -> bool:
+        val lv = RaisinValue.ofBool(b)
+        return self.set(name, lv)
+
+    sync fn setInt(name: String, n: i32) -> bool:
+        val lv = RaisinValue.ofInt(n)
+        return self.set(name, lv)
+
+    sync fn setFloat(name: String, f: f32) -> bool:
+        val lv = RaisinValue.ofFloat(f)
+        return self.set(name, lv)
+
+    sync fn setString(name: String, s: String) -> bool:
+        val lv = RaisinValue.ofString(s)
+        return self.set(name, lv)
+
+    sync fn setList(name: String, list: ArrayList) -> bool:
+        val lv = RaisinValue.ofList(list)
+        return self.set(name, lv)
+
+    sync fn setRecord(name: String, rec: RaisinRecord) -> bool:
+        val lv = RaisinValue.ofRecord(rec)
+        return self.set(name, lv)
+
+    sync fn toggle(name: String) -> bool:
+        val nextB = not self.getBool(name, false)
+        self.setBool(name, nextB)
+        return nextB
+
+    sync fn increment(name: String, delta: i32 = 1) -> i32:
+        val nextN = self.getInt(name, 0) + delta
+        self.setInt(name, nextN)
+        return nextN
+
+    sync fn beginBatch() -> void:
+        self.batchDepth += 1
+
+    sync fn endBatch() -> void:
+        if self.batchDepth > 0:
+            self.batchDepth -= 1
+        if self.batchDepth == 0 and self.dirtySlots.size() > 0:
+            self.scheduleFlush()
+
+    sync fn animateNext(durationMs: i32 = 250, spring: bool = true) -> void:
+        val dur = durationMs > 0 ? (durationMs as i64) : (250 as i64)
+        val spec = RaisinAnimationSpec(dur, spring)
+        self.pendingAnim = spec
+
+    sync fn consumeAnimation() -> RaisinAnimationSpec:
+        val a = self.pendingAnim
+        self.pendingAnim = null
+        return a
+
+    sync fn onRender(target: Object, methodName: String) -> void:
+        if target == null or methodName == null:
+            return
+        val sub = RaisinSubscriber(target, methodName)
+        self.renderListeners.add(sub)
+
+    sync fn onEmit(target: Object, methodName: String) -> void:
+        if target == null or methodName == null:
+            return
+        val sub = RaisinSubscriber(target, methodName)
+        self.eventListeners.add(sub)
+
+    sync fn emit(eventName: String, arg0: RaisinValue = null, arg1: RaisinValue = null) -> void:
+        if eventName == null or self.disposed:
+            return
+        val n = self.eventListeners.size()
+        for i in 0..n:
+            val sub = self.eventListeners.get(i) as? RaisinSubscriber
+            if sub != null and sub.target != null and sub.methodName != null:
+                val callArgs: [Object] = [eventName, arg0, arg1]
+                MandaBridge.callMethod(sub.target, sub.methodName, callArgs)
+
+    sync fn scheduleFlush() -> void:
+        if self.disposed or self.flushScheduled:
+            return
+        if self.renderListeners.size() == 0:
+            self.dirtySlots.clear()
+            return
+        self.flushScheduled = true
+        if self.flushRunnable == null:
+            val proxy = RaisinCallbacks.makeProxy(Runnable.class, self, "onFlushRunnable", self.callbackScope, false) as? Runnable
+            self.flushRunnable = proxy
+        val r = self.flushRunnable
+        if r != null:
+            try:
+                AndroidUtilities.runOnUIThread(r)
+                return
+            catch _e:
+                val _ = 0
+        self.flushNow()
+
+    sync fn onFlushRunnable(javaMethod: String, args: [Object]) -> Object:
+        self.flushNow()
+        return null
+
+    sync fn flushNow() -> void:
+        self.flushScheduled = false
+        if self.disposed:
+            return
+        val dirtyCopy = ArrayList(self.dirtySlots)
+        self.dirtySlots.clear()
+        val anim = self.consumeAnimation()
+        val n = self.renderListeners.size()
+        for i in 0..n:
+            val sub = self.renderListeners.get(i) as? RaisinSubscriber
+            if sub != null and sub.target != null and sub.methodName != null:
+                val callArgs: [Object] = [self, dirtyCopy, anim]
+                MandaBridge.callMethod(sub.target, sub.methodName, callArgs)
+
+    sync fn after(delayMs: i32, target: Object, methodName: String, key: String = "") -> RaisinTimerHandle:
+        val id = self.nextTimerId.getAndIncrement()
+        val clamped = delayMs < 10 ? (10 as i64) : (delayMs as i64)
+        val handle = RaisinTimerHandle(id, self, target, methodName, false, clamped, key)
+        val r = RaisinCallbacks.makeProxy(Runnable.class, handle, "onFire", self.callbackScope, false) as? Runnable
+        handle.runnable = r
+        self.activeTimers.add(handle)
+        if r != null:
+            AndroidUtilities.runOnUIThread(r, clamped)
+        return handle
+
+    sync fn every(intervalMs: i32, target: Object, methodName: String, key: String = "") -> RaisinTimerHandle:
+        val id = self.nextTimerId.getAndIncrement()
+        val clamped = intervalMs < 100 ? (100 as i64) : (intervalMs as i64)
+        val handle = RaisinTimerHandle(id, self, target, methodName, true, clamped, key)
+        val r = RaisinCallbacks.makeProxy(Runnable.class, handle, "onFire", self.callbackScope, false) as? Runnable
+        handle.runnable = r
+        self.activeTimers.add(handle)
+        if r != null:
+            AndroidUtilities.runOnUIThread(r, clamped)
+        return handle
+
+    sync fn debounce(key: String, delayMs: i32, target: Object, methodName: String) -> RaisinTimerHandle:
+        if key != null:
+            val prev = self.debounceMap.get(key) as? RaisinTimerHandle
+            if prev != null:
+                prev.cancel()
+        val handle = self.after(delayMs, target, methodName, key)
+        if key != null:
+            self.debounceMap.put(key, handle)
+        return handle
+
+    sync fn cancelAllTimers() -> void:
+        val n = self.activeTimers.size()
+        for i in 0..n:
+            val h = self.activeTimers.get(i) as? RaisinTimerHandle
+            if h != null:
+                h.cancel()
+        self.activeTimers.clear()
+        self.debounceMap.clear()
+        self.throttleMap.clear()
+
+    sync fn dispose() -> void:
+        self.disposed = true
+        self.cancelAllTimers()
+        if self.flushRunnable != null:
+            try:
+                AndroidUtilities.cancelRunOnUIThread(self.flushRunnable)
+            catch _e:
+                val _ = 0
+            self.flushRunnable = null
+        self.renderListeners.clear()
+        self.eventListeners.clear()
+        if self.callbackScope != null:
+            self.callbackScope.dispose()
+
+test "raisin store state slots and batching":
+    val st = RaisinStore.create()
+    st.setInitial("count", RaisinValue.ofInt(1))
+    assert st.getInt("count", 0) == 1
+    assert st.increment("count", 4) == 5
+    assert st.getInt("count", 0) == 5
+    assert st.toggle("enabled") == true
+    assert st.getBool("enabled", false) == true
+    assert st.toggle("enabled") == false
+    st.beginBatch()
+    st.setString("name", "Raisin")
+    st.setFloat("opacity", 0.5f)
+    st.endBatch()
+    assert st.getString("name", "") == "Raisin"
+    assert st.getFloat("opacity", 0.0f) == 0.5f

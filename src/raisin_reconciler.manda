@@ -1,0 +1,478 @@
+module RaisinReconciler alias org.grapesnt.raisin
+
+import android:
+    content.Context
+    view: Gravity, View, ViewGroup, ViewGroup$LayoutParams as ViewGroupLayoutParams
+    widget: FrameLayout$LayoutParams as FrameLayoutParams, HorizontalScrollView, LinearLayout, LinearLayout$LayoutParams as LinearLayoutParams, ScrollView
+import java.util: ArrayList, HashMap
+import com.exteragram.messenger.ExteraConfig
+import org.telegram:
+    messenger.AndroidUtilities
+    ui.Components.blur3.drawable.BlurredBackgroundDrawable
+import .RaisinCallbackScope
+import .RaisinDebug
+import .RaisinNode
+import .RaisinStore
+import .RaisinStyle
+import .RaisinSurface
+import .RaisinTelegramViews
+import .RaisinTheme
+
+class RaisinMountedMeta:
+    kind: i32
+    key: String
+    id: String
+    binding: RaisinTelegramViews.RaisinViewEventBinding
+    glassDrawable: BlurredBackgroundDrawable
+    lastNode: RaisinNode
+    lastSurfaceHash: i64
+    lastLpHash: i64
+    lastThemeGen: i32
+
+    init(kind: i32, key: String, id: String, binding: RaisinTelegramViews.RaisinViewEventBinding):
+        self.kind = kind
+        self.key = key != null ? key : ""
+        self.id = id != null ? id : ""
+        self.binding = binding
+        self.glassDrawable = null
+        self.lastNode = null
+        self.lastSurfaceHash = 0 as i64
+        self.lastLpHash = -1 as i64
+        self.lastThemeGen = -1
+
+object RaisinReconciler:
+    static TAG_MOUNTED: i32 = 0x7E4C4F4D
+
+    static sync fn getMeta(v: View) -> RaisinMountedMeta:
+        if v == null:
+            return null
+        val m = v.getTag(TAG_MOUNTED) as? RaisinMountedMeta
+        return m
+
+    static sync fn findById(root: View, targetId: String) -> View:
+        if root == null or targetId == null or targetId.length() == 0:
+            return null
+        val meta = getMeta(root)
+        if meta != null and meta.id == targetId:
+            return root
+        val vg = root as? ViewGroup
+        if vg != null:
+            val n = vg.getChildCount()
+            for i in 0..n:
+                val found = findById(vg.getChildAt(i), targetId)
+                if found != null:
+                    return found
+        return null
+
+    static sync fn reconcile(
+        ctx: Context,
+        existingView: View,
+        node: RaisinNode,
+        rc: RaisinSurface.RaisinRenderContext,
+        store: RaisinStore,
+        scope: RaisinCallbackScope,
+        animated: bool,
+        animDurationMs: i64
+    ) -> View:
+        guard ctx != null and node != null and rc != null else: return null
+
+        if node.kind == RaisinNode.KIND_CUSTOM_VIEW and node.customView == null and node.slotViewName != null and node.slotViewName.length() > 0:
+            node.customView = rc.resolveSlot(node.slotViewName)
+
+        val existingMeta = getMeta(existingView)
+        val customOk = node.kind != RaisinNode.KIND_CUSTOM_VIEW or (node.customView != null and existingView == node.customView)
+        val canReuse = existingView != null and existingMeta != null and existingMeta.kind == node.kind and customOk
+
+        let view: View = null
+        let meta: RaisinMountedMeta = null
+        let isNew = false
+        let prevNode: RaisinNode = null
+
+        if canReuse:
+            view = existingView
+            meta = existingMeta
+            prevNode = meta.lastNode
+            meta.key = node.key
+            meta.id = node.id
+            if meta.binding != null:
+                meta.binding.node = node
+                meta.binding.store = store
+            RaisinDebug.profIncReused()
+        else:
+            view = RaisinTelegramViews.createView(ctx, node, rc, store, scope)
+            val binding = RaisinTelegramViews.RaisinViewEventBinding(store, node)
+            meta = RaisinMountedMeta(node.kind, node.key, node.id, binding)
+            view.setTag(TAG_MOUNTED, meta)
+            isNew = true
+            RaisinDebug.profIncCreated()
+
+        val themeSame = (meta.lastThemeGen == rc.themeGeneration)
+
+        let needPatch = isNew or (not themeSame) or prevNode == null or (not node.widgetPropsEqual(prevNode))
+        if needPatch:
+            RaisinTelegramViews.patchView(view, node, rc, store, meta.binding, scope, isNew, animated)
+            RaisinDebug.profIncPatchExecuted()
+        else:
+            RaisinDebug.profIncPatchSkipped()
+
+        val surfHash = node.style.surfaceHash()
+        val needStyle = isNew or (not themeSame) or (surfHash != meta.lastSurfaceHash)
+        if needStyle:
+            val skipBg = RaisinTelegramViews.ownsBackground(node.kind)
+            val nextGlass = RaisinSurface.applyStyle(view, node.style, rc, meta.glassDrawable, skipBg, isNew)
+            meta.glassDrawable = nextGlass
+            meta.lastSurfaceHash = surfHash
+            RaisinDebug.profIncStyleExecuted()
+        else:
+            RaisinDebug.profIncStyleSkipped()
+
+        meta.lastNode = node
+        meta.lastThemeGen = rc.themeGeneration
+
+        reconcileChildren(ctx, view, node, rc, store, scope, animated, animDurationMs)
+
+        if isNew and (animated or node.style.transitionKind.length() > 0):
+            val tKind = node.style.transitionKind.length() > 0 ? node.style.transitionKind : (animated ? "springPop" : "")
+            if tKind.length() > 0:
+                val dur = node.style.animDurationMs > 0 ? (node.style.animDurationMs as i64) : animDurationMs
+                RaisinSurface.playEnterTransition(view, tKind, dur, node.style.springPreset, node.style.staggerIndex)
+
+        return view
+
+    static sync fn resolveContainerGroup(view: View, kind: i32) -> ViewGroup:
+        if kind == RaisinNode.KIND_SCROLL:
+            val sv = view as? ScrollView
+            if sv != null and sv.getChildCount() > 0:
+                val inner = sv.getChildAt(0) as? ViewGroup
+                return inner
+        if kind == RaisinNode.KIND_HSCROLL:
+            val hsv = view as? HorizontalScrollView
+            if hsv != null and hsv.getChildCount() > 0:
+                val inner = hsv.getChildAt(0) as? ViewGroup
+                return inner
+        val vg = view as? ViewGroup
+        return vg
+
+    static sync fn isContainerKind(kind: i32) -> bool:
+        return kind == RaisinNode.KIND_VSTACK or kind == RaisinNode.KIND_HSTACK or kind == RaisinNode.KIND_ZSTACK or kind == RaisinNode.KIND_SCROLL or kind == RaisinNode.KIND_HSCROLL or kind == RaisinNode.KIND_GROUP or kind == RaisinNode.KIND_WRAP or kind == RaisinNode.KIND_GRID
+
+    static sync fn applyChildLayoutParamsIfNeeded(
+        view: View,
+        node: RaisinNode,
+        isVertical: bool,
+        isHorizontal: bool,
+        isZStack: bool,
+        index: i32,
+        spacingPx: i32
+    ) -> void:
+        val lpHash = computeLayoutHash(node, isVertical, isHorizontal, isZStack, index, spacingPx)
+        val meta = getMeta(view)
+        if meta != null and view.getLayoutParams() != null and meta.lastLpHash == lpHash:
+            RaisinDebug.profIncLayoutSkipped()
+            return
+        val lp = buildChildLayoutParams(node, isVertical, isHorizontal, isZStack, index, spacingPx)
+        view.setLayoutParams(lp)
+        if meta != null:
+            meta.lastLpHash = lpHash
+        RaisinDebug.profIncLayoutExecuted()
+
+    static sync fn computeLayoutHash(
+        node: RaisinNode,
+        isVertical: bool,
+        isHorizontal: bool,
+        isZStack: bool,
+        index: i32,
+        spacingPx: i32
+    ) -> i64:
+        val st = node.style
+        let h: i64 = 19 as i64
+        h = h * (31 as i64) + (node.kind as i64)
+        h = h * (31 as i64) + ((isVertical ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((isHorizontal ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((isZStack ? 1 : 0) as i64)
+        h = h * (31 as i64) + (((index > 0) ? spacingPx : 0) as i64)
+        h = h * (31 as i64) + ((st.widthDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((st.heightDp * 10.0f) as i64)
+        h = h * (31 as i64) + ((st.fillWidth ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((st.fillHeight ? 1 : 0) as i64)
+        h = h * (31 as i64) + ((st.growWeight * 100.0f) as i64)
+        h = h * (31 as i64) + (st.gravity as i64)
+        h = h * (31 as i64) + (st.alignSelf as i64)
+        h = h * (31 as i64) + ((st.marL * 10.0f) as i64)
+        h = h * (31 as i64) + ((st.marT * 10.0f) as i64)
+        h = h * (31 as i64) + ((st.marR * 10.0f) as i64)
+        h = h * (31 as i64) + ((st.marB * 10.0f) as i64)
+        h = h * (31 as i64) + ((st.fontSizeDp * 10.0f) as i64)
+        return h
+
+    static sync fn reconcileChildren(
+        ctx: Context,
+        containerView: View,
+        parentNode: RaisinNode,
+        rc: RaisinSurface.RaisinRenderContext,
+        store: RaisinStore,
+        scope: RaisinCallbackScope,
+        animated: bool,
+        animDurationMs: i64
+    ) -> void:
+        if not isContainerKind(parentNode.kind):
+            return
+        val vg = resolveContainerGroup(containerView, parentNode.kind)
+        guard vg != null else: return
+
+        if parentNode.kind == RaisinNode.KIND_GRID:
+            reconcileGrid(ctx, vg, parentNode, rc, store, scope, animated, animDurationMs)
+            return
+
+        val childCount = parentNode.childCount()
+        val oldCount = vg.getChildCount()
+        val isVertical = parentNode.kind == RaisinNode.KIND_VSTACK or parentNode.kind == RaisinNode.KIND_SCROLL or parentNode.kind == RaisinNode.KIND_GROUP
+        val isHorizontal = parentNode.kind == RaisinNode.KIND_HSTACK or parentNode.kind == RaisinNode.KIND_HSCROLL or parentNode.kind == RaisinNode.KIND_WRAP
+        val isZStack = parentNode.kind == RaisinNode.KIND_ZSTACK
+        val spacingPx = AndroidUtilities.dp(parentNode.style.spacingDp)
+
+        if childCount == oldCount and childCount > 0:
+            let fastOk = true
+            for i in 0..childCount:
+                val cn = parentNode.childAt(i)
+                val ov = vg.getChildAt(i)
+                val om = getMeta(ov)
+                let effCustom: View = cn != null ? cn.customView : null
+                if cn != null and cn.kind == RaisinNode.KIND_CUSTOM_VIEW and effCustom == null and cn.slotViewName != null and cn.slotViewName.length() > 0:
+                    effCustom = rc.resolveSlot(cn.slotViewName)
+                val customMismatch = (cn != null and cn.kind == RaisinNode.KIND_CUSTOM_VIEW and ov != effCustom)
+                if cn == null or om == null or om.kind != cn.kind or om.key != cn.key or customMismatch:
+                    fastOk = false
+                    break
+            if fastOk:
+                for i in 0..childCount:
+                    val cn = parentNode.childAt(i)
+                    val ov = vg.getChildAt(i)
+                    val reconciled = reconcile(ctx, ov, cn, rc, store, scope, animated, animDurationMs)
+                    if reconciled != null:
+                        applyChildLayoutParamsIfNeeded(reconciled, cn, isVertical, isHorizontal, isZStack, i, spacingPx)
+                return
+
+        val existingByKey = HashMap()
+        val existingList = ArrayList()
+        for i in 0..oldCount:
+            val oldChild = vg.getChildAt(i)
+            existingList.add(oldChild)
+            val m = getMeta(oldChild)
+            if m != null and m.key.length() > 0:
+                existingByKey.put(m.key, oldChild)
+
+        val nextViews = ArrayList()
+        val usedViews = ArrayList()
+
+        for i in 0..childCount:
+            val childNode = parentNode.childAt(i)
+            if childNode == null:
+                continue
+            let candidate: View = null
+            if childNode.key.length() > 0:
+                candidate = existingByKey.get(childNode.key) as? View
+            elif i < existingList.size():
+                val positional = existingList.get(i) as? View
+                val pm = getMeta(positional)
+                if pm != null and pm.key.length() == 0 and pm.kind == childNode.kind:
+                    candidate = positional
+
+            val reconciled = reconcile(ctx, candidate, childNode, rc, store, scope, animated, animDurationMs)
+            if reconciled != null:
+                applyChildLayoutParamsIfNeeded(reconciled, childNode, isVertical, isHorizontal, isZStack, i, spacingPx)
+                nextViews.add(reconciled)
+                if candidate != null and reconciled == candidate:
+                    usedViews.add(candidate)
+
+        let sameOrder = (nextViews.size() == oldCount)
+        if sameOrder:
+            for i in 0..oldCount:
+                val curChild = vg.getChildAt(i)
+                val targetChild = nextViews.get(i) as? View
+                if curChild != targetChild:
+                    sameOrder = false
+                    break
+
+        if not sameOrder:
+            for i in 0..oldCount:
+                val oldV = existingList.get(i) as? View
+                if oldV != null and not usedViews.contains(oldV):
+                    vg.removeView(oldV)
+            val newN = nextViews.size()
+            for i in 0..newN:
+                val targetV = nextViews.get(i) as? View
+                if targetV == null:
+                    continue
+                val curIdx = vg.indexOfChild(targetV)
+                if curIdx == i:
+                    continue
+                if curIdx >= 0:
+                    vg.removeViewAt(curIdx)
+                val parentNow = targetV.getParent() as? ViewGroup
+                if parentNow != null and parentNow != vg:
+                    parentNow.removeView(targetV)
+                if i <= vg.getChildCount():
+                    vg.addView(targetV, i)
+                else:
+                    vg.addView(targetV)
+
+    static sync fn reconcileGrid(
+        ctx: Context,
+        vg: ViewGroup,
+        gridNode: RaisinNode,
+        rc: RaisinSurface.RaisinRenderContext,
+        store: RaisinStore,
+        scope: RaisinCallbackScope,
+        animated: bool,
+        animDurationMs: i64
+    ) -> void:
+        val cols = gridNode.columns > 0 ? gridNode.columns : 2
+        val gapPx = AndroidUtilities.dp(gridNode.style.spacingDp > 0.0f ? gridNode.style.spacingDp : 8.0f)
+        val total = gridNode.childCount()
+        val rowCount = (total + cols - 1) / cols
+
+        while vg.getChildCount() > rowCount:
+            vg.removeViewAt(vg.getChildCount() - 1)
+
+        for r in 0..rowCount:
+            let row: LinearLayout = null
+            if r < vg.getChildCount():
+                row = vg.getChildAt(r) as? LinearLayout
+            if row == null:
+                row = LinearLayout(ctx)
+                row.setOrientation(LinearLayout.HORIZONTAL)
+                val rowLp = LinearLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                if r > 0:
+                    rowLp.topMargin = gapPx
+                vg.addView(row, rowLp)
+
+            for c in 0..cols:
+                val idx = r * cols + c
+                val existingCell = c < row.getChildCount() ? row.getChildAt(c) : null
+                if idx < total:
+                    val childNode = gridNode.childAt(idx)
+                    val reconciled = reconcile(ctx, existingCell, childNode, rc, store, scope, animated, animDurationMs)
+                    if reconciled != null and reconciled != existingCell:
+                        val cellLp = LinearLayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                        if c > 0:
+                            cellLp.leftMargin = gapPx
+                        if existingCell != null:
+                            row.removeViewAt(c)
+                        if c <= row.getChildCount():
+                            row.addView(reconciled, c, cellLp)
+                        else:
+                            row.addView(reconciled, cellLp)
+                elif existingCell == null:
+                    val cellLp = LinearLayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                    if c > 0:
+                        cellLp.leftMargin = gapPx
+                    row.addView(View(ctx), cellLp)
+
+    static sync fn buildChildLayoutParams(
+        node: RaisinNode,
+        isVertical: bool,
+        isHorizontal: bool,
+        isZStack: bool,
+        index: i32,
+        spacingPx: i32
+    ) -> ViewGroupLayoutParams:
+        val st = node.style
+        let w = ViewGroup.LayoutParams.WRAP_CONTENT
+        let h = ViewGroup.LayoutParams.WRAP_CONTENT
+
+        if st.fillWidth or st.widthDp == -2.0f:
+            w = ViewGroup.LayoutParams.MATCH_PARENT
+        elif st.widthDp > 0.0f:
+            w = AndroidUtilities.dp(st.widthDp)
+
+        if st.fillHeight or st.heightDp == -2.0f:
+            h = ViewGroup.LayoutParams.MATCH_PARENT
+        elif st.heightDp > 0.0f:
+            h = AndroidUtilities.dp(st.heightDp)
+
+        val k = node.kind
+        if w == ViewGroup.LayoutParams.WRAP_CONTENT and isVertical:
+            if k == RaisinNode.KIND_TG_HEADER or k == RaisinNode.KIND_TG_ROW or k == RaisinNode.KIND_TG_SWITCH_ROW or k == RaisinNode.KIND_TG_SETTING_ROW or k == RaisinNode.KIND_TG_FOOTER or k == RaisinNode.KIND_TG_SHADOW or k == RaisinNode.KIND_TG_RADIO_ROW or k == RaisinNode.KIND_TG_CHECK_ROW or k == RaisinNode.KIND_TG_USER_ROW or k == RaisinNode.KIND_TG_BANNER or k == RaisinNode.KIND_DIVIDER or k == RaisinNode.KIND_DIVIDER_CELL or k == RaisinNode.KIND_GRAY_SECTION or k == RaisinNode.KIND_TG_ICON_SETTING or k == RaisinNode.KIND_SLIDER or k == RaisinNode.KIND_STEP_SLIDER or k == RaisinNode.KIND_PROGRESS or k == RaisinNode.KIND_WAVY_SEEKBAR or k == RaisinNode.KIND_TEXT_FIELD or k == RaisinNode.KIND_SEARCH_FIELD or k == RaisinNode.KIND_SHIMMER or k == RaisinNode.KIND_TG_UNIVERSAL_LIST:
+                w = ViewGroup.LayoutParams.MATCH_PARENT
+        if h == ViewGroup.LayoutParams.WRAP_CONTENT:
+            if k == RaisinNode.KIND_BUTTON:
+                h = AndroidUtilities.dp(48.0f)
+            elif k == RaisinNode.KIND_SLIDER:
+                h = AndroidUtilities.dp(38.0f)
+            elif k == RaisinNode.KIND_WAVY_SEEKBAR:
+                h = AndroidUtilities.dp(node.intVal == 1 ? 36.0f : 56.0f)
+            elif k == RaisinNode.KIND_PROGRESS:
+                let newLoading = true
+                try:
+                    newLoading = ExteraConfig.getNewLoadingStyle()
+                catch _e:
+                    newLoading = true
+                h = AndroidUtilities.dp((node.wavyProgress and newLoading) ? 12.0f : 4.0f)
+            elif k == RaisinNode.KIND_SEGMENTS or k == RaisinNode.KIND_ROUND_TABS:
+                h = AndroidUtilities.dp(40.0f)
+            elif k == RaisinNode.KIND_SEARCH_FIELD:
+                h = AndroidUtilities.dp(44.0f)
+            elif k == RaisinNode.KIND_DIVIDER:
+                h = 1
+            elif k == RaisinNode.KIND_ANIMATED_TEXT:
+                val fDp = st.fontSizeDp > 0.0f ? st.fontSizeDp : RaisinTheme.fontSizeDp(st.fontStyle)
+                h = AndroidUtilities.dp(fDp + 10.0f)
+                if w == ViewGroup.LayoutParams.WRAP_CONTENT and isHorizontal:
+                    w = AndroidUtilities.dp(72.0f)
+
+        val ml = AndroidUtilities.dp(st.marL) + ((isHorizontal and index > 0) ? spacingPx : 0)
+        val mt = AndroidUtilities.dp(st.marT) + ((isVertical and index > 0) ? spacingPx : 0)
+        val mr = AndroidUtilities.dp(st.marR)
+        val mb = AndroidUtilities.dp(st.marB)
+
+        if isZStack:
+            val flp = FrameLayoutParams(w, h)
+            flp.setMargins(ml, mt, mr, mb)
+            if st.gravity != 0:
+                flp.gravity = st.gravity
+            elif st.alignSelf == RaisinStyle.ALIGN_CENTER:
+                flp.gravity = Gravity.CENTER
+            elif st.alignSelf == RaisinStyle.ALIGN_END:
+                flp.gravity = Gravity.BOTTOM | Gravity.RIGHT
+            return flp
+
+        let weight = st.growWeight
+        if k == RaisinNode.KIND_SPACER and weight <= 0.0f:
+            weight = 1.0f
+        if weight > 0.0f:
+            if isHorizontal:
+                w = 0
+            elif isVertical:
+                h = 0
+
+        val llp = LinearLayoutParams(w, h, weight)
+        llp.setMargins(ml, mt, mr, mb)
+        if st.gravity != 0:
+            llp.gravity = st.gravity
+        elif st.alignSelf != RaisinStyle.ALIGN_UNSET:
+            llp.gravity = RaisinTelegramViews.resolveGravity(st.alignSelf, isVertical)
+        elif k == RaisinNode.KIND_SEGMENTS and isVertical:
+            llp.gravity = Gravity.CENTER_HORIZONTAL
+        return llp
+
+    static sync fn updateColors(
+        root: View,
+        rc: RaisinSurface.RaisinRenderContext,
+        store: RaisinStore,
+        scope: RaisinCallbackScope
+    ) -> void:
+        if root == null or rc == null:
+            return
+        val meta = getMeta(root)
+        if meta != null and meta.lastNode != null:
+            RaisinTelegramViews.patchView(root, meta.lastNode, rc, store, meta.binding, scope, false, false)
+            val skipBg = RaisinTelegramViews.ownsBackground(meta.kind)
+            meta.glassDrawable = RaisinSurface.applyStyle(root, meta.lastNode.style, rc, meta.glassDrawable, skipBg, false)
+            meta.lastThemeGen = rc.themeGeneration
+            meta.lastSurfaceHash = meta.lastNode.style.surfaceHash()
+        val vg = root as? ViewGroup
+        if vg != null:
+            val n = vg.getChildCount()
+            for i in 0..n:
+                updateColors(vg.getChildAt(i), rc, store, scope)

@@ -1,0 +1,58 @@
+module KdlNode alias org.grapesnt.raisin
+
+import java.util: ArrayList, HashMap
+import .RaisinValue
+
+class KdlNode:
+    name: String
+    typeAnnotation: String
+    args: ArrayList
+    props: HashMap
+    propOrder: ArrayList
+    children: ArrayList
+
+    init(name: String, typeAnnotation: String = ""):
+        self.name = name != null ? name : ""
+        self.typeAnnotation = typeAnnotation != null ? typeAnnotation : ""
+        self.args = ArrayList()
+        self.props = HashMap()
+        self.propOrder = ArrayList()
+        self.children = ArrayList()
+
+    sync fn addArg(v: RaisinValue) -> void:
+        self.args.add(v != null ? v : RaisinValue.nullVal())
+
+    sync fn setProp(k: String, v: RaisinValue) -> void:
+        if not self.props.containsKey(k):
+            self.propOrder.add(k)
+        self.props.put(k, v != null ? v : RaisinValue.nullVal())
+
+    sync fn addChild(child: KdlNode) -> void:
+        if child != null:
+            self.children.add(child)
+
+    sync fn argAt(idx: i32) -> RaisinValue:
+        if idx < 0 or idx >= self.args.size():
+            return null
+        val v = self.args.get(idx) as? RaisinValue
+        return v
+
+    sync fn getProp(key: String) -> RaisinValue:
+        val v = self.props.get(key) as? RaisinValue
+        return v
+
+    sync fn propStr(key: String, fallback: String = "") -> String:
+        val v = self.getProp(key)
+        return v != null ? v.asText() : fallback
+
+    sync fn propBool(key: String, fallback: bool = false) -> bool:
+        val v = self.getProp(key)
+        return v != null ? v.asBool(fallback) : fallback
+
+    sync fn propInt(key: String, fallback: i32 = 0) -> i32:
+        val v = self.getProp(key)
+        return v != null ? v.asInt(fallback) : fallback
+
+    sync fn propFloat(key: String, fallback: f32 = 0.0f) -> f32:
+        val v = self.getProp(key)
+        return v != null ? v.asFloat(fallback) : fallback

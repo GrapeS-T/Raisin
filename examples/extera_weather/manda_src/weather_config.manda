@@ -1,0 +1,122 @@
+module WeatherCfg alias org.grapesnt.weather
+
+import java.lang.Double
+import java.util.ArrayList
+from org.grapesnt.raisin import KdlNode, RaisinKdl
+from org.grapesnt.weather import WeatherModels.WeatherCity, WeatherModels.WeatherStore
+
+object WeatherConfig:
+    const KDL_SRC: String = comptime embed("weather_config.kdl")
+    volatile nodes: ArrayList = null
+
+    static sync fn _rootNodes() -> ArrayList:
+        if nodes == null:
+            nodes = RaisinKdl.parse(KDL_SRC)
+            val defs = loadCityList("default-cities")
+            if defs.size() > 0:
+                WeatherStore.seedDefaults(defs)
+        return nodes
+
+    static sync fn ensureInit() -> void:
+        _rootNodes()
+
+    static sync fn _section(name: String) -> KdlNode:
+        val list = _rootNodes()
+        for i in 0..list.size():
+            val kn = list.get(i) as? KdlNode
+            if kn != null and kn.name.equals(name):
+                return kn
+        return null
+
+    static sync fn _childStr(sec: KdlNode, key: String, fallback: String) -> String:
+        guard sec != null else: return fallback
+        for i in 0..sec.children.size():
+            val c = sec.children.get(i) as? KdlNode
+            if c != null and c.name.equals(key) and c.args.size() > 0:
+                val v = c.argAt(0)
+                if v != null:
+                    return v.asText()
+        return fallback
+
+    static sync fn _childInt(sec: KdlNode, key: String, fallback: i32) -> i32:
+        guard sec != null else: return fallback
+        for i in 0..sec.children.size():
+            val c = sec.children.get(i) as? KdlNode
+            if c != null and c.name.equals(key) and c.args.size() > 0:
+                val v = c.argAt(0)
+                if v != null:
+                    return v.asInt(fallback)
+        return fallback
+
+    static sync fn _childFloat(sec: KdlNode, key: String, fallback: f32) -> f32:
+        guard sec != null else: return fallback
+        for i in 0..sec.children.size():
+            val c = sec.children.get(i) as? KdlNode
+            if c != null and c.name.equals(key) and c.args.size() > 0:
+                val v = c.argAt(0)
+                if v != null:
+                    return v.asFloat(fallback)
+        return fallback
+
+    static sync fn _parseCity(cn: KdlNode) -> WeatherCity:
+        val name = cn.argAt(0) != null ? cn.argAt(0).asText() : ""
+        guard name.length() > 0 else: return null
+        let lat = 55.7558
+        let lon = 37.6173
+        try:
+            lat = Double.parseDouble(cn.propStr("lat", "55.7558"))
+            lon = Double.parseDouble(cn.propStr("lon", "37.6173"))
+        catch _e:
+            return null
+        return WeatherCity(name, cn.propStr("region", ""), cn.propStr("country", ""), lat, lon)
+
+    static sync fn pluginInt(prop: String, fallback: i32) -> i32:
+        val p = _section("plugin")
+        return p != null ? p.propInt(prop, fallback) : fallback
+
+    static sync fn pluginStr(prop: String, fallback: String) -> String:
+        val p = _section("plugin")
+        return p != null ? p.propStr(prop, fallback) : fallback
+
+    static sync fn apiUrl(key: String, fallback: String) -> String = _childStr(_section("api"), key, fallback)
+    static sync fn apiMs(key: String, fallback: i32) -> i32 = _childInt(_section("api"), key, fallback)
+    static sync fn glassFloat(key: String, fallback: f32) -> f32 = _childFloat(_section("glass"), key, fallback)
+    static sync fn glassInt(key: String, fallback: i32) -> i32 = _childInt(_section("glass"), key, fallback)
+    static sync fn animMs(key: String, fallback: i32) -> i64 = _childInt(_section("anim"), key, fallback) as i64
+
+    static sync fn headerSigmas() -> [f32]:
+        val sec = _section("header-sigmas")
+        guard sec != null and sec.children.size() > 0 else:
+            val defS: [f32] = [2.0f, 5.0f, 9.5f, 15.0f]
+            return defS
+        val n = sec.children.size()
+        val out = newFloatArray(n)
+        for i in 0..n:
+            val c = sec.children.get(i) as? KdlNode
+            val v = (c != null and c.args.size() > 0 and c.argAt(0) != null) ? c.argAt(0).asFloat(5.0f) : 5.0f
+            out[i] = v
+        return out
+
+    static sync fn loadCityList(sectionName: String, rowFilter: i32 = 0) -> ArrayList:
+        val out = ArrayList()
+        val sec = _section(sectionName)
+        guard sec != null else: return out
+        for i in 0..sec.children.size():
+            val cn = sec.children.get(i) as? KdlNode
+            if cn != null and cn.name.equals("city"):
+                if rowFilter > 0 and cn.propInt("row", 0) != rowFilter:
+                    continue
+                val city = _parseCity(cn)
+                if city != null:
+                    out.add(city)
+        return out
+
+    static sync fn resolveQuickCity(name: String) -> WeatherCity:
+        val sec = _section("quick-cities")
+        guard sec != null and name != null else: return null
+        for i in 0..sec.children.size():
+            val cn = sec.children.get(i) as? KdlNode
+            if cn != null and cn.name.equals("city") and cn.argAt(0) != null:
+                if name.equals(cn.argAt(0).asText()):
+                    return _parseCity(cn)
+        return null

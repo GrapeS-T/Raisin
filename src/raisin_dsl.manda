@@ -1,0 +1,1283 @@
+module RaisinDsl alias org.grapesnt.raisin
+
+import java.lang: Double as JDouble, Long as JLong, Math as JMath, StringBuilder
+import java.util: ArrayList, HashMap
+import .RaisinNode
+import .RaisinStore
+import .RaisinStyle
+import .RaisinValue
+
+class RaisinTok:
+    static EOF: i32 = 0
+    static IDENT: i32 = 1
+    static NUMBER: i32 = 2
+    static STRING: i32 = 3
+    static LBRACE: i32 = 4
+    static RBRACE: i32 = 5
+    static LPAREN: i32 = 6
+    static RPAREN: i32 = 7
+    static LBRACKET: i32 = 8
+    static RBRACKET: i32 = 9
+    static DOT: i32 = 10
+    static COMMA: i32 = 11
+    static COLON: i32 = 12
+    static SEMI: i32 = 13
+    static DOLLAR: i32 = 14
+    static OP: i32 = 15
+    static QUESTION: i32 = 16
+
+    kind: i32
+    text: String
+    pos: i32
+
+    init(kind: i32, text: String, pos: i32):
+        self.kind = kind
+        self.text = text != null ? text : ""
+        self.pos = pos
+
+class RaisinLexer:
+    src: String
+    len: i32
+    pos: i32
+
+    init(src: String):
+        self.src = src != null ? src : ""
+        self.len = self.src.length()
+        self.pos = 0
+
+    static sync fn tokenize(src: String) -> ArrayList:
+        val lex = RaisinLexer(src)
+        val out = lex.run()
+        return out
+
+    sync fn isIdentStart(ch: i32) -> bool:
+        return (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122) or ch == 95
+
+    sync fn isIdentPart(ch: i32) -> bool:
+        return self.isIdentStart(ch) or (ch >= 48 and ch <= 57)
+
+    sync fn isDigit(ch: i32) -> bool:
+        return ch >= 48 and ch <= 57
+
+    sync fn peek(offset: i32 = 0) -> i32:
+        val idx = self.pos + offset
+        if idx < 0 or idx >= self.len:
+            return -1
+        return self.src.charAt(idx) as i32
+
+    sync fn run() -> ArrayList:
+        val tokens = ArrayList()
+        while self.pos < self.len:
+            val c = self.peek(0)
+            if c == 32 or c == 9 or c == 10 or c == 13:
+                self.pos += 1
+                continue
+            if c == 47 and self.peek(1) == 47:
+                self.pos += 2
+                while self.pos < self.len and self.peek(0) != 10:
+                    self.pos += 1
+                continue
+            val start = self.pos
+            if c == 34:
+                self.pos += 1
+                val sb = StringBuilder()
+                while self.pos < self.len:
+                    val sc = self.peek(0)
+                    if sc == 34:
+                        self.pos += 1
+                        break
+                    if sc == 92 and self.pos + 1 < self.len:
+                        val nextC = self.peek(1)
+                        if nextC == 110:
+                            sb.append("\n")
+                            self.pos += 2
+                            continue
+                        if nextC == 116:
+                            sb.append("\t")
+                            self.pos += 2
+                            continue
+                        if nextC == 34:
+                            sb.append("\"")
+                            self.pos += 2
+                            continue
+                        if nextC == 92:
+                            sb.append("\\")
+                            self.pos += 2
+                            continue
+                        if nextC == 40:
+                            sb.append("\\(")
+                            self.pos += 2
+                            continue
+                    sb.append(self.src.charAt(self.pos))
+                    self.pos += 1
+                val strVal = sb.toString()
+                tokens.add(RaisinTok(RaisinTok.STRING, strVal, start))
+                continue
+            if self.isDigit(c):
+                while self.pos < self.len and (self.isDigit(self.peek(0)) or self.peek(0) == 46):
+                    self.pos += 1
+                val numStr = self.src.substring(start, self.pos)
+                tokens.add(RaisinTok(RaisinTok.NUMBER, numStr, start))
+                continue
+            if self.isIdentStart(c):
+                while self.pos < self.len and self.isIdentPart(self.peek(0)):
+                    self.pos += 1
+                val idStr = self.src.substring(start, self.pos)
+                tokens.add(RaisinTok(RaisinTok.IDENT, idStr, start))
+                continue
+            val c2 = self.peek(1)
+            if (c == 61 and c2 == 61) or (c == 33 and c2 == 61) or (c == 60 and c2 == 61) or (c == 62 and c2 == 61) or (c == 38 and c2 == 38) or (c == 124 and c2 == 124) or (c == 43 and c2 == 61) or (c == 45 and c2 == 61) or (c == 42 and c2 == 61):
+                val opStr = self.src.substring(start, start + 2)
+                tokens.add(RaisinTok(RaisinTok.OP, opStr, start))
+                self.pos += 2
+                continue
+            self.pos += 1
+            when c:
+                123 -> tokens.add(RaisinTok(RaisinTok.LBRACE, "{", start))
+                125 -> tokens.add(RaisinTok(RaisinTok.RBRACE, "}", start))
+                40 -> tokens.add(RaisinTok(RaisinTok.LPAREN, "(", start))
+                41 -> tokens.add(RaisinTok(RaisinTok.RPAREN, ")", start))
+                91 -> tokens.add(RaisinTok(RaisinTok.LBRACKET, "[", start))
+                93 -> tokens.add(RaisinTok(RaisinTok.RBRACKET, "]", start))
+                46 -> tokens.add(RaisinTok(RaisinTok.DOT, ".", start))
+                44 -> tokens.add(RaisinTok(RaisinTok.COMMA, ",", start))
+                58 -> tokens.add(RaisinTok(RaisinTok.COLON, ":", start))
+                59 -> tokens.add(RaisinTok(RaisinTok.SEMI, ";", start))
+                36 -> tokens.add(RaisinTok(RaisinTok.DOLLAR, "$", start))
+                63 -> tokens.add(RaisinTok(RaisinTok.QUESTION, "?", start))
+                else:
+                    val chStr = self.src.substring(start, start + 1)
+                    tokens.add(RaisinTok(RaisinTok.OP, chStr, start))
+        tokens.add(RaisinTok(RaisinTok.EOF, "", self.len))
+        return tokens
+
+class RaisinDocument:
+    source: String
+    tokens: ArrayList
+    stateInitKeys: ArrayList
+    stateInitVals: ArrayList
+    rootTokenStart: i32
+    parseError: String
+
+    init(source: String):
+        self.source = source != null ? source : ""
+        self.tokens = RaisinLexer.tokenize(self.source)
+        self.stateInitKeys = ArrayList()
+        self.stateInitVals = ArrayList()
+        self.rootTokenStart = 0
+        self.parseError = ""
+
+    static sync fn compile(source: String) -> RaisinDocument:
+        val doc = RaisinDocument(source)
+        val runner = RaisinDslRunner(doc, null)
+        runner.parseHeader()
+        return doc
+
+    sync fn initStore(store: RaisinStore) -> void:
+        guard store != null else: return
+        val n = self.stateInitKeys.size()
+        for i in 0..n:
+            val k = self.stateInitKeys.get(i) as? String
+            val v = self.stateInitVals.get(i) as? RaisinValue
+            if k != null and v != null:
+                store.setInitial(k, v)
+
+    sync fn evaluate(store: RaisinStore) -> RaisinNode:
+        val runner = RaisinDslRunner(self, store)
+        val root = runner.evalRoot()
+        return root
+
+    static sync fn runActionScript(script: String, store: RaisinStore, newValue: RaisinValue = null) -> void:
+        guard script != null and script.length() > 0 and store != null else: return
+        val doc = RaisinDocument(script)
+        val runner = RaisinDslRunner(doc, store)
+        if newValue != null:
+            runner.locals.put("newValue", newValue)
+        runner.execBlockBody(false)
+
+class RaisinDslRunner:
+    doc: RaisinDocument
+    store: RaisinStore
+    tokens: ArrayList
+    idx: i32
+    locals: HashMap
+
+    init(doc: RaisinDocument, store: RaisinStore):
+        self.doc = doc
+        self.store = store
+        self.tokens = doc != null ? doc.tokens : ArrayList()
+        self.idx = 0
+        self.locals = HashMap()
+
+    sync fn cur() -> RaisinTok:
+        if self.idx >= 0 and self.idx < self.tokens.size():
+            val t = self.tokens.get(self.idx) as? RaisinTok
+            if t != null:
+                return t
+        return RaisinTok(RaisinTok.EOF, "", 0)
+
+    sync fn peekAt(offset: i32) -> RaisinTok:
+        val i = self.idx + offset
+        if i >= 0 and i < self.tokens.size():
+            val t = self.tokens.get(i) as? RaisinTok
+            if t != null:
+                return t
+        return RaisinTok(RaisinTok.EOF, "", 0)
+
+    sync fn advance() -> RaisinTok:
+        val t = self.cur()
+        if self.idx < self.tokens.size() - 1:
+            self.idx += 1
+        return t
+
+    sync fn matchKind(k: i32) -> bool:
+        if self.cur().kind == k:
+            self.advance()
+            return true
+        return false
+
+    sync fn matchOp(opText: String) -> bool:
+        val t = self.cur()
+        if t.kind == RaisinTok.OP and t.text == opText:
+            self.advance()
+            return true
+        return false
+
+    sync fn matchIdent(name: String) -> bool:
+        val t = self.cur()
+        if t.kind == RaisinTok.IDENT and t.text == name:
+            self.advance()
+            return true
+        return false
+
+    sync fn parseHeader() -> void:
+        self.idx = 0
+        while self.cur().kind != RaisinTok.EOF:
+            val t = self.cur()
+            if t.kind == RaisinTok.IDENT and (t.text == "state" or t.text == "let" or t.text == "var"):
+                self.advance()
+                val nameTok = self.advance()
+                if self.matchKind(RaisinTok.COLON):
+                    if self.matchKind(RaisinTok.LBRACKET):
+                        while self.cur().kind != RaisinTok.RBRACKET and self.cur().kind != RaisinTok.EOF:
+                            self.advance()
+                        self.matchKind(RaisinTok.RBRACKET)
+                    else:
+                        self.advance()
+                if self.matchOp("="):
+                    val v = self.evalExpr()
+                    self.doc.stateInitKeys.add(nameTok.text)
+                    self.doc.stateInitVals.add(v)
+                self.matchKind(RaisinTok.SEMI)
+                continue
+            if t.kind == RaisinTok.IDENT and (t.text == "import" or t.text == "meta"):
+                self.advance()
+                while self.cur().kind != RaisinTok.EOF:
+                    val nt = self.cur()
+                    if nt.kind == RaisinTok.SEMI:
+                        self.advance()
+                        break
+                    if nt.kind == RaisinTok.IDENT and (nt.text == "state" or nt.text == "VStack" or nt.text == "HStack" or nt.text == "ZStack" or nt.text == "ScrollView" or nt.text == "List"):
+                        break
+                    self.advance()
+                continue
+            break
+        self.doc.rootTokenStart = self.idx
+
+    sync fn evalRoot() -> RaisinNode:
+        self.idx = self.doc.rootTokenStart
+        val nodes = ArrayList()
+        while self.cur().kind != RaisinTok.EOF:
+            val prevIdx = self.idx
+            self.parseViewItemInto(nodes)
+            self.matchKind(RaisinTok.SEMI)
+            if self.idx == prevIdx:
+                self.advance()
+        if nodes.size() == 1:
+            val only = nodes.get(0) as? RaisinNode
+            return only
+        val wrap = RaisinNode(RaisinNode.KIND_VSTACK)
+        val n = nodes.size()
+        for i in 0..n:
+            val child = nodes.get(i) as? RaisinNode
+            wrap.add(child)
+        return wrap
+
+    sync fn captureBlockSource() -> String:
+        if not self.matchKind(RaisinTok.LBRACE):
+            return ""
+        val startTok = self.cur()
+        val startPos = startTok.pos
+        let depth = 1
+        let endPos = startPos
+        while self.cur().kind != RaisinTok.EOF and depth > 0:
+            val t = self.cur()
+            if t.kind == RaisinTok.LBRACE:
+                depth += 1
+            elif t.kind == RaisinTok.RBRACE:
+                depth -= 1
+                if depth == 0:
+                    endPos = t.pos
+                    self.advance()
+                    break
+            endPos = t.pos + t.text.length()
+            self.advance()
+        if startPos >= 0 and endPos >= startPos and endPos <= self.doc.source.length():
+            val slice = self.doc.source.substring(startPos, endPos)
+            return slice.trim()
+        return ""
+
+    sync fn skipBalancedBraces() -> void:
+        if not self.matchKind(RaisinTok.LBRACE):
+            return
+        let depth = 1
+        while self.cur().kind != RaisinTok.EOF and depth > 0:
+            val k = self.cur().kind
+            if k == RaisinTok.LBRACE:
+                depth += 1
+            elif k == RaisinTok.RBRACE:
+                depth -= 1
+            self.advance()
+
+    sync fn parseViewItemInto(outList: ArrayList) -> void:
+        val t = self.cur()
+        if t.kind == RaisinTok.EOF or t.kind == RaisinTok.RBRACE:
+            return
+        if t.kind == RaisinTok.IDENT and t.text == "if":
+            self.advance()
+            val condVal = self.evalExpr()
+            val takeThen = condVal.isTruthy()
+            if takeThen:
+                self.parseViewBlockInto(outList)
+            else:
+                self.skipBalancedBraces()
+            while self.matchIdent("else"):
+                if self.matchIdent("if"):
+                    val elifCond = self.evalExpr()
+                    if (not takeThen) and elifCond.isTruthy():
+                        self.parseViewBlockInto(outList)
+                        while self.matchIdent("else"):
+                            if self.matchIdent("if"):
+                                val _skip = self.evalExpr()
+                            self.skipBalancedBraces()
+                        return
+                    else:
+                        self.skipBalancedBraces()
+                else:
+                    if not takeThen:
+                        self.parseViewBlockInto(outList)
+                    else:
+                        self.skipBalancedBraces()
+                    return
+            return
+
+        if t.kind == RaisinTok.IDENT and (t.text == "for" or t.text == "ForEach"):
+            self.advance()
+            val itemVar = self.advance().text
+            let idxVar = ""
+            if self.matchKind(RaisinTok.COMMA):
+                idxVar = self.advance().text
+            self.matchIdent("in")
+            val colVal = self.evalExpr()
+            let keyStart = -1
+            if self.matchIdent("key"):
+                keyStart = self.idx
+                while self.cur().kind != RaisinTok.LBRACE and self.cur().kind != RaisinTok.EOF:
+                    self.advance()
+            val bodyStart = self.idx
+            val items = colVal.asList()
+            val n = items.size()
+            if n == 0:
+                self.skipBalancedBraces()
+                return
+            val savedItem = self.locals.get(itemVar)
+            val savedIdx = idxVar.length() > 0 ? self.locals.get(idxVar) : null
+            let bodyEnd = bodyStart
+            for i in 0..n:
+                val itemVal = items.get(i) as? RaisinValue
+                self.locals.put(itemVar, itemVal != null ? itemVal : RaisinValue.nullVal())
+                if idxVar.length() > 0:
+                    self.locals.put(idxVar, RaisinValue.ofInt(i))
+                let itemKey = ""
+                if keyStart >= 0:
+                    self.idx = keyStart
+                    val kv = self.evalExpr()
+                    itemKey = kv.asText()
+                self.idx = bodyStart
+                val beforeCount = outList.size()
+                self.parseViewBlockInto(outList)
+                bodyEnd = self.idx
+                if itemKey.length() > 0 and outList.size() > beforeCount:
+                    val firstProduced = outList.get(beforeCount) as? RaisinNode
+                    if firstProduced != null and firstProduced.key.length() == 0:
+                        firstProduced.key = itemKey
+            if savedItem != null:
+                self.locals.put(itemVar, savedItem)
+            else:
+                self.locals.remove(itemVar)
+            if idxVar.length() > 0:
+                if savedIdx != null:
+                    self.locals.put(idxVar, savedIdx)
+                else:
+                    self.locals.remove(idxVar)
+            self.idx = bodyEnd
+            return
+
+        if t.kind == RaisinTok.IDENT and t.text == "let":
+            self.advance()
+            val lName = self.advance().text
+            if self.matchOp("="):
+                val lv = self.evalExpr()
+                self.locals.put(lName, lv)
+            return
+
+        val node = self.parseViewNode()
+        if node != null:
+            outList.add(node)
+
+    sync fn parseViewBlockInto(outList: ArrayList) -> void:
+        if not self.matchKind(RaisinTok.LBRACE):
+            return
+        while self.cur().kind != RaisinTok.RBRACE and self.cur().kind != RaisinTok.EOF:
+            val prev = self.idx
+            self.parseViewItemInto(outList)
+            self.matchKind(RaisinTok.SEMI)
+            if self.idx == prev:
+                self.advance()
+        self.matchKind(RaisinTok.RBRACE)
+
+    sync fn parseViewNode() -> RaisinNode:
+        val nameTok = self.advance()
+        if nameTok.kind != RaisinTok.IDENT:
+            return null
+        val name = nameTok.text
+        let kind = RaisinNode.KIND_VSTACK
+        let isActionBlock = false
+        when name:
+            "VStack" -> kind = RaisinNode.KIND_VSTACK
+            "HStack" -> kind = RaisinNode.KIND_HSTACK
+            "ZStack" -> kind = RaisinNode.KIND_ZSTACK
+            "ScrollView", "Scroll" -> kind = RaisinNode.KIND_SCROLL
+            "List", "LazyVStack" -> kind = RaisinNode.KIND_VSTACK
+            "Grid", "LazyGrid", "LazyVGrid" -> kind = RaisinNode.KIND_GRID
+            "Wrap", "Flow" -> kind = RaisinNode.KIND_WRAP
+            "Group" -> kind = RaisinNode.KIND_GROUP
+            "Spacer" -> kind = RaisinNode.KIND_SPACER
+            "Divider" -> kind = RaisinNode.KIND_DIVIDER
+            "Text" -> kind = RaisinNode.KIND_TEXT
+            "AnimatedText" -> kind = RaisinNode.KIND_ANIMATED_TEXT
+            "Image" -> kind = RaisinNode.KIND_IMAGE
+            "Avatar" -> kind = RaisinNode.KIND_AVATAR
+            "Rect", "Rectangle" -> kind = RaisinNode.KIND_RECT
+            "Circle" -> kind = RaisinNode.KIND_CIRCLE
+            "Button":
+                kind = RaisinNode.KIND_BUTTON
+                isActionBlock = true
+            "Toggle" -> kind = RaisinNode.KIND_TOGGLE
+            "Checkbox", "CheckBox" -> kind = RaisinNode.KIND_CHECKBOX
+            "Radio" -> kind = RaisinNode.KIND_RADIO
+            "Slider" -> kind = RaisinNode.KIND_SLIDER
+            "StepSlider" -> kind = RaisinNode.KIND_STEP_SLIDER
+            "Segments", "SegmentedControl" -> kind = RaisinNode.KIND_SEGMENTS
+            "RoundTabs" -> kind = RaisinNode.KIND_ROUND_TABS
+            "Progress", "ProgressBar" -> kind = RaisinNode.KIND_PROGRESS
+            "Spinner", "InfiniteProgress" -> kind = RaisinNode.KIND_SPINNER
+            "TextField" -> kind = RaisinNode.KIND_TEXT_FIELD
+            "SearchField" -> kind = RaisinNode.KIND_SEARCH_FIELD
+            "Shimmer" -> kind = RaisinNode.KIND_SHIMMER
+            "EmptyState" -> kind = RaisinNode.KIND_EMPTY_STATE
+            "StoryRing" -> kind = RaisinNode.KIND_STORY_RING
+            "VoiceBlob" -> kind = RaisinNode.KIND_VOICE_BLOB
+            "TgHeader" -> kind = RaisinNode.KIND_TG_HEADER
+            "TgRow":
+                kind = RaisinNode.KIND_TG_ROW
+                isActionBlock = true
+            "TgSwitchRow" -> kind = RaisinNode.KIND_TG_SWITCH_ROW
+            "TgSettingRow":
+                kind = RaisinNode.KIND_TG_SETTING_ROW
+                isActionBlock = true
+            "TgRadioRow":
+                kind = RaisinNode.KIND_TG_RADIO_ROW
+                isActionBlock = true
+            "TgCheckRow" -> kind = RaisinNode.KIND_TG_CHECK_ROW
+            "TgFooter" -> kind = RaisinNode.KIND_TG_FOOTER
+            "TgShadow" -> kind = RaisinNode.KIND_TG_SHADOW
+            "Slot", "CustomView", "NativeView" -> kind = RaisinNode.KIND_CUSTOM_VIEW
+            else -> kind = RaisinNode.KIND_VSTACK
+
+        val node = RaisinNode(kind)
+
+        if self.matchKind(RaisinTok.LPAREN):
+            let posIdx = 0
+            while self.cur().kind != RaisinTok.RPAREN and self.cur().kind != RaisinTok.EOF:
+                let argLabel = ""
+                if self.cur().kind == RaisinTok.IDENT and self.peekAt(1).kind == RaisinTok.COLON:
+                    argLabel = self.advance().text
+                    self.advance()
+                if self.matchKind(RaisinTok.DOLLAR):
+                    val slotName = self.advance().text
+                    node.bindingSlot = slotName
+                    if self.store != null:
+                        val sv = self.store.get(slotName)
+                        if kind == RaisinNode.KIND_TOGGLE or kind == RaisinNode.KIND_CHECKBOX or kind == RaisinNode.KIND_RADIO or kind == RaisinNode.KIND_TG_SWITCH_ROW or kind == RaisinNode.KIND_TG_CHECK_ROW:
+                            node.checked = sv.asBool(false)
+                        elif kind == RaisinNode.KIND_TEXT_FIELD or kind == RaisinNode.KIND_SEARCH_FIELD:
+                            node.text = sv.asText()
+                        elif kind == RaisinNode.KIND_SLIDER:
+                            node.floatVal = sv.asFloat(0.0f)
+                        elif kind == RaisinNode.KIND_SEGMENTS or kind == RaisinNode.KIND_STEP_SLIDER or kind == RaisinNode.KIND_ROUND_TABS:
+                            node.intVal = sv.asInt(0)
+                else:
+                    val argVal = self.evalExpr()
+                    self.applyCtorArg(node, argLabel, posIdx, argVal)
+                posIdx += 1
+                if not self.matchKind(RaisinTok.COMMA):
+                    break
+            self.matchKind(RaisinTok.RPAREN)
+
+        if self.cur().kind == RaisinTok.LBRACE:
+            if isActionBlock:
+                val script = self.captureBlockSource()
+                if script.length() > 0:
+                    node.onTapAction = RaisinAction.dsl(script)
+            else:
+                self.parseViewBlockInto(node.children)
+
+        while self.matchKind(RaisinTok.DOT):
+            val modName = self.advance().text
+            self.applyModifier(node, modName)
+
+        return node
+
+    sync fn applyCtorArg(node: RaisinNode, label: String, posIdx: i32, v: RaisinValue) -> void:
+        val k = node.kind
+        if k == RaisinNode.KIND_CUSTOM_VIEW and (label == "name" or label == "" or posIdx == 0):
+            node.slotViewName = v.asText()
+            node.fillWidth()
+            return
+        if label == "spacing":
+            node.style.spacingDp = v.asFloat(0.0f)
+            return
+        if label == "alignment" or label == "align":
+            val aStr = v.asText()
+            if aStr == "leading" or aStr == "top" or aStr == "start":
+                node.style.align = RaisinStyle.ALIGN_START
+            elif aStr == "center":
+                node.style.align = RaisinStyle.ALIGN_CENTER
+            elif aStr == "trailing" or aStr == "bottom" or aStr == "end":
+                node.style.align = RaisinStyle.ALIGN_END
+            return
+        if label == "columns":
+            node.columns = v.asInt(2)
+            return
+        if label == "min":
+            node.minVal = v.asFloat(0.0f)
+            return
+        if label == "max":
+            node.maxVal = v.asFloat(100.0f)
+            return
+        if label == "titles" or label == "steps":
+            val rawList = v.asList()
+            val strs = ArrayList()
+            val n = rawList.size()
+            for i in 0..n:
+                val lv = rawList.get(i) as? RaisinValue
+                strs.add(lv != null ? lv.asText() : "")
+            node.options = strs
+            return
+        if label == "selected":
+            if k == RaisinNode.KIND_TG_RADIO_ROW:
+                node.checked = v.asBool(false)
+            else:
+                node.intVal = v.asInt(0)
+            return
+        if label == "isOn" or label == "checked":
+            node.checked = v.asBool(false)
+            return
+        if label == "value":
+            if k == RaisinNode.KIND_TG_ROW or k == RaisinNode.KIND_TG_SETTING_ROW:
+                node.subtext = v.asText()
+            elif k == RaisinNode.KIND_TOGGLE or k == RaisinNode.KIND_CHECKBOX or k == RaisinNode.KIND_RADIO:
+                node.checked = v.asBool(false)
+            elif k == RaisinNode.KIND_STEP_SLIDER:
+                node.intVal = v.asInt(0)
+            else:
+                node.floatVal = v.asFloat(0.0f)
+            return
+        if label == "subtitle" or label == "subtext":
+            node.subtext = v.asText()
+            return
+        if label == "divider":
+            node.divider = v.asBool(false)
+            return
+        if label == "loading":
+            node.loading = v.asBool(false)
+            return
+        if label == "count" or label == "badge":
+            node.badgeCount = v.asInt(0)
+            node.hasBadgeCount = true
+            return
+        if label == "placeholder":
+            node.placeholder = v.asText()
+            return
+        if label == "text":
+            node.text = v.asText()
+            return
+
+        if posIdx == 0:
+            if k == RaisinNode.KIND_SCROLL and v.asText() == "horizontal":
+                node.kind = RaisinNode.KIND_HSCROLL
+                return
+            if k == RaisinNode.KIND_VSTACK or k == RaisinNode.KIND_HSTACK or k == RaisinNode.KIND_WRAP:
+                node.style.spacingDp = v.asFloat(0.0f)
+                return
+            if k == RaisinNode.KIND_GRID:
+                node.columns = v.asInt(2)
+                return
+            if k == RaisinNode.KIND_PROGRESS or k == RaisinNode.KIND_SLIDER:
+                node.floatVal = v.asFloat(0.0f)
+                return
+            if k == RaisinNode.KIND_TEXT_FIELD or k == RaisinNode.KIND_SEARCH_FIELD:
+                node.placeholder = v.asText()
+                return
+            if k == RaisinNode.KIND_AVATAR:
+                node.avatarTitle = v.asText()
+                return
+            node.text = v.asText()
+
+    sync fn applyModifier(node: RaisinNode, modName: String) -> void:
+        if modName == "onTap" or modName == "onLongPress" or modName == "onChange":
+            if self.cur().kind == RaisinTok.LPAREN:
+                self.advance()
+                while self.cur().kind != RaisinTok.RPAREN and self.cur().kind != RaisinTok.EOF:
+                    self.advance()
+                self.matchKind(RaisinTok.RPAREN)
+            val script = self.captureBlockSource()
+            val act = RaisinAction.dsl(script)
+            if modName == "onTap":
+                node.onTapAction = act
+            elif modName == "onLongPress":
+                node.onLongPressAction = act
+            else:
+                node.onChangeAction = act
+            return
+
+        val posArgs = ArrayList()
+        val namedKeys = ArrayList()
+        val namedVals = ArrayList()
+        if self.matchKind(RaisinTok.LPAREN):
+            while self.cur().kind != RaisinTok.RPAREN and self.cur().kind != RaisinTok.EOF:
+                if self.cur().kind == RaisinTok.IDENT and self.peekAt(1).kind == RaisinTok.COLON:
+                    val nk = self.advance().text
+                    self.advance()
+                    val nv = self.evalExpr()
+                    namedKeys.add(nk)
+                    namedVals.add(nv)
+                else:
+                    val pv = self.evalExpr()
+                    posArgs.add(pv)
+                if not self.matchKind(RaisinTok.COMMA):
+                    break
+            self.matchKind(RaisinTok.RPAREN)
+
+        val p0 = posArgs.size() > 0 ? (posArgs.get(0) as? RaisinValue) : null
+        val p1 = posArgs.size() > 1 ? (posArgs.get(1) as? RaisinValue) : null
+
+        when modName:
+            "padding":
+                if p0 != null:
+                    node.padding(p0.asFloat(0.0f))
+                val n = namedKeys.size()
+                for i in 0..n:
+                    val nk = namedKeys.get(i) as? String
+                    val nv = (namedVals.get(i) as? RaisinValue).asFloat(0.0f)
+                    when nk:
+                        "h", "horizontal":
+                            node.style.padL = nv
+                            node.style.padR = nv
+                        "v", "vertical":
+                            node.style.padT = nv
+                            node.style.padB = nv
+                        "leading", "left" -> node.style.padL = nv
+                        "trailing", "right" -> node.style.padR = nv
+                        "top" -> node.style.padT = nv
+                        "bottom" -> node.style.padB = nv
+                        "all" -> node.padding(nv)
+                        else -> val _ = 0
+            "margin":
+                if p0 != null:
+                    node.margin(p0.asFloat(0.0f))
+                val n = namedKeys.size()
+                for i in 0..n:
+                    val nk = namedKeys.get(i) as? String
+                    val nv = (namedVals.get(i) as? RaisinValue).asFloat(0.0f)
+                    when nk:
+                        "h", "horizontal":
+                            node.style.marL = nv
+                            node.style.marR = nv
+                        "v", "vertical":
+                            node.style.marT = nv
+                            node.style.marB = nv
+                        "leading", "left" -> node.style.marL = nv
+                        "trailing", "right" -> node.style.marR = nv
+                        "top" -> node.style.marT = nv
+                        "bottom" -> node.style.marB = nv
+                        else -> val _ = 0
+            "frame":
+                val n = namedKeys.size()
+                for i in 0..n:
+                    val nk = namedKeys.get(i) as? String
+                    val nv = namedVals.get(i) as? RaisinValue
+                    if nk == "width":
+                        if nv.asText() == "infinity":
+                            node.style.fillWidth = true
+                        else:
+                            node.style.widthDp = nv.asFloat(-1.0f)
+                    elif nk == "height":
+                        if nv.asText() == "infinity":
+                            node.style.fillHeight = true
+                        else:
+                            node.style.heightDp = nv.asFloat(-1.0f)
+                    elif nk == "minWidth":
+                        node.style.minWidthDp = nv.asFloat(-1.0f)
+                    elif nk == "maxWidth":
+                        if nv.asText() == "infinity":
+                            node.style.fillWidth = true
+                        else:
+                            node.style.maxWidthDp = nv.asFloat(-1.0f)
+                    elif nk == "minHeight":
+                        node.style.minHeightDp = nv.asFloat(-1.0f)
+                    elif nk == "maxHeight":
+                        node.style.maxHeightDp = nv.asFloat(-1.0f)
+            "fillWidth" -> node.style.fillWidth = true
+            "fillHeight" -> node.style.fillHeight = true
+            "grow" -> node.style.growWeight = p0 != null ? p0.asFloat(1.0f) : 1.0f
+            "background", "fill":
+                if p0 != null:
+                    let colStr = p0.asText()
+                    val op = self.findNamed(namedKeys, namedVals, "opacity")
+                    if op != null:
+                        colStr = f"{colStr}@{op.asText()}"
+                    node.style.bgToken = colStr
+            "color", "foreground":
+                if p0 != null:
+                    let colStr = p0.asText()
+                    val op = self.findNamed(namedKeys, namedVals, "opacity")
+                    if op != null:
+                        colStr = f"{colStr}@{op.asText()}"
+                    node.style.fgToken = colStr
+            "tint":
+                if p0 != null:
+                    node.style.tintToken = p0.asText()
+            "border":
+                if p0 != null:
+                    node.style.borderToken = p0.asText()
+                    node.style.borderWidthDp = p1 != null ? p1.asFloat(1.0f) : 1.0f
+                else:
+                    node.style.borderToken = "separator"
+                    node.style.borderWidthDp = 1.0f
+            "cornerRadius", "radius":
+                if p0 != null:
+                    node.style.cornerRadiusDp = p0.asFloat(0.0f)
+            "sectionCorners" -> node.style.cornerRadiusDp = RaisinStyle.RADIUS_SECTION
+            "clip" -> node.style.clipToBounds = p0 != null ? p0.asBool(true) : true
+            "shadow" -> node.style.shadowRadiusDp = p0 != null ? p0.asFloat(6.0f) : 6.0f
+            "opacity" -> node.style.opacity = p0 != null ? p0.asFloat(1.0f) : 1.0f
+            "offset":
+                val ox = self.findNamed(namedKeys, namedVals, "x")
+                val oy = self.findNamed(namedKeys, namedVals, "y")
+                if ox != null:
+                    node.style.offsetXDp = ox.asFloat(0.0f)
+                if oy != null:
+                    node.style.offsetYDp = oy.asFloat(0.0f)
+            "scale":
+                if p0 != null:
+                    val s = p0.asFloat(1.0f)
+                    node.style.scaleX = s
+                    node.style.scaleY = s
+            "rotation":
+                if p0 != null:
+                    node.style.rotationDeg = p0.asFloat(0.0f)
+            "glass":
+                node.style.glassEnabled = true
+                val r = self.findNamed(namedKeys, namedVals, "radius")
+                if r != null:
+                    node.style.glassRadiusDp = r.asFloat(20.0f)
+                val pr = self.findNamed(namedKeys, namedVals, "preset")
+                if pr != null:
+                    node.style.glassPreset = pr.asText()
+                val inter = self.findNamed(namedKeys, namedVals, "interactive")
+                if inter != null:
+                    node.style.glassInteractive = inter.asBool(false)
+            "pressScale" -> node.style.pressScale = p0 != null ? p0.asFloat(0.96f) : 0.96f
+            "ripple" -> node.style.rippleEnabled = p0 != null ? p0.asBool(true) : true
+            "shimmer" -> node.style.shimmerEnabled = p0 != null ? p0.asBool(true) : true
+            "font":
+                if p0 != null:
+                    node.style.fontStyle = p0.asText()
+                val sz = self.findNamed(namedKeys, namedVals, "size")
+                if sz != null:
+                    node.style.fontSizeDp = sz.asFloat(0.0f)
+                val wt = self.findNamed(namedKeys, namedVals, "weight")
+                if wt != null:
+                    node.style.fontWeight = wt.asText()
+            "bold" -> node.style.fontWeight = (p0 == null or p0.asBool(true)) ? "bold" : "regular"
+            "monospaced" -> node.style.monospaced = p0 != null ? p0.asBool(true) : true
+            "lineLimit" -> node.style.lineLimit = p0 != null ? p0.asInt(0) : 0
+            "textAlign":
+                if p0 != null:
+                    val ta = p0.asText()
+                    if ta == "center":
+                        node.style.textAlign = 1
+                    elif ta == "trailing" or ta == "end" or ta == "right":
+                        node.style.textAlign = 2
+                    else:
+                        node.style.textAlign = 0
+            "round" -> node.roundButton = p0 != null ? p0.asBool(true) : true
+            "neutral" -> node.neutralButton = p0 != null ? p0.asBool(true) : true
+            "filled" -> node.filled = p0 != null ? p0.asBool(true) : true
+            "destructive" -> node.destructive = p0 != null ? p0.asBool(true) : true
+            "loading" -> node.loading = p0 != null ? p0.asBool(true) : true
+            "wavy" -> node.wavyProgress = p0 != null ? p0.asBool(true) : true
+            "secure" -> node.secureInput = p0 != null ? p0.asBool(true) : true
+            "limit" -> node.maxChars = p0 != null ? p0.asInt(0) : 0
+            "badge":
+                if p0 != null:
+                    node.badgeCount = p0.asInt(0)
+                    node.hasBadgeCount = true
+            "subtext":
+                if p0 != null:
+                    node.subtext = p0.asText()
+            "divider" -> node.divider = p0 != null ? p0.asBool(true) : true
+            "disabled" -> node.style.disabled = p0 != null ? p0.asBool(true) : true
+            "hidden" -> node.style.hidden = p0 != null ? p0.asBool(true) : true
+            "id":
+                if p0 != null:
+                    node.id(p0.asText())
+            "key":
+                if p0 != null:
+                    node.key(p0.asText())
+            "accessibilityLabel":
+                if p0 != null:
+                    node.style.accessibilityLabel = p0.asText()
+            "transition":
+                if p0 != null:
+                    node.style.transitionKind = p0.asText()
+            "animation":
+                if p0 != null:
+                    val sec = p0.asFloat(0.25f)
+                    node.style.animDurationMs = sec <= 10.0f ? ((sec * 1000.0f) as i32) : (sec as i32)
+            else -> val _ = 0
+
+    sync fn findNamed(keys: ArrayList, vals: ArrayList, target: String) -> RaisinValue:
+        val n = keys.size()
+        for i in 0..n:
+            val k = keys.get(i) as? String
+            if k == target:
+                val v = vals.get(i) as? RaisinValue
+                return v
+        return null
+
+    sync fn evalExpr() -> RaisinValue:
+        val cond = self.evalOr()
+        if self.matchKind(RaisinTok.QUESTION):
+            val thenVal = self.evalExpr()
+            self.matchKind(RaisinTok.COLON)
+            val elseVal = self.evalExpr()
+            return cond.isTruthy() ? thenVal : elseVal
+        return cond
+
+    sync fn evalOr() -> RaisinValue:
+        let left = self.evalAnd()
+        while self.matchOp("||"):
+            val right = self.evalAnd()
+            left = RaisinValue.ofBool(left.isTruthy() or right.isTruthy())
+        return left
+
+    sync fn evalAnd() -> RaisinValue:
+        let left = self.evalEq()
+        while self.matchOp("&&"):
+            val right = self.evalEq()
+            left = RaisinValue.ofBool(left.isTruthy() and right.isTruthy())
+        return left
+
+    sync fn evalEq() -> RaisinValue:
+        let left = self.evalRel()
+        while true:
+            if self.matchOp("=="):
+                val right = self.evalRel()
+                left = RaisinValue.ofBool(left.deepEquals(right))
+                continue
+            if self.matchOp("!="):
+                val right = self.evalRel()
+                left = RaisinValue.ofBool(not left.deepEquals(right))
+                continue
+            break
+        return left
+
+    sync fn evalRel() -> RaisinValue:
+        let left = self.evalAdd()
+        while true:
+            if self.matchOp("<"):
+                val right = self.evalAdd()
+                left = RaisinValue.ofBool(left.asDouble(0.0) < right.asDouble(0.0))
+                continue
+            if self.matchOp("<="):
+                val right = self.evalAdd()
+                left = RaisinValue.ofBool(left.asDouble(0.0) <= right.asDouble(0.0))
+                continue
+            if self.matchOp(">"):
+                val right = self.evalAdd()
+                left = RaisinValue.ofBool(left.asDouble(0.0) > right.asDouble(0.0))
+                continue
+            if self.matchOp(">="):
+                val right = self.evalAdd()
+                left = RaisinValue.ofBool(left.asDouble(0.0) >= right.asDouble(0.0))
+                continue
+            break
+        return left
+
+    sync fn evalAdd() -> RaisinValue:
+        let left = self.evalMul()
+        while true:
+            if self.matchOp("+"):
+                val right = self.evalMul()
+                if left.kind == RaisinValue.KIND_STRING or right.kind == RaisinValue.KIND_STRING:
+                    val s = f"{left.asText()}{right.asText()}"
+                    left = RaisinValue.ofString(s)
+                elif left.kind == RaisinValue.KIND_FLOAT or right.kind == RaisinValue.KIND_FLOAT:
+                    left = RaisinValue.ofDouble(left.asDouble(0.0) + right.asDouble(0.0))
+                else:
+                    left = RaisinValue.ofLong(left.asLong(0) + right.asLong(0))
+                continue
+            if self.matchOp("-"):
+                val right = self.evalMul()
+                if left.kind == RaisinValue.KIND_FLOAT or right.kind == RaisinValue.KIND_FLOAT:
+                    left = RaisinValue.ofDouble(left.asDouble(0.0) - right.asDouble(0.0))
+                else:
+                    left = RaisinValue.ofLong(left.asLong(0) - right.asLong(0))
+                continue
+            break
+        return left
+
+    sync fn evalMul() -> RaisinValue:
+        let left = self.evalUnary()
+        while true:
+            if self.matchOp("*"):
+                val right = self.evalUnary()
+                if left.kind == RaisinValue.KIND_FLOAT or right.kind == RaisinValue.KIND_FLOAT:
+                    left = RaisinValue.ofDouble(left.asDouble(0.0) * right.asDouble(0.0))
+                else:
+                    left = RaisinValue.ofLong(left.asLong(0) * right.asLong(0))
+                continue
+            if self.matchOp("/"):
+                val right = self.evalUnary()
+                val denom = right.asDouble(0.0)
+                if denom == 0.0:
+                    left = RaisinValue.ofInt(0)
+                else:
+                    left = RaisinValue.ofDouble(left.asDouble(0.0) / denom)
+                continue
+            break
+        return left
+
+    sync fn evalUnary() -> RaisinValue:
+        if self.matchOp("!"):
+            val v = self.evalUnary()
+            return RaisinValue.ofBool(not v.isTruthy())
+        if self.matchOp("-"):
+            val v = self.evalUnary()
+            if v.kind == RaisinValue.KIND_FLOAT:
+                return RaisinValue.ofDouble(0.0 - v.asDouble(0.0))
+            return RaisinValue.ofLong((0 as i64) - v.asLong(0))
+        return self.evalPostfix()
+
+    sync fn evalPostfix() -> RaisinValue:
+        let curVal = self.evalPrimary()
+        while true:
+            if self.matchKind(RaisinTok.DOT):
+                val fieldTok = self.advance()
+                curVal = curVal.getField(fieldTok.text)
+                continue
+            if self.matchKind(RaisinTok.LBRACKET):
+                val idxVal = self.evalExpr()
+                self.matchKind(RaisinTok.RBRACKET)
+                if curVal.kind == RaisinValue.KIND_RECORD:
+                    curVal = curVal.getField(idxVal.asText())
+                else:
+                    curVal = curVal.getAt(idxVal.asInt(0))
+                continue
+            break
+        return curVal
+
+    sync fn evalPrimary() -> RaisinValue:
+        val t = self.cur()
+        if t.kind == RaisinTok.NUMBER:
+            self.advance()
+            if t.text.indexOf(".") >= 0:
+                try:
+                    val d = JDouble.parseDouble(t.text)
+                    return RaisinValue.ofDouble(d)
+                catch _e:
+                    return RaisinValue.ofDouble(0.0)
+            try:
+                val l = JLong.parseLong(t.text)
+                return RaisinValue.ofLong(l)
+            catch _e:
+                return RaisinValue.ofInt(0)
+
+        if t.kind == RaisinTok.STRING:
+            self.advance()
+            val interpolated = self.interpolateString(t.text)
+            return RaisinValue.ofString(interpolated)
+
+        if t.kind == RaisinTok.DOT:
+            self.advance()
+            val tokName = self.advance().text
+            return RaisinValue.ofString(tokName)
+
+        if t.kind == RaisinTok.LPAREN:
+            self.advance()
+            val inner = self.evalExpr()
+            self.matchKind(RaisinTok.RPAREN)
+            return inner
+
+        if t.kind == RaisinTok.LBRACKET:
+            self.advance()
+            val list = ArrayList()
+            let rec: RaisinRecord = null
+            if self.cur().kind != RaisinTok.RBRACKET:
+                val first = self.evalExpr()
+                if self.matchKind(RaisinTok.COLON):
+                    rec = RaisinRecord.create()
+                    val firstVal = self.evalExpr()
+                    rec.put(first.asText(), firstVal)
+                    while self.matchKind(RaisinTok.COMMA):
+                        if self.cur().kind == RaisinTok.RBRACKET:
+                            break
+                        val rk = self.evalExpr()
+                        self.matchKind(RaisinTok.COLON)
+                        val rv = self.evalExpr()
+                        rec.put(rk.asText(), rv)
+                else:
+                    list.add(first)
+                    while self.matchKind(RaisinTok.COMMA):
+                        if self.cur().kind == RaisinTok.RBRACKET:
+                            break
+                        list.add(self.evalExpr())
+            self.matchKind(RaisinTok.RBRACKET)
+            if rec != null:
+                return RaisinValue.ofRecord(rec)
+            return RaisinValue.ofList(list)
+
+        if t.kind == RaisinTok.IDENT:
+            self.advance()
+            val name = t.text
+            if name == "true":
+                return RaisinValue.ofBool(true)
+            if name == "false":
+                return RaisinValue.ofBool(false)
+            if name == "nil" or name == "null":
+                return RaisinValue.nullVal()
+            if self.matchKind(RaisinTok.LPAREN):
+                val args = ArrayList()
+                while self.cur().kind != RaisinTok.RPAREN and self.cur().kind != RaisinTok.EOF:
+                    args.add(self.evalExpr())
+                    if not self.matchKind(RaisinTok.COMMA):
+                        break
+                self.matchKind(RaisinTok.RPAREN)
+                val res = self.evalBuiltin(name, args)
+                return res
+            val loc = self.locals.get(name) as? RaisinValue
+            if loc != null:
+                return loc
+            if self.store != null:
+                val sv = self.store.get(name)
+                return sv
+            return RaisinValue.nullVal()
+
+        return RaisinValue.nullVal()
+
+    sync fn evalBuiltin(name: String, args: ArrayList) -> RaisinValue:
+        val a0 = args.size() > 0 ? (args.get(0) as? RaisinValue) : RaisinValue.nullVal()
+        val a1 = args.size() > 1 ? (args.get(1) as? RaisinValue) : RaisinValue.nullVal()
+        val a2 = args.size() > 2 ? (args.get(2) as? RaisinValue) : RaisinValue.nullVal()
+        when name:
+            "count" -> return RaisinValue.ofInt(a0.listCount())
+            "trim" -> return RaisinValue.ofString(a0.asText().trim())
+            "upper" -> return RaisinValue.ofString(a0.asText().toUpperCase())
+            "lower" -> return RaisinValue.ofString(a0.asText().toLowerCase())
+            "round" -> return RaisinValue.ofLong(JMath.round(a0.asDouble(0.0)))
+            "abs" -> return RaisinValue.ofDouble(JMath.abs(a0.asDouble(0.0)))
+            "min" -> return RaisinValue.ofDouble(JMath.min(a0.asDouble(0.0), a1.asDouble(0.0)))
+            "max" -> return RaisinValue.ofDouble(JMath.max(a0.asDouble(0.0), a1.asDouble(0.0)))
+            "clamp":
+                val x = a0.asDouble(0.0)
+                val lo = a1.asDouble(0.0)
+                val hi = a2.asDouble(1.0)
+                let r = x < lo ? lo : (x > hi ? hi : x)
+                return RaisinValue.ofDouble(r)
+            "contains":
+                val hay = a0.asText()
+                val needle = a1.asText()
+                return RaisinValue.ofBool(hay.indexOf(needle) >= 0)
+            else -> return RaisinValue.nullVal()
+
+    sync fn interpolateString(raw: String) -> String:
+        if raw == null or raw.indexOf("\\(") < 0:
+            return raw != null ? raw : ""
+        val sb = StringBuilder()
+        val n = raw.length()
+        let i = 0
+        while i < n:
+            if i + 1 < n and raw.charAt(i) == 92 and raw.charAt(i + 1) == 40:
+                let depth = 1
+                let j = i + 2
+                while j < n and depth > 0:
+                    val ch = raw.charAt(j) as i32
+                    if ch == 40:
+                        depth += 1
+                    elif ch == 41:
+                        depth -= 1
+                    j += 1
+                val exprText = raw.substring(i + 2, j - 1)
+                val subDoc = RaisinDocument(exprText)
+                val subRunner = RaisinDslRunner(subDoc, self.store)
+                subRunner.locals = self.locals
+                val subVal = subRunner.evalExpr()
+                sb.append(subVal.asText())
+                i = j
+            else:
+                sb.append(raw.charAt(i))
+                i += 1
+        val out = sb.toString()
+        return out
+
+    sync fn execBlockBody(expectClosingBrace: bool) -> void:
+        while self.cur().kind != RaisinTok.EOF:
+            if expectClosingBrace and self.cur().kind == RaisinTok.RBRACE:
+                self.advance()
+                return
+            val prev = self.idx
+            self.execActionStmt()
+            self.matchKind(RaisinTok.SEMI)
+            if self.idx == prev:
+                self.advance()
+
+    sync fn execActionStmt() -> void:
+        val t = self.cur()
+        if t.kind != RaisinTok.IDENT:
+            return
+        val name = t.text
+
+        if name == "withAnimation":
+            self.advance()
+            let durMs = 250
+            if self.matchKind(RaisinTok.LPAREN):
+                if self.cur().kind != RaisinTok.RPAREN:
+                    val dVal = self.evalExpr()
+                    val sec = dVal.asFloat(0.25f)
+                    durMs = sec <= 10.0f ? ((sec * 1000.0f) as i32) : (sec as i32)
+                self.matchKind(RaisinTok.RPAREN)
+            if self.store != null:
+                self.store.animateNext(durMs, true)
+                self.store.beginBatch()
+            if self.matchKind(RaisinTok.LBRACE):
+                self.execBlockBody(true)
+            if self.store != null:
+                self.store.endBatch()
+            return
+
+        if name == "emit" or name == "send":
+            self.advance()
+            if self.matchKind(RaisinTok.LPAREN):
+                val evName = self.evalExpr().asText()
+                let a0: RaisinValue = null
+                let a1: RaisinValue = null
+                if self.matchKind(RaisinTok.COMMA):
+                    a0 = self.evalExpr()
+                    if self.matchKind(RaisinTok.COMMA):
+                        a1 = self.evalExpr()
+                while self.cur().kind != RaisinTok.RPAREN and self.cur().kind != RaisinTok.EOF:
+                    self.advance()
+                self.matchKind(RaisinTok.RPAREN)
+                if self.store != null:
+                    self.store.emit(evName, a0, a1)
+            return
+
+        if name == "if":
+            self.advance()
+            val cond = self.evalExpr()
+            if cond.isTruthy():
+                if self.matchKind(RaisinTok.LBRACE):
+                    self.execBlockBody(true)
+                if self.matchIdent("else"):
+                    self.skipBalancedBraces()
+            else:
+                self.skipBalancedBraces()
+                if self.matchIdent("else"):
+                    if self.matchKind(RaisinTok.LBRACE):
+                        self.execBlockBody(true)
+            return
+
+        if name == "let" or name == "var":
+            self.advance()
+            val lName = self.advance().text
+            if self.matchOp("="):
+                val lv = self.evalExpr()
+                self.locals.put(lName, lv)
+            return
+
+        self.advance()
+        if self.matchKind(RaisinTok.DOT):
+            val meth = self.advance().text
+            if self.matchKind(RaisinTok.LPAREN):
+                self.matchKind(RaisinTok.RPAREN)
+            if meth == "toggle" and self.store != null:
+                self.store.toggle(name)
+            return
+
+        if self.matchOp("="):
+            val rhs = self.evalExpr()
+            if self.store != null:
+                self.store.set(name, rhs)
+            return
+
+        if self.matchOp("+="):
+            val rhs = self.evalExpr()
+            if self.store != null:
+                val curV = self.store.get(name)
+                if curV.kind == RaisinValue.KIND_FLOAT or rhs.kind == RaisinValue.KIND_FLOAT:
+                    self.store.set(name, RaisinValue.ofDouble(curV.asDouble(0.0) + rhs.asDouble(0.0)))
+                else:
+                    self.store.set(name, RaisinValue.ofLong(curV.asLong(0) + rhs.asLong(0)))
+            return
+
+        if self.matchOp("-="):
+            val rhs = self.evalExpr()
+            if self.store != null:
+                val curV = self.store.get(name)
+                if curV.kind == RaisinValue.KIND_FLOAT or rhs.kind == RaisinValue.KIND_FLOAT:
+                    self.store.set(name, RaisinValue.ofDouble(curV.asDouble(0.0) - rhs.asDouble(0.0)))
+                else:
+                    self.store.set(name, RaisinValue.ofLong(curV.asLong(0) - rhs.asLong(0)))
+            return
+
+test "raisin dsl compile evaluate and actions":
+    val src = "state count = 2; state enabled = true; VStack(spacing: 12) { Text(\"Count: \\(count)\").font(.title).id(\"lbl\"); Button(\"Add\") { withAnimation(0.2) { count += 3 } }.round().id(\"btn\"); if enabled { TgSwitchRow(\"Glass\", isOn: $enabled) } }.padding(16).background(.groupedBackground)"
+    val doc = RaisinDocument.compile(src)
+    val st = RaisinStore.create()
+    doc.initStore(st)
+    assert st.getInt("count", 0) == 2
+    assert st.getBool("enabled", false) == true
+    val tree = doc.evaluate(st)
+    assert tree != null
+    assert tree.kind == RaisinNode.KIND_VSTACK
+    assert tree.childCount() == 3
+    assert tree.childAt(0).text == "Count: 2"
+    assert tree.childAt(1).roundButton == true
+    assert tree.childAt(2).kind == RaisinNode.KIND_TG_SWITCH_ROW
+    RaisinDocument.runActionScript(tree.childAt(1).onTapAction.scriptSrc, st)
+    assert st.getInt("count", 0) == 5
+    val tree2 = doc.evaluate(st)
+    assert tree2.childAt(0).text == "Count: 5"

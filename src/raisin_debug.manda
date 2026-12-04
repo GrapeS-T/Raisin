@@ -1,0 +1,201 @@
+module RaisinDebug alias org.grapesnt.raisin
+
+import android.util.Log
+import java.lang: System, Throwable
+
+object RaisinDebug:
+    static enabled: bool = true
+
+    static sync fn setEnabled(on: bool) -> void:
+        enabled = on
+
+    static sync fn isEnabled() -> bool:
+        return enabled
+
+    static sync fn d(tag: String, msg: String) -> void:
+        if not enabled:
+            return
+        try:
+            Log.d(tag, msg)
+        catch _e:
+            val _ = 0
+
+    static sync fn i(tag: String, msg: String) -> void:
+        try:
+            Log.i(tag, msg)
+        catch _e:
+            val _ = 0
+
+    static sync fn w(tag: String, msg: String) -> void:
+        try:
+            Log.w(tag, msg)
+        catch _e:
+            val _ = 0
+
+    static sync fn e(tag: String, msg: String, err: Throwable = null) -> void:
+        try:
+            if err != null:
+                Log.e(tag, msg, err)
+            else:
+                Log.e(tag, msg)
+        catch _e:
+            val _ = 0
+
+    static sync fn profReset() -> void = RaisinProfiler.reset()
+    static sync fn profNowNs() -> i64 = RaisinProfiler.nowNs()
+    static sync fn profRecordKdlParse(ns: i64) -> void = RaisinProfiler.recordKdlParse(ns)
+    static sync fn profRecordDslParse(ns: i64) -> void = RaisinProfiler.recordDslParse(ns)
+    static sync fn profRecordMount(ns: i64) -> void = RaisinProfiler.recordMount(ns)
+    static sync fn profRecordReconcile(ns: i64) -> void = RaisinProfiler.recordReconcile(ns)
+    static sync fn profRecordUpdateColors(ns: i64) -> void = RaisinProfiler.recordUpdateColors(ns)
+    static sync fn profIncCreated() -> void = RaisinProfiler.incCreated()
+    static sync fn profIncReused() -> void = RaisinProfiler.incReused()
+    static sync fn profIncPatchExecuted() -> void = RaisinProfiler.incPatchExecuted()
+    static sync fn profIncPatchSkipped() -> void = RaisinProfiler.incPatchSkipped()
+    static sync fn profIncLayoutExecuted() -> void = RaisinProfiler.incLayoutExecuted()
+    static sync fn profIncLayoutSkipped() -> void = RaisinProfiler.incLayoutSkipped()
+    static sync fn profIncStyleExecuted() -> void = RaisinProfiler.incStyleExecuted()
+    static sync fn profIncStyleSkipped() -> void = RaisinProfiler.incStyleSkipped()
+    static sync fn profFormatUs(ns: i64) -> String = RaisinProfiler.formatUs(ns)
+    static sync fn profSummary() -> String = RaisinProfiler.summary()
+    static sync fn profDumpToLog(label: String = "snapshot") -> void = RaisinProfiler.dumpToLog(label)
+
+object RaisinProfiler:
+    static kdlParseCount: i32 = 0
+    static kdlParseTotalNs: i64 = 0
+    static kdlLastNs: i64 = 0
+
+    static dslParseCount: i32 = 0
+    static dslParseTotalNs: i64 = 0
+    static dslLastNs: i64 = 0
+
+    static mountCount: i32 = 0
+    static mountTotalNs: i64 = 0
+    static mountLastNs: i64 = 0
+
+    static reconcileCount: i32 = 0
+    static reconcileTotalNs: i64 = 0
+    static reconcileLastNs: i64 = 0
+    static reconcileMaxNs: i64 = 0
+
+    static updateColorsCount: i32 = 0
+    static updateColorsTotalNs: i64 = 0
+    static updateColorsLastNs: i64 = 0
+
+    static viewsCreated: i32 = 0
+    static viewsReused: i32 = 0
+    static patchesExecuted: i32 = 0
+    static patchesSkipped: i32 = 0
+    static layoutUpdatesExecuted: i32 = 0
+    static layoutUpdatesSkipped: i32 = 0
+    static styleAppliesExecuted: i32 = 0
+    static styleAppliesSkipped: i32 = 0
+
+    static sync fn reset() -> void:
+        kdlParseCount = 0
+        kdlParseTotalNs = 0 as i64
+        kdlLastNs = 0 as i64
+        dslParseCount = 0
+        dslParseTotalNs = 0 as i64
+        dslLastNs = 0 as i64
+        mountCount = 0
+        mountTotalNs = 0 as i64
+        mountLastNs = 0 as i64
+        reconcileCount = 0
+        reconcileTotalNs = 0 as i64
+        reconcileLastNs = 0 as i64
+        reconcileMaxNs = 0 as i64
+        updateColorsCount = 0
+        updateColorsTotalNs = 0 as i64
+        updateColorsLastNs = 0 as i64
+        viewsCreated = 0
+        viewsReused = 0
+        patchesExecuted = 0
+        patchesSkipped = 0
+        layoutUpdatesExecuted = 0
+        layoutUpdatesSkipped = 0
+        styleAppliesExecuted = 0
+        styleAppliesSkipped = 0
+
+    static sync fn nowNs() -> i64:
+        return System.nanoTime()
+
+    static sync fn recordKdlParse(elapsedNs: i64) -> void:
+        kdlParseCount = kdlParseCount + 1
+        kdlParseTotalNs = kdlParseTotalNs + elapsedNs
+        kdlLastNs = elapsedNs
+
+    static sync fn recordDslParse(elapsedNs: i64) -> void:
+        dslParseCount = dslParseCount + 1
+        dslParseTotalNs = dslParseTotalNs + elapsedNs
+        dslLastNs = elapsedNs
+
+    static sync fn recordMount(elapsedNs: i64) -> void:
+        mountCount = mountCount + 1
+        mountTotalNs = mountTotalNs + elapsedNs
+        mountLastNs = elapsedNs
+
+    static sync fn recordReconcile(elapsedNs: i64) -> void:
+        reconcileCount = reconcileCount + 1
+        reconcileTotalNs = reconcileTotalNs + elapsedNs
+        reconcileLastNs = elapsedNs
+        if elapsedNs > reconcileMaxNs:
+            reconcileMaxNs = elapsedNs
+
+    static sync fn recordUpdateColors(elapsedNs: i64) -> void:
+        updateColorsCount = updateColorsCount + 1
+        updateColorsTotalNs = updateColorsTotalNs + elapsedNs
+        updateColorsLastNs = elapsedNs
+
+    static sync fn incCreated() -> void:
+        viewsCreated = viewsCreated + 1
+
+    static sync fn incReused() -> void:
+        viewsReused = viewsReused + 1
+
+    static sync fn incPatchExecuted() -> void:
+        patchesExecuted = patchesExecuted + 1
+
+    static sync fn incPatchSkipped() -> void:
+        patchesSkipped = patchesSkipped + 1
+
+    static sync fn incLayoutExecuted() -> void:
+        layoutUpdatesExecuted = layoutUpdatesExecuted + 1
+
+    static sync fn incLayoutSkipped() -> void:
+        layoutUpdatesSkipped = layoutUpdatesSkipped + 1
+
+    static sync fn incStyleExecuted() -> void:
+        styleAppliesExecuted = styleAppliesExecuted + 1
+
+    static sync fn incStyleSkipped() -> void:
+        styleAppliesSkipped = styleAppliesSkipped + 1
+
+    static sync fn formatUs(ns: i64) -> String:
+        val us = ns / (1000 as i64)
+        val wholeMs = us / (1000 as i64)
+        val fracMs = (us % (1000 as i64)) / (10 as i64)
+        val fracStr = fracMs < (10 as i64) ? f"0{fracMs}" : f"{fracMs}"
+        return f"{wholeMs}.{fracStr}ms"
+
+    static sync fn summary() -> String:
+        val avgRecNs = reconcileCount > 0 ? (reconcileTotalNs / (reconcileCount as i64)) : (0 as i64)
+        val avgMountNs = mountCount > 0 ? (mountTotalNs / (mountCount as i64)) : (0 as i64)
+        val avgColorNs = updateColorsCount > 0 ? (updateColorsTotalNs / (updateColorsCount as i64)) : (0 as i64)
+        val avgKdlNs = kdlParseCount > 0 ? (kdlParseTotalNs / (kdlParseCount as i64)) : (0 as i64)
+        val avgDslNs = dslParseCount > 0 ? (dslParseTotalNs / (dslParseCount as i64)) : (0 as i64)
+        val totalPatch = patchesExecuted + patchesSkipped
+        val patchSkipPct = totalPatch > 0 ? ((patchesSkipped * 100) / totalPatch) : 0
+        val totalLayout = layoutUpdatesExecuted + layoutUpdatesSkipped
+        val layoutSkipPct = totalLayout > 0 ? ((layoutUpdatesSkipped * 100) / totalLayout) : 0
+        val totalStyle = styleAppliesExecuted + styleAppliesSkipped
+        val styleSkipPct = totalStyle > 0 ? ((styleAppliesSkipped * 100) / totalStyle) : 0
+        val s1 = f"mount(n={mountCount}, avg={formatUs(avgMountNs)}, last={formatUs(mountLastNs)}) | "
+        val s2 = f"reconcile(n={reconcileCount}, avg={formatUs(avgRecNs)}, max={formatUs(reconcileMaxNs)}, last={formatUs(reconcileLastNs)}) | "
+        val s3 = f"themeSwitch(n={updateColorsCount}, avg={formatUs(avgColorNs)}) | "
+        val s4 = f"kdl2(n={kdlParseCount}, avg={formatUs(avgKdlNs)}) | dsl(n={dslParseCount}, avg={formatUs(avgDslNs)}) | "
+        val s5 = f"views(new={viewsCreated}, reused={viewsReused}) | skip(patch={patchSkipPct}%, layout={layoutSkipPct}%, style={styleSkipPct}%)"
+        return s1 + s2 + s3 + s4 + s5
+
+    static sync fn dumpToLog(label: String = "snapshot") -> void:
+        RaisinDebug.i("RaisinPerf", f"[{label}] {summary()}")

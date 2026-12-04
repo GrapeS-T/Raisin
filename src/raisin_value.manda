@@ -1,0 +1,418 @@
+module RaisinValue alias org.grapesnt.raisin
+
+import java.lang: Double as JDouble, Integer as JInt, Long as JLong, Math as JMath, StringBuilder
+import java.util: ArrayList, HashMap
+
+class RaisinValue:
+    static KIND_NULL: i32 = 0
+    static KIND_BOOL: i32 = 1
+    static KIND_INT: i32 = 2
+    static KIND_FLOAT: i32 = 3
+    static KIND_STRING: i32 = 4
+    static KIND_LIST: i32 = 5
+    static KIND_RECORD: i32 = 6
+    static KIND_OBJECT: i32 = 7
+
+    kind: i32
+    boolVal: bool
+    intVal: i64
+    floatVal: f64
+    strVal: String
+    listVal: ArrayList
+    recVal: RaisinRecord
+    objVal: Object
+
+    init():
+        self.kind = 0
+        self.boolVal = false
+        self.intVal = 0 as i64
+        self.floatVal = 0.0
+        self.strVal = ""
+        self.listVal = null
+        self.recVal = null
+        self.objVal = null
+
+    static sync fn nullVal() -> RaisinValue:
+        val v = RaisinValue()
+        return v
+
+    static sync fn ofBool(b: bool) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 1
+        v.boolVal = b
+        return v
+
+    static sync fn ofInt(n: i32) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 2
+        v.intVal = n as i64
+        return v
+
+    static sync fn ofLong(n: i64) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 2
+        v.intVal = n
+        return v
+
+    static sync fn ofFloat(f: f32) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 3
+        v.floatVal = f as f64
+        return v
+
+    static sync fn ofDouble(d: f64) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 3
+        v.floatVal = d
+        return v
+
+    static sync fn ofString(s: String) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 4
+        v.strVal = s != null ? s : ""
+        return v
+
+    static sync fn ofList(items: ArrayList) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 5
+        v.listVal = items != null ? items : ArrayList()
+        return v
+
+    static sync fn ofRecord(rec: RaisinRecord) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 6
+        v.recVal = rec != null ? rec : RaisinRecord()
+        return v
+
+    static sync fn ofObject(obj: Object) -> RaisinValue:
+        val v = RaisinValue()
+        v.kind = 7
+        v.objVal = obj
+        return v
+
+    sync fn isNull() -> bool:
+        return self.kind == 0
+
+    sync fn isTruthy() -> bool:
+        when self.kind:
+            0 -> return false
+            1 -> return self.boolVal
+            2 -> return self.intVal != (0 as i64)
+            3 -> return self.floatVal != 0.0
+            4 -> return self.strVal != null and self.strVal.length() > 0
+            5 -> return self.listVal != null and self.listVal.size() > 0
+            6 -> return self.recVal != null and self.recVal.size() > 0
+            7 -> return self.objVal != null
+            else -> return false
+
+    sync fn asBool(fallback: bool = false) -> bool:
+        if self.kind == 1:
+            return self.boolVal
+        if self.kind == 2:
+            return self.intVal != (0 as i64)
+        if self.kind == 3:
+            return self.floatVal != 0.0
+        if self.kind == 4:
+            if self.strVal == "true" or self.strVal == "1":
+                return true
+            if self.strVal == "false" or self.strVal == "0" or self.strVal == "":
+                return false
+            return true
+        return fallback
+
+    sync fn asInt(fallback: i32 = 0) -> i32:
+        if self.kind == 2:
+            return self.intVal as i32
+        if self.kind == 3:
+            return self.floatVal as i32
+        if self.kind == 1:
+            return self.boolVal ? 1 : 0
+        if self.kind == 4 and self.strVal != null:
+            try:
+                val parsed = JInt.parseInt(self.strVal.trim())
+                return parsed
+            catch _e:
+                return fallback
+        return fallback
+
+    sync fn asLong(fallback: i64 = 0) -> i64:
+        if self.kind == 2:
+            return self.intVal
+        if self.kind == 3:
+            return self.floatVal as i64
+        if self.kind == 1:
+            return self.boolVal ? (1 as i64) : (0 as i64)
+        if self.kind == 4 and self.strVal != null:
+            try:
+                val parsed = JLong.parseLong(self.strVal.trim())
+                return parsed
+            catch _e:
+                return fallback
+        return fallback
+
+    sync fn asFloat(fallback: f32 = 0.0f) -> f32:
+        if self.kind == 3:
+            return self.floatVal as f32
+        if self.kind == 2:
+            return self.intVal as f32
+        if self.kind == 1:
+            return self.boolVal ? 1.0f : 0.0f
+        if self.kind == 4 and self.strVal != null:
+            try:
+                val parsed = JDouble.parseDouble(self.strVal.trim())
+                return parsed as f32
+            catch _e:
+                return fallback
+        return fallback
+
+    sync fn asDouble(fallback: f64 = 0.0) -> f64:
+        if self.kind == 3:
+            return self.floatVal
+        if self.kind == 2:
+            return self.intVal as f64
+        if self.kind == 1:
+            return self.boolVal ? 1.0 : 0.0
+        if self.kind == 4 and self.strVal != null:
+            try:
+                val parsed = JDouble.parseDouble(self.strVal.trim())
+                return parsed
+            catch _e:
+                return fallback
+        return fallback
+
+    sync fn asText() -> String:
+        when self.kind:
+            0 -> return ""
+            1 -> return self.boolVal ? "true" : "false"
+            2 -> return JLong.toString(self.intVal)
+            3:
+                val rounded = JMath.rint(self.floatVal)
+                if rounded == self.floatVal and JMath.abs(self.floatVal) < 1000000000000.0:
+                    val whole = self.floatVal as i64
+                    return JLong.toString(whole)
+                return JDouble.toString(self.floatVal)
+            4 -> return self.strVal != null ? self.strVal : ""
+            5:
+                if self.listVal == null:
+                    return "[]"
+                val sb = StringBuilder()
+                sb.append("[")
+                val n = self.listVal.size()
+                for i in 0..n:
+                    if i > 0:
+                        sb.append(", ")
+                    val item = self.listVal.get(i) as? RaisinValue
+                    if item != null:
+                        sb.append(item.asText())
+                    else:
+                        sb.append("null")
+                sb.append("]")
+                val out = sb.toString()
+                return out
+            6:
+                if self.recVal == null:
+                    return "{}"
+                val out = self.recVal.formatString()
+                return out
+            7:
+                if self.objVal == null:
+                    return ""
+                val s = self.objVal.toString()
+                return s != null ? s : ""
+            else -> return ""
+
+    sync fn asList() -> ArrayList:
+        if self.kind == 5 and self.listVal != null:
+            return self.listVal
+        return ArrayList()
+
+    sync fn asRecord() -> RaisinRecord:
+        if self.kind == 6 and self.recVal != null:
+            return self.recVal
+        return RaisinRecord()
+
+    sync fn listCount() -> i32:
+        if self.kind == 5 and self.listVal != null:
+            return self.listVal.size()
+        if self.kind == 4 and self.strVal != null:
+            return self.strVal.length()
+        if self.kind == 6 and self.recVal != null:
+            return self.recVal.size()
+        return 0
+
+    sync fn getAt(idx: i32) -> RaisinValue:
+        if self.kind == 5 and self.listVal != null:
+            if idx >= 0 and idx < self.listVal.size():
+                val elem = self.listVal.get(idx) as? RaisinValue
+                return elem != null ? elem : RaisinValue.nullVal()
+        return RaisinValue.nullVal()
+
+    sync fn getField(fieldName: String) -> RaisinValue:
+        if self.kind == 6 and self.recVal != null:
+            val f = self.recVal.get(fieldName)
+            return f
+        return RaisinValue.nullVal()
+
+    sync fn deepEquals(other: RaisinValue) -> bool:
+        if other == null:
+            return self.kind == 0
+        if self.kind != other.kind:
+            if (self.kind == 2 and other.kind == 3) or (self.kind == 3 and other.kind == 2):
+                return self.asDouble(0.0) == other.asDouble(0.0)
+            return false
+        when self.kind:
+            0 -> return true
+            1 -> return self.boolVal == other.boolVal
+            2 -> return self.intVal == other.intVal
+            3 -> return self.floatVal == other.floatVal
+            4 -> return self.strVal == other.strVal
+            7 -> return self.objVal == other.objVal
+            5:
+                val a = self.listVal
+                val b = other.listVal
+                if a == null and b == null:
+                    return true
+                if a == null or b == null:
+                    return false
+                val n = a.size()
+                if n != b.size():
+                    return false
+                for i in 0..n:
+                    val ea = a.get(i) as? RaisinValue
+                    val eb = b.get(i) as? RaisinValue
+                    if ea == null and eb == null:
+                        continue
+                    if ea == null or eb == null:
+                        return false
+                    if not ea.deepEquals(eb):
+                        return false
+                return true
+            6:
+                val ra = self.recVal
+                val rb = other.recVal
+                if ra == null and rb == null:
+                    return true
+                if ra == null or rb == null:
+                    return false
+                return ra.deepEquals(rb)
+            else -> return false
+
+class RaisinRecord:
+    keys: ArrayList
+    fields: HashMap
+
+    init():
+        self.keys = ArrayList()
+        self.fields = HashMap()
+
+    static sync fn create() -> RaisinRecord:
+        val r = RaisinRecord()
+        return r
+
+    sync fn put(k: String, v: RaisinValue) -> RaisinRecord:
+        if k == null:
+            return self
+        val safeVal = v != null ? v : RaisinValue.nullVal()
+        if not self.fields.containsKey(k):
+            self.keys.add(k)
+        self.fields.put(k, safeVal)
+        return self
+
+    sync fn putString(k: String, s: String) -> RaisinRecord:
+        val lv = RaisinValue.ofString(s)
+        return self.put(k, lv)
+
+    sync fn putInt(k: String, n: i32) -> RaisinRecord:
+        val lv = RaisinValue.ofInt(n)
+        return self.put(k, lv)
+
+    sync fn putLong(k: String, n: i64) -> RaisinRecord:
+        val lv = RaisinValue.ofLong(n)
+        return self.put(k, lv)
+
+    sync fn putFloat(k: String, f: f32) -> RaisinRecord:
+        val lv = RaisinValue.ofFloat(f)
+        return self.put(k, lv)
+
+    sync fn putBool(k: String, b: bool) -> RaisinRecord:
+        val lv = RaisinValue.ofBool(b)
+        return self.put(k, lv)
+
+    sync fn get(k: String) -> RaisinValue:
+        if k == null:
+            return RaisinValue.nullVal()
+        val raw = self.fields.get(k) as? RaisinValue
+        return raw != null ? raw : RaisinValue.nullVal()
+
+    sync fn has(k: String) -> bool:
+        if k == null:
+            return false
+        return self.fields.containsKey(k)
+
+    sync fn size() -> i32:
+        return self.keys.size()
+
+    sync fn copy() -> RaisinRecord:
+        val out = RaisinRecord()
+        val n = self.keys.size()
+        for i in 0..n:
+            val k = self.keys.get(i) as? String
+            if k != null:
+                val v = self.get(k)
+                out.put(k, v)
+        return out
+
+    sync fn deepEquals(other: RaisinRecord) -> bool:
+        if other == null:
+            return false
+        val n = self.keys.size()
+        if n != other.size():
+            return false
+        for i in 0..n:
+            val k = self.keys.get(i) as? String
+            if k == null:
+                continue
+            if not other.has(k):
+                return false
+            val va = self.get(k)
+            val vb = other.get(k)
+            if not va.deepEquals(vb):
+                return false
+        return true
+
+    sync fn formatString() -> String:
+        val sb = StringBuilder()
+        sb.append("{")
+        val n = self.keys.size()
+        for i in 0..n:
+            if i > 0:
+                sb.append(", ")
+            val k = self.keys.get(i) as? String
+            if k != null:
+                val v = self.get(k)
+                sb.append(k)
+                sb.append(": ")
+                sb.append(v.asText())
+        sb.append("}")
+        val out = sb.toString()
+        return out
+
+test "raisin value primitives and equality":
+    val a = RaisinValue.ofInt(42)
+    val b = RaisinValue.ofDouble(42.0)
+    assert a.asInt(0) == 42
+    assert a.asText() == "42"
+    assert a.deepEquals(b)
+    assert RaisinValue.ofBool(true).isTruthy()
+    assert not RaisinValue.ofBool(false).isTruthy()
+    assert not RaisinValue.nullVal().isTruthy()
+
+test "raisin record operations":
+    val r1 = RaisinRecord.create().putInt("id", 7).putString("title", "Glass").putBool("on", true)
+    val r2 = r1.copy()
+    assert r1.size() == 3
+    assert r1.get("id").asInt(0) == 7
+    assert r1.get("title").asText() == "Glass"
+    assert r1.deepEquals(r2)
+    r2.putBool("on", false)
+    assert not r1.deepEquals(r2)

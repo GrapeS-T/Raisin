@@ -1,0 +1,7 @@
+project "ExteraWeather" version="1.0.0" {
+    sources "manda_src"
+    stubs "../../../stubs/exteragram.mstub"
+    output "ExteraWeather/res/dex/classes.dex"
+    contracts "guard"
+    dep "grapesnt/raisin" path="../.."
+}

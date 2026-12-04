@@ -1,0 +1,66 @@
+plugin id="extera_weather" item-id=707 default-index=3 drawer-title="Погода" stale-min=15 prefetch-delay-ms=350
+
+api {
+    forecast "https://api.open-meteo.com/v1/forecast"
+    aqi "https://air-quality-api.open-meteo.com/v1/air-quality"
+    geocoding "https://geocoding-api.open-meteo.com/v1/search"
+    connect-ms 7000
+    read-ms 9000
+    aqi-ms 3500
+}
+
+glass {
+    blur-dp 11.0
+    overscan-dp 240.0
+    header-height-dp 94.0
+    header-overlay-alpha 52
+    normal-bg 0x2E000000
+    active-bg 0x48000000
+    static-bg 0xFF3A424E
+}
+
+anim {
+    dissolve-ms 740
+    reveal-ms 380
+    temp-roll-ms 520
+    card-ms 430
+    stagger-ms 46
+    refresh-ms 340
+}
+
+default-cities {
+    city "Москва" region="Москва" country="Россия" lat="55.7558" lon="37.6173"
+    city "Санкт-Петербург" region="Санкт-Петербург" country="Россия" lat="59.9386" lon="30.3141"
+    city "Токио" region="Токио" country="Япония" lat="35.6762" lon="139.6503"
+    city "Лондон" region="Англия" country="Великобритания" lat="51.5072" lon="-0.1276"
+}
+
+quick-cities {
+    city "Москва" region="Москва" country="Россия" lat="55.7558" lon="37.6173" row=1
+    city "Санкт-Петербург" region="Санкт-Петербург" country="Россия" lat="59.9386" lon="30.3141" row=1
+    city "Казань" region="Татарстан" country="Россия" lat="55.7961" lon="49.1064" row=1
+    city "Сочи" region="Краснодарский край" country="Россия" lat="43.5855" lon="39.7231" row=1
+    city "Токио" region="Токио" country="Япония" lat="35.6762" lon="139.6503" row=2
+    city "Лондон" region="Англия" country="Великобритания" lat="51.5072" lon="-0.1276" row=2
+    city "Дубай" region="Дубай" country="ОАЭ" lat="25.2048" lon="55.2708" row=2
+    city "Нью-Йорк" region="Нью-Йорк" country="США" lat="40.7128" lon="-74.0060" row=2
+}
+
+header-sigmas {
+    sigma 2.0
+    sigma 5.0
+    sigma 9.5
+    sigma 15.0
+}
+
+scenes {
+    scene "clear_day"
+    scene "clear_night"
+    scene "cloudy"
+    scene "overcast"
+    scene "fog"
+    scene "drizzle"
+    scene "rain"
+    scene "snow"
+    scene "thunder"
+}

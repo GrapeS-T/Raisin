@@ -1,0 +1,461 @@
+module WeatherModels alias org.grapesnt.weather
+
+import android.content: Context, SharedPreferences
+import java.lang: Math as JMath, System
+import java.util: ArrayList, HashMap
+import org.json: JSONArray, JSONObject
+
+class WeatherCity:
+    name: String
+    region: String
+    country: String
+    lat: f64
+    lon: f64
+
+    init(name: String, region: String, country: String, lat: f64, lon: f64):
+        self.name = name
+        self.region = region
+        self.country = country
+        self.lat = lat
+        self.lon = lon
+
+    sync fn subtitle() -> String:
+        val hasReg = self.region != null and self.region.length() > 0
+        val hasCtry = self.country != null and self.country.length() > 0
+        if hasReg and hasCtry:
+            return self.region.equals(self.name) ? self.country : f"{self.region}, {self.country}"
+        return hasCtry ? self.country : (hasReg ? self.region : "")
+
+    sync fn idKey() -> String = f"{self.name}|{JMath.round(self.lat * 100.0) as i64}|{JMath.round(self.lon * 100.0) as i64}"
+
+class HourlyPoint:
+    hourLabel: String
+    iconName: String
+    iconTint: i32
+    tempStr: String
+    active: bool
+
+    init(hourLabel: String, iconName: String, iconTint: i32, tempStr: String, active: bool):
+        self.hourLabel = hourLabel
+        self.iconName = iconName
+        self.iconTint = iconTint
+        self.tempStr = tempStr
+        self.active = active
+
+class DailyPoint:
+    dayLabel: String
+    iconName: String
+    iconTint: i32
+    minTemp: i32
+    maxTemp: i32
+    barStart: f32
+    barWidth: f32
+    isToday: bool
+
+    init(dayLabel: String, iconName: String, iconTint: i32, minTemp: i32, maxTemp: i32, barStart: f32, barWidth: f32, isToday: bool):
+        self.dayLabel = dayLabel
+        self.iconName = iconName
+        self.iconTint = iconTint
+        self.minTemp = minTemp
+        self.maxTemp = maxTemp
+        self.barStart = barStart
+        self.barWidth = barWidth
+        self.isToday = isToday
+
+class PrecipBarPoint:
+    hourLabel: String
+    pct: i32
+
+    init(hourLabel: String, pct: i32):
+        self.hourLabel = hourLabel
+        self.pct = pct
+
+class WeatherSnapshot:
+    cityName: String = "Москва"
+    lat: f64 = 55.7558
+    lon: f64 = 37.6173
+    weatherCode: i32 = 2
+    isDay: bool = true
+    isRainy: bool = false
+    tempC: i32 = 18
+    feelsLikeC: i32 = 16
+    maxC: i32 = 21
+    minC: i32 = 11
+    conditionText: String = "Переменная облачность"
+    topTagText: String = ""
+    summaryText: String = ""
+    windMs: f32 = 4.2f
+    windGustsMs: f32 = 8.0f
+    windDirText: String = "СЗ"
+    humidityPct: i32 = 54
+    dewPointC: i32 = 9
+    pressureMmHg: i32 = 752
+    pressureSub: String = "Стабильное · Норма"
+    uvIndex: f32 = 3.0f
+    uvLabel: String = "Умер."
+    precipMm: f32 = 0.0f
+    precipDesc: String = "Низкая вероятность дождя в ближайшие часы."
+    aqiValue: i32 = 28
+    aqiTitle: String = "28 · Отличное"
+    aqiDesc: String = "Воздух чистый, отличные условия для прогулки."
+    sunriseStr: String = "06:14"
+    sunsetStr: String = "19:48"
+    daylightStr: String = "Световой день 13 ч 34 мин"
+    sunFrac: f32 = 0.60f
+    visibilityStr: String = "10 км · Отличная"
+    moonPhaseStr: String = "Растущая · 64%"
+    hourly: ArrayList = ArrayList()
+    daily: ArrayList = ArrayList()
+    precipBars: ArrayList = ArrayList()
+
+object WeatherFormat:
+    static sync fn formatTemp(t: i32) -> String = t > 0 ? f"+{t}°" : f"{t}°"
+
+    static sync fn isRainyCode(code: i32) -> bool = (code >= 51 and code <= 67) or (code >= 80 and code <= 82) or (code >= 95 and code <= 99)
+
+    static sync fn describeWmo(code: i32, isDay: bool) -> String:
+        when code:
+            0 -> return isDay ? "Ясно" : "Ясная ночь"
+            1 -> return "Преимущественно ясно"
+            2 -> return "Переменная облачность"
+            3 -> return "Пасмурно"
+            45, 48 -> return "Туман"
+            51, 53, 55 -> return "Моросящий дождь"
+            56, 57 -> return "Ледяная морось"
+            61 -> return "Небольшой дождь"
+            63 -> return "Умеренный дождь"
+            65, 82 -> return "Сильный ливень"
+            66, 67 -> return "Ледяной дождь"
+            71, 73 -> return "Снегопад"
+            75, 77, 85, 86 -> return "Сильный снег"
+            80, 81 -> return "Ливневый дождь"
+            else -> return code >= 95 ? "Гроза с ливнем" : "Облачно"
+
+    static sync fn sceneKeyForWmo(code: i32, isDay: bool) -> String:
+        if code >= 95:
+            return "thunder"
+        if (code >= 71 and code <= 77) or code == 85 or code == 86:
+            return "snow"
+        if (code >= 61 and code <= 67) or (code >= 80 and code <= 82):
+            return "rain"
+        if code >= 51 and code <= 57:
+            return "drizzle"
+        if code == 45 or code == 48:
+            return "fog"
+        if code == 3:
+            return "overcast"
+        return not isDay ? "clear_night" : (code == 0 ? "clear_day" : "cloudy")
+
+    static sync fn iconForWmo(code: i32, isDay: bool) -> String:
+        if isRainyCode(code) or (code >= 71 and code <= 86) or not isDay:
+            return "menu_night_mode_24_solar"
+        return code <= 2 ? "menu_day_mode_solar" : "menu_night_mode_24_solar"
+
+    static sync fn hpaToMmHg(hpa: f64) -> i32 = JMath.round(hpa * 0.750062) as i32
+
+    static sync fn pressureDesc(mmHg: i32) -> String = mmHg < 746 ? "Пониженное · Циклон" : (mmHg > 764 ? "Повышенное · Антициклон" : "Стабильное · Норма")
+
+    static sync fn compassDir(deg: f64) -> String:
+        let d = deg
+        while d < 0.0:
+            d += 360.0
+        while d >= 360.0:
+            d -= 360.0
+        when (JMath.round(d / 45.0) as i32) % 8:
+            0 -> return "С"
+            1 -> return "СВ"
+            2 -> return "В"
+            3 -> return "ЮВ"
+            4 -> return "Ю"
+            5 -> return "ЮЗ"
+            6 -> return "З"
+            else -> return "СЗ"
+
+    static sync fn uvLabel(uv: f32) -> String = uv < 3.0f ? "Низк." : (uv < 6.0f ? "Умер." : (uv < 8.0f ? "Высок." : "Очень выс."))
+
+    static sync fn aqiTitle(aqi: i32) -> String = aqi <= 20 ? f"{aqi} · Идеальное" : (aqi <= 40 ? f"{aqi} · Отличное" : (aqi <= 60 ? f"{aqi} · Умеренное" : (aqi <= 80 ? f"{aqi} · Среднее" : f"{aqi} · Повышенное")))
+
+    static sync fn aqiDesc(aqi: i32, rainy: bool) -> String:
+        if aqi <= 20:
+            return rainy ? "Дождь полностью очистил воздух от пыли." : "Идеально чистый воздух, отлично для прогулок."
+        if aqi <= 40:
+            return "Воздух чистый, комфортные условия на улице."
+        return aqi <= 60 ? "Приемлемое качество воздуха для большинства людей." : "Повышенная концентрация частиц PM2.5 в воздухе."
+
+    static sync fn format1Dec(v: f32) -> String:
+        val tenths = JMath.round((v as f64) * 10.0) as i32
+        val absT = tenths < 0 ? -tenths : tenths
+        return f"{tenths < 0 ? "-" : ""}{absT / 10}.{absT % 10}"
+
+    static sync fn dayOfWeekRu(isoDate: String) -> String:
+        guard isoDate != null and isoDate.length() >= 10 else: return "День"
+        try:
+            let y = java.lang.Integer.parseInt(isoDate.substring(0, 4))
+            val m = java.lang.Integer.parseInt(isoDate.substring(5, 7))
+            val d = java.lang.Integer.parseInt(isoDate.substring(8, 10))
+            val tArr: [i32] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
+            if m < 3:
+                y -= 1
+            when (y + (y / 4) - (y / 100) + (y / 400) + tArr[m - 1] + d) % 7:
+                0 -> return "Вс"
+                1 -> return "Пн"
+                2 -> return "Вт"
+                3 -> return "Ср"
+                4 -> return "Чт"
+                5 -> return "Пт"
+                else -> return "Сб"
+        catch _e:
+            return "День"
+
+    static sync fn extractTimeHHMM(isoDateTime: String) -> String:
+        guard isoDateTime != null else: return "00:00"
+        val tIdx = isoDateTime.indexOf("T")
+        return (tIdx >= 0 and isoDateTime.length() >= tIdx + 6) ? isoDateTime.substring(tIdx + 1, tIdx + 6) : "00:00"
+
+    static sync fn parseTimeMinutes(hhmm: String) -> i32:
+        guard hhmm != null and hhmm.length() >= 5 else: return 720
+        try:
+            return java.lang.Integer.parseInt(hhmm.substring(0, 2)) * 60 + java.lang.Integer.parseInt(hhmm.substring(3, 5))
+        catch _e:
+            return 720
+
+    static sync fn formatDaylight(secs: f64) -> String = f"Световой день {((secs / 60.0) as i32) / 60} ч {((secs / 60.0) as i32) % 60} мин"
+
+    static sync fn buildDemoSnapshot(cityName: String, rainy: bool) -> WeatherSnapshot:
+        val s = WeatherSnapshot()
+        with s:
+            s.cityName = cityName
+            isRainy = rainy
+            isDay = not rainy
+            weatherCode = rainy ? 65 : 2
+            tempC = rainy ? 11 : 18
+            feelsLikeC = rainy ? 8 : 16
+            maxC = rainy ? 13 : 21
+            minC = rainy ? 7 : 11
+            conditionText = rainy ? "Сильный ливень" : "Переменная облачность"
+            topTagText = rainy ? "ШТОРМОВОЕ ПРЕДУПРЕЖДЕНИЕ" : ""
+            summaryText = rainy ? "Сильный ливень и порывистый ветер. Ослабление дождя ожидается после 18:00." : "К вечеру облачность рассеется, ветер стихнет. Осадков сегодня не ожидается."
+            windMs = rainy ? 9.4f : 4.2f
+            windGustsMs = rainy ? 16.0f : 8.0f
+            windDirText = rainy ? "ЮЗ" : "СЗ"
+            humidityPct = rainy ? 91 : 54
+            dewPointC = rainy ? 10 : 9
+            pressureMmHg = rainy ? 741 : 752
+            pressureSub = rainy ? "Падает · Циклон" : "Стабильное · Норма"
+            uvIndex = rainy ? 1.0f : 3.0f
+            uvLabel = rainy ? "Низк." : "Умер."
+            precipMm = rainy ? 14.2f : 0.0f
+            precipDesc = rainy ? "Интенсивность 4.8 мм/ч — сильный ливень до 17:00." : "Низкая вероятность дождя в ближайшие 6 часов."
+            aqiValue = rainy ? 14 : 28
+            aqiTitle = rainy ? "14 · Идеальное" : "28 · Отличное"
+            aqiDesc = rainy ? "Дождь полностью очистил воздух от пыли." : "Воздух чистый, отличные условия для прогулки."
+            sunriseStr = rainy ? "06:32" : "06:14"
+            sunsetStr = rainy ? "20:06" : "19:48"
+            sunFrac = rainy ? 0.56f : 0.62f
+            visibilityStr = rainy ? "2.4 км · Туман" : "10 км · Отличная"
+        if rainy:
+            val hTimes: [String] = ["Сейчас", "14:00", "15:00", "16:00", "17:00", "18:00"]
+            val hTemps: [String] = ["+11°", "+11°", "+10°", "+10°", "+9°", "+8°"]
+            for i in 0..hTimes.length:
+                s.hourly.add(HourlyPoint(hTimes[i], "menu_night_mode_24_solar", 0xF0FFFFFF as i32, hTemps[i], i == 0))
+            val pHrs: [String] = ["13ч", "14ч", "15ч", "16ч", "17ч", "18ч", "19ч"]
+            val pVals: [i32] = [95, 92, 88, 78, 64, 40, 25]
+            for i in 0..pHrs.length:
+                s.precipBars.add(PrecipBarPoint(pHrs[i], pVals[i]))
+        else:
+            val hTimes: [String] = ["Сейчас", "14:00", "15:00", "16:00", "17:00", "18:00"]
+            val hTemps: [String] = ["+18°", "+20°", "+21°", "+20°", "+19°", "+17°"]
+            for i in 0..hTimes.length:
+                val ico = i == 5 ? "menu_night_mode_24_solar" : "menu_day_mode_solar"
+                s.hourly.add(HourlyPoint(hTimes[i], ico, 0xF0FFFFFF as i32, hTemps[i], i == 0))
+            val pHrs: [String] = ["13ч", "14ч", "15ч", "16ч", "17ч", "18ч", "19ч"]
+            val pVals: [i32] = [10, 8, 5, 12, 18, 15, 10]
+            for i in 0..pHrs.length:
+                s.precipBars.add(PrecipBarPoint(pHrs[i], pVals[i]))
+        val days: [String] = ["Сегодня", "Пт", "Сб", "Вс", "Пн", "Вт", "Ср"]
+        val mins: [i32] = rainy ? [7, 6, 8, 9, 10, 8, 9] : [11, 13, 12, 9, 8, 10, 14]
+        val maxs: [i32] = rainy ? [13, 12, 14, 16, 17, 13, 15] : [21, 23, 22, 17, 16, 19, 24]
+        val starts: [f32] = rainy ? [0.16f, 0.10f, 0.22f, 0.30f, 0.36f, 0.20f, 0.28f] : [0.22f, 0.34f, 0.28f, 0.10f, 0.05f, 0.16f, 0.38f]
+        val widths: [f32] = rainy ? [0.44f, 0.40f, 0.46f, 0.50f, 0.52f, 0.40f, 0.48f] : [0.56f, 0.54f, 0.52f, 0.44f, 0.42f, 0.50f, 0.58f]
+        for i in 0..days.length:
+            s.daily.add(DailyPoint(days[i], "menu_day_mode_solar", 0xF0FFFFFF as i32, mins[i], maxs[i], starts[i], widths[i], i == 0))
+        return s
+
+object WeatherStore:
+    static PREFS_NAME: String = "extera_weather_prefs"
+    static KEY_CITIES: String = "saved_cities_json"
+    static KEY_ACTIVE_IDX: String = "active_city_idx"
+    static KEY_DRAWER_VISIBLE: String = "drawer_item_visible"
+    static KEY_DRAWER_INDEX: String = "drawer_item_index"
+    static KEY_LAST_TEMP: String = "drawer_last_temp"
+    static KEY_LAST_RAINY: String = "drawer_last_rainy"
+    static memSnapCache: HashMap = HashMap()
+    static seededDefaults: ArrayList = null
+
+    static sync fn prefs(ctx: Context) -> SharedPreferences = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    static sync fn seedDefaults(list: ArrayList) -> void:
+        if list != null and list.size() > 0:
+            seededDefaults = list
+
+    static sync fn putMemSnapshot(city: WeatherCity, snap: WeatherSnapshot) -> void:
+        guard city != null and snap != null else: return
+        if memSnapCache.size() >= 24:
+            memSnapCache.clear()
+        memSnapCache.put(city.idKey(), snap)
+
+    static sync fn getMemSnapshot(city: WeatherCity) -> WeatherSnapshot = city != null ? (memSnapCache.get(city.idKey()) as? WeatherSnapshot) : null
+
+    static sync fn clearMemCache() -> void:
+        memSnapCache.clear()
+
+    static sync fn defaultCities() -> ArrayList:
+        if seededDefaults != null and seededDefaults.size() > 0:
+            return seededDefaults
+        val list = ArrayList()
+        list.add(WeatherCity("Москва", "Москва", "Россия", 55.7558, 37.6173))
+        return list
+
+    static sync fn loadCities(ctx: Context) -> ArrayList:
+        guard ctx != null else: return defaultCities()
+        val raw = prefs(ctx).getString(KEY_CITIES, null)
+        if raw == null or raw.length() < 4:
+            val defaults = defaultCities()
+            saveCities(ctx, defaults)
+            return defaults
+        try:
+            val arr = JSONArray(raw)
+            val list = ArrayList()
+            for i in 0..arr.length():
+                val o = arr.optJSONObject(i)
+                if o != null and o.optString("name", "").length() > 0:
+                    list.add(WeatherCity(o.optString("name", ""), o.optString("region", ""), o.optString("country", ""), o.optDouble("lat", 55.7558), o.optDouble("lon", 37.6173)))
+            if list.size() > 0:
+                return list
+        catch _e:
+            return defaultCities()
+        return defaultCities()
+
+    static sync fn saveCities(ctx: Context, cities: ArrayList) -> void:
+        guard ctx != null and cities != null else: return
+        try:
+            val arr = JSONArray()
+            for i in 0..cities.size():
+                val c = cities.get(i) as? WeatherCity
+                if c != null:
+                    val o = JSONObject()
+                    o.put("name", c.name)
+                    o.put("region", c.region)
+                    o.put("country", c.country)
+                    o.put("lat", c.lat)
+                    o.put("lon", c.lon)
+                    arr.put(o)
+            prefs(ctx).edit().putString(KEY_CITIES, arr.toString()).apply()
+        catch _e:
+            return
+
+    static sync fn getActiveIndex(ctx: Context, count: i32) -> i32:
+        guard ctx != null and count > 0 else: return 0
+        val idx = prefs(ctx).getInt(KEY_ACTIVE_IDX, 0)
+        return (idx >= 0 and idx < count) ? idx : 0
+
+    static sync fn setActiveIndex(ctx: Context, idx: i32) -> void:
+        if ctx != null:
+            prefs(ctx).edit().putInt(KEY_ACTIVE_IDX, idx).apply()
+
+    static sync fn saveDrawerPlacement(ctx: Context, visible: bool, idx: i32) -> void:
+        if ctx != null:
+            prefs(ctx).edit().putBoolean(KEY_DRAWER_VISIBLE, visible).putInt(KEY_DRAWER_INDEX, idx).apply()
+
+    static sync fn isDrawerVisible(ctx: Context) -> bool = ctx != null ? prefs(ctx).getBoolean(KEY_DRAWER_VISIBLE, true) : true
+    static sync fn getDrawerIndex(ctx: Context) -> i32 = ctx != null ? prefs(ctx).getInt(KEY_DRAWER_INDEX, -1) : -1
+
+    static sync fn saveLastSummary(ctx: Context, tempStr: String, rainy: bool) -> void:
+        if ctx != null:
+            prefs(ctx).edit().putString(KEY_LAST_TEMP, tempStr).putBoolean(KEY_LAST_RAINY, rainy).apply()
+
+    static sync fn getLastTemp(ctx: Context) -> String = ctx != null ? prefs(ctx).getString(KEY_LAST_TEMP, "") : ""
+    static sync fn getLastRainy(ctx: Context) -> bool = ctx != null ? prefs(ctx).getBoolean(KEY_LAST_RAINY, false) : false
+
+    static sync fn saveCityPreview(ctx: Context, city: WeatherCity, tempStr: String, cond: String, hiLo: String, rainy: bool) -> void:
+        guard ctx != null and city != null else: return
+        try:
+            val o = JSONObject()
+            o.put("t", tempStr)
+            o.put("c", cond)
+            o.put("hl", hiLo)
+            o.put("r", rainy)
+            prefs(ctx).edit().putString(f"prev_{city.idKey()}", o.toString()).apply()
+        catch _e:
+            return
+
+    static sync fn saveCachedForecast(ctx: Context, city: WeatherCity, rawJson: String, aqiVal: i32) -> void:
+        guard ctx != null and city != null and rawJson != null and rawJson.length() >= 10 else: return
+        try:
+            val key = city.idKey()
+            prefs(ctx).edit().putString(f"snap_json_{key}", rawJson).putInt(f"snap_aqi_{key}", aqiVal).putLong(f"snap_ts_{key}", System.currentTimeMillis()).apply()
+        catch _e:
+            return
+
+    static sync fn loadCachedForecastJson(ctx: Context, city: WeatherCity) -> String = (ctx != null and city != null) ? prefs(ctx).getString(f"snap_json_{city.idKey()}", null) : null
+    static sync fn loadCachedForecastAqi(ctx: Context, city: WeatherCity) -> i32 = (ctx != null and city != null) ? prefs(ctx).getInt(f"snap_aqi_{city.idKey()}", 24) : 24
+
+    static sync fn getCachedForecastAgeMs(ctx: Context, city: WeatherCity) -> i64:
+        guard ctx != null and city != null else: return 999999999 as i64
+        val ts = prefs(ctx).getLong(f"snap_ts_{city.idKey()}", 0 as i64)
+        if ts <= (0 as i64):
+            return 999999999 as i64
+        val diff = System.currentTimeMillis() - ts
+        return diff >= (0 as i64) ? diff : (0 as i64)
+
+    static sync fn clearCityCache(ctx: Context, city: WeatherCity) -> void:
+        guard city != null else: return
+        val key = city.idKey()
+        memSnapCache.remove(key)
+        guard ctx != null else: return
+        try:
+            prefs(ctx).edit().remove(f"snap_json_{key}").remove(f"snap_aqi_{key}").remove(f"snap_ts_{key}").remove(f"prev_{key}").apply()
+        catch _e:
+            return
+
+    static sync fn loadCityPreview(ctx: Context, city: WeatherCity) -> [String]:
+        guard ctx != null and city != null else: return null
+        val raw = prefs(ctx).getString(f"prev_{city.idKey()}", null)
+        guard raw != null and raw.length() >= 4 else: return null
+        try:
+            val o = JSONObject(raw)
+            val res: [String] = [o.optString("t", ""), o.optString("c", ""), o.optString("hl", ""), o.optBoolean("r", false) ? "1" : "0"]
+            return res
+        catch _e:
+            return null
+
+    static sync fn formatCoord(v: f64) -> String:
+        let scaled = JMath.round(v * 10000.0)
+        val neg = scaled < (0 as i64)
+        if neg:
+            scaled = -scaled
+        val frac = scaled % (10000 as i64)
+        val pad = frac < (10 as i64) ? "000" : (frac < (100 as i64) ? "00" : (frac < (1000 as i64) ? "0" : ""))
+        return f"{neg ? "-" : ""}{scaled / (10000 as i64)}.{pad}{frac}"
+
+test "weather format and kdl config":
+    assert WeatherFormat.formatTemp(18) == "+18°"
+    assert WeatherFormat.formatTemp(0) == "0°"
+    assert WeatherFormat.formatTemp(-5) == "-5°"
+    assert WeatherFormat.isRainyCode(65) == true
+    assert WeatherFormat.isRainyCode(2) == false
+    assert WeatherFormat.sceneKeyForWmo(0, true) == "clear_day"
+    assert WeatherFormat.sceneKeyForWmo(0, false) == "clear_night"
+    assert WeatherFormat.sceneKeyForWmo(2, true) == "cloudy"
+    assert WeatherFormat.sceneKeyForWmo(3, true) == "overcast"
+    assert WeatherFormat.sceneKeyForWmo(45, true) == "fog"
+    assert WeatherFormat.sceneKeyForWmo(53, true) == "drizzle"
+    assert WeatherFormat.sceneKeyForWmo(65, true) == "rain"
+    assert WeatherFormat.sceneKeyForWmo(71, true) == "snow"
+    assert WeatherFormat.sceneKeyForWmo(95, true) == "thunder"
+    assert WeatherFormat.hpaToMmHg(1000.0) == 750
+    assert WeatherFormat.compassDir(0.0) == "С"
+    assert WeatherFormat.compassDir(180.0) == "Ю"
+    assert WeatherFormat.dayOfWeekRu("2026-12-04") == "Пт"
+    assert WeatherFormat.format1Dec(-0.4f) == "-0.4"
+    assert WeatherFormat.format1Dec(4.2f) == "4.2"

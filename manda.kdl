@@ -1,0 +1,8 @@
+package "grapesnt/raisin" version="0.1.0" {
+    sources "src"
+    stubs "../stubs/exteragram.mstub"
+    abi ".mstub/abi.kdl"
+    exports "org.grapesnt.raisin"
+    output "dist/raisin.dex"
+    contracts "guard"
+}
