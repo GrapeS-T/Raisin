@@ -49,7 +49,7 @@ object MyPluginBridge:
         store.setBool("glass", true)
         store.setInt("count", 1)
 
-        val kdl = "vstack spacing=12 padding=16 { glass-card radius=20 preset=\"sheet\" { text \"Raisin Blur3\" size=18 bold=#true }; section \"Настройки\" { tg-switch-row \"Liquid Glass\" bind=\"glass\" divider=#true; tg-setting-row \"Кликов\" \"$count\" divider=#false onTap=\"inc:count\" }; button \"Добавить\" filled=#true badge=\"$count\" onTap=\"inc:count\" }"
+        val kdl = "vstack spacing=12 padding=16 { glass-card radius=20 preset=\"sheet\" { text \"Raisin Blur3\" size=18 bold=#true }; section \"Настройки\" { tg-switch-row \"Liquid Glass\" bind=\"glass\" divider=#true; tg-setting-row \"Кликов\" \"${count}\" divider=#false onTap=\"inc:count\" }; button \"Добавить\" filled=#true badge=\"@count\" onTap=\"inc:count\" }"
         val view = Raisin.mountKdl(ctx, kdl, null, store, true)
         return Raisin.showSheet(ctx, view, null, title)
 ```
