@@ -1,10 +1,11 @@
 module ExteraWeatherBridge alias org.grapesnt.weather
 
 import android:
+    app.Activity
     content.Context
-    os: Handler, Looper
+    os: Build$VERSION as BuildVersion, Handler, Looper
     util.Log
-    view.Gravity
+    view: Gravity, Window
     widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, LinearLayout, TextView
 import com.exteragram.messenger:
     drawer:
@@ -19,9 +20,9 @@ import java.lang:
 import java.util: Collections, HashMap
 import java.util.concurrent: ExecutorService, Executors
 import org.telegram:
-    messenger: NotificationCenter, UserConfig
+    messenger: AndroidUtilities, NotificationCenter, UserConfig
     ui:
-        ActionBar: BaseFragment, Theme$ResourcesProvider as ResourcesProvider
+        ActionBar: BaseFragment, INavigationLayout, Theme$ResourcesProvider as ResourcesProvider
         Components.ItemOptions
         LaunchActivity
 from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope
@@ -74,6 +75,7 @@ class _WeatherFragmentHost:
                 self.ctrl = ctrl
                 ExteraWeatherBridge.activeFrag = self.frag
                 ExteraWeatherBridge.activeCtrl = ctrl
+                ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
                 ctrl.loadActiveCity(true)
                 val rootView = ctrl.getView()
                 MandaBridge.setField(self.frag, "fragmentView", rootView)
@@ -168,6 +170,30 @@ class ExteraWeatherBridge:
             param.setResult(JBool.FALSE)
 
     @main_thread
+    @before(BaseFragment.getNavigationBarColor, "()I", 20)
+    sync fn onWeatherFragNavBarColor(param: MethodHookParam) -> void:
+        if param.thisObject != null and param.thisObject == activeFrag:
+            param.setResult(JInt.valueOf(0))
+
+    static sync fn applyTransparentSystemBars(frag: BaseFragment) -> void:
+        guard frag != null else: return
+        try:
+            val act: Activity = frag.getParentActivity()
+            if act != null:
+                val win: Window = act.getWindow()
+                if win != null:
+                    win.setNavigationBarColor(0)
+                    if BuildVersion.SDK_INT >= 29:
+                        win.setNavigationBarContrastEnforced(false)
+                AndroidUtilities.setLightNavigationBar(act, false)
+                AndroidUtilities.setLightStatusBar(act, false)
+            val pl: INavigationLayout = frag.getParentLayout()
+            if pl != null:
+                pl.setNavigationBarColor(0)
+        catch _e:
+            return
+
+    @main_thread
     @after(BaseFragment.onPause, "()V", 20)
     sync fn onWeatherFragPause(param: MethodHookParam) -> void:
         if param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null:
@@ -176,8 +202,10 @@ class ExteraWeatherBridge:
     @main_thread
     @after(BaseFragment.onResume, "()V", 20)
     sync fn onWeatherFragResume(param: MethodHookParam) -> void:
-        if param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null:
-            activeCtrl.onResume()
+        if param.thisObject != null and param.thisObject == activeFrag:
+            applyTransparentSystemBars(activeFrag)
+            if activeCtrl != null:
+                activeCtrl.onResume()
 
     @main_thread
     @before(PluginUniversalFragment.onBackPressed, "(Z)Z", 20)

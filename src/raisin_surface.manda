@@ -1,10 +1,11 @@
 module RaisinSurface alias org.grapesnt.raisin
 
 import android:
-    graphics: Bitmap, Bitmap$Config as BitmapConfig, Canvas, RecordingCanvas, RectF
+    graphics: Bitmap, Bitmap$Config as BitmapConfig, Canvas, RecordingCanvas
     graphics.drawable: Drawable, GradientDrawable, GradientDrawable$Orientation as GradientOrientation
     os: Build$VERSION as BuildVersion, SystemClock
     view: View, ViewGroup, ViewOutlineProvider, ViewTreeObserver$OnPreDrawListener as OnPreDrawListener
+    widget.ScrollView
 import com.exteragram.messenger.utils.ui.GlassUiHelper
 import java.lang: Boolean as JBool, Float as JFloat, Integer as JInt, ref.WeakReference
 import java.util: ArrayList, HashMap
@@ -14,8 +15,7 @@ import org.telegram:
         ActionBar: BaseFragment, Theme, Theme$ResourcesProvider as ResourcesProvider
         Components:
             LoadingDrawable, ScaleStateListAnimator
-            blur3: BlurredBackgroundDrawableViewFactory, DownscaleScrollableNoiseSuppressor
-            blur3.capture: IBlur3Capture, IBlur3Hash
+            blur3.BlurredBackgroundDrawableViewFactory
             blur3.drawable.BlurredBackgroundDrawable
             blur3.drawable.color: BlurredBackgroundColorProvider, BlurredBackgroundColorProviderThemed
             blur3.drawable.color.impl.BlurredBackgroundProviderImpl
@@ -141,10 +141,19 @@ class RaisinHeaderFade:
                     self.backdropView.draw(hrc)
                     hrc.restore()
                 if self.contentView != null and curVis == View.VISIBLE:
-                    hrc.save()
-                    hrc.translate(self.contentView.getX(), self.contentView.getY() - (curScrollY as f32))
-                    self.contentView.draw(hrc)
-                    hrc.restore()
+                    val sv = self.contentView as? ScrollView
+                    if sv != null and sv.getChildCount() > 0:
+                        val inner = sv.getChildAt(0)
+                        if inner != null:
+                            hrc.save()
+                            hrc.translate(sv.getX() + inner.getX() - (sv.getScrollX() as f32), sv.getY() + inner.getY() - (curScrollY as f32))
+                            inner.draw(hrc)
+                            hrc.restore()
+                    else:
+                        hrc.save()
+                        hrc.translate(self.contentView.getX(), self.contentView.getY() - (curScrollY as f32))
+                        self.contentView.draw(hrc)
+                        hrc.restore()
                 hrc.restore()
                 self.headerSource.endRecording()
                 self.fadeDrawable.buildDisplayList()
@@ -178,10 +187,6 @@ class RaisinGlassPreDrawRecorder:
     glassSource: GlassSourceRenderNode
     frostedSource: GlassSourceRenderNode
     bitmapFallback: GlassSourceBitmap
-    noiseSuppressor: DownscaleScrollableNoiseSuppressor
-    captureProxy: IBlur3Capture
-    captureRects: ArrayList
-    captureRect: RectF
     positionWatcher: ViewPositionWatcher
     linkedViews: ArrayList
     headerFade: RaisinHeaderFade
@@ -195,7 +200,6 @@ class RaisinGlassPreDrawRecorder:
     paused: bool
     lastRecordMs: i64
     lastInvalidReqMs: i64
-    captureEpoch: i64
     lastCapW: i32
     lastCapH: i32
     frameCount: i32
@@ -206,21 +210,15 @@ class RaisinGlassPreDrawRecorder:
         glassSource: GlassSourceRenderNode,
         frostedSource: GlassSourceRenderNode,
         bitmapFallback: GlassSourceBitmap,
-        noiseSuppressor: DownscaleScrollableNoiseSuppressor = null,
-        positionWatcher: ViewPositionWatcher = null,
-        scope: RaisinCallbackScope = null
+        positionWatcher: ViewPositionWatcher = null
     ):
         self.rootContainer = rootContainer
         self.backdropView = backdropView
         self.glassSource = glassSource
         self.frostedSource = frostedSource
         self.bitmapFallback = bitmapFallback
-        self.noiseSuppressor = noiseSuppressor
         self.positionWatcher = positionWatcher
         self.linkedViews = ArrayList()
-        self.captureRect = RectF()
-        self.captureRects = ArrayList()
-        self.captureRects.add(self.captureRect)
         self.headerFade = null
         self.downBmp = null
         self.blurBmp = null
@@ -232,11 +230,9 @@ class RaisinGlassPreDrawRecorder:
         self.paused = false
         self.lastRecordMs = 0 as i64
         self.lastInvalidReqMs = 0 as i64
-        self.captureEpoch = 1 as i64
         self.lastCapW = 0
         self.lastCapH = 0
         self.frameCount = 0
-        self.captureProxy = RaisinCallbacks.makeProxy(IBlur3Capture.class, self, "onCapture", scope, false) as? IBlur3Capture
 
     sync fn trackView(v: View) -> void:
         guard v != null else: return
@@ -258,34 +254,15 @@ class RaisinGlassPreDrawRecorder:
                 v.invalidate()
             i -= 1
 
-    sync fn onCapture(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "capture" and args != null and args.length >= 1:
-            val c = args[0] as? Canvas
-            if c != null and self.backdropView != null:
-                c.save()
-                c.translate(self.backdropView.getX(), self.backdropView.getY())
-                self.backdropView.draw(c)
-                c.restore()
-            return null
-        if javaMethod == "captureCalculateHash" and args != null and args.length >= 1:
-            val h = args[0] as? IBlur3Hash
-            if h != null:
-                h.add(self.captureEpoch)
-                h.add(self.lastCapW as i64)
-                h.add(self.lastCapH as i64)
-            return null
-        return null
-
     sync fn markDirty() -> void:
         self.dirty = true
-        self.captureEpoch = self.captureEpoch + (1 as i64)
         if self.headerFade != null:
             self.headerFade.dirty = true
 
     sync fn forceRecordNow() -> void:
         guard not self.paused and self.rootContainer != null and self.backdropView != null else: return
         val now = SystemClock.uptimeMillis()
-        val minInterval = self.fastCapture ? (32 as i64) : (66 as i64)
+        val minInterval = self.fastCapture ? (32 as i64) : (80 as i64)
         if self.lastInvalidReqMs == (0 as i64) or (now - self.lastInvalidReqMs) >= minInterval:
             self.lastInvalidReqMs = now
             self.markDirty()
@@ -311,60 +288,46 @@ class RaisinGlassPreDrawRecorder:
             catch _pw:
                 val _ = 0
 
-        val useNs = hw and BuildVersion.SDK_INT >= 31 and self.noiseSuppressor != null and self.captureProxy != null
         val sizeChanged = (self.lastCapW != rw) or (self.lastCapH != rh)
-        val needResize = sizeChanged or ((not useNs) and ((self.glassSource != null and self.glassSource.needUpdateDisplayList(rw, rh)) or (self.frostedSource != null and self.frostedSource.needUpdateDisplayList(rw, rh))))
-        val needInitial = (self.lastRecordMs == (0 as i64)) or needResize
-        val minInterval = self.fastCapture ? (32 as i64) : (66 as i64)
+        val lostGlass = hw and self.glassSource != null and self.glassSource.needUpdateDisplayList(rw, rh)
+        val lostFrosted = hw and self.frostedSource != null and self.frostedSource != self.glassSource and self.frostedSource.needUpdateDisplayList(rw, rh)
+        val needInitial = (self.lastRecordMs == (0 as i64)) or sizeChanged or lostGlass or lostFrosted
+        val minInterval = self.fastCapture ? (32 as i64) : (80 as i64)
         val wantBackdropCapture = needInitial or (self.dirty and (now - self.lastRecordMs) >= minInterval)
 
         if wantBackdropCapture:
             if not self.loggedFirstFrame:
                 self.loggedFirstFrame = true
-                val downMode = useNs ? "downscale-4x/8x" : "full-res"
-                RaisinDebug.i("RaisinBlur", f"Native Telegram blur3 first frame: {rw}x{rh} mode={downMode} hwAccel={hw} api={BuildVersion.SDK_INT} nativeLib={NativeLoader.loaded()}")
+                RaisinDebug.i("RaisinBlur", f"Native Telegram blur3 first frame: {rw}x{rh} mode=unified-single-pass hwAccel={hw} api={BuildVersion.SDK_INT} nativeLib={NativeLoader.loaded()}")
 
-            if useNs:
+            self.lastCapW = rw
+            self.lastCapH = rh
+
+            if hw and self.glassSource != null and not self.glassSource.inRecording():
                 try:
-                    self.captureRect.set(0.0f, 0.0f, rw as f32, rh as f32)
-                    self.lastCapW = rw
-                    self.lastCapH = rh
-                    self.noiseSuppressor.setupRenderNodes(self.captureRects, 1)
-                    val rebuilt = self.noiseSuppressor.invalidateResultRenderNodes(self.captureProxy, rw, rh)
-                    if rebuilt:
-                        if self.glassSource != null:
-                            self.glassSource.invalidateDisplayListForDrawables()
-                        if self.frostedSource != null:
-                            self.frostedSource.invalidateDisplayListForDrawables()
+                    val rc: RecordingCanvas = self.glassSource.beginRecording(rw, rh)
+                    if rc != null:
+                        rc.save()
+                        rc.translate(self.backdropView.getX(), self.backdropView.getY())
+                        self.backdropView.draw(rc)
+                        rc.restore()
+                        self.glassSource.endRecording()
+                        self.glassSource.invalidateDisplayListForDrawables()
                 catch e:
-                    RaisinDebug.e("RaisinBlur", "DownscaleScrollableNoiseSuppressor capture failed", e)
-            elif hw:
-                self.lastCapW = rw
-                self.lastCapH = rh
-                if self.glassSource != null and not self.glassSource.inRecording():
-                    try:
-                        val rc: RecordingCanvas = self.glassSource.beginRecording(rw, rh)
-                        if rc != null:
-                            rc.save()
-                            rc.translate(self.backdropView.getX(), self.backdropView.getY())
-                            self.backdropView.draw(rc)
-                            rc.restore()
-                            self.glassSource.endRecording()
-                            self.glassSource.invalidateDisplayListForDrawables()
-                    catch e:
-                        RaisinDebug.e("RaisinBlur", "Native GlassSourceRenderNode recording failed", e)
-                if self.frostedSource != null and not self.frostedSource.inRecording():
-                    try:
-                        val rc2: RecordingCanvas = self.frostedSource.beginRecording(rw, rh)
-                        if rc2 != null:
-                            rc2.save()
-                            rc2.translate(self.backdropView.getX(), self.backdropView.getY())
-                            self.backdropView.draw(rc2)
-                            rc2.restore()
-                            self.frostedSource.endRecording()
-                            self.frostedSource.invalidateDisplayListForDrawables()
-                    catch e:
-                        RaisinDebug.e("RaisinBlur", "Native Frosted GlassSourceRenderNode recording failed", e)
+                    RaisinDebug.e("RaisinBlur", "Native GlassSourceRenderNode recording failed", e)
+
+            if hw and self.frostedSource != null and self.frostedSource != self.glassSource and not self.frostedSource.inRecording():
+                try:
+                    val rc2: RecordingCanvas = self.frostedSource.beginRecording(rw, rh)
+                    if rc2 != null:
+                        rc2.save()
+                        rc2.translate(self.backdropView.getX(), self.backdropView.getY())
+                        self.backdropView.draw(rc2)
+                        rc2.restore()
+                        self.frostedSource.endRecording()
+                        self.frostedSource.invalidateDisplayListForDrawables()
+                catch e:
+                    RaisinDebug.e("RaisinBlur", "Native Frosted GlassSourceRenderNode recording failed", e)
 
             val needBitmapFallback = self.bitmapFallback != null and ((not hw) or BuildVersion.SDK_INT < 31 or self.externalBitmapBlurTarget != null)
             if needBitmapFallback:
@@ -482,8 +445,12 @@ class RaisinRenderContext:
                 self.positionWatcher.onPreDraw()
             catch _e:
                 val _ = 0
-        if self.headerFade != null:
-            self.headerFade.invalidateHeader()
+        if self.headerFade != null and self.glassRoot != null:
+            self.headerFade.dirty = true
+            if self.glassRoot.isHardwareAccelerated():
+                self.headerFade.record(self.glassRoot.getWidth(), true)
+            else:
+                self.headerFade.invalidateHeader()
 
     sync fn attachHeaderFade(headerView: View, contentView: View = null, overlayAlpha: i32 = 52) -> void:
         guard headerView != null else: return
@@ -549,39 +516,24 @@ class RaisinRenderContext:
 
             val bmpFallback = GlassSourceBitmap()
 
-            let ns: DownscaleScrollableNoiseSuppressor = null
-            if BuildVersion.SDK_INT >= 31:
-                try:
-                    ns = DownscaleScrollableNoiseSuppressor(true, false)
-                catch _ens:
-                    ns = null
-
             val glassSource = GlassSourceRenderNode(bmpFallback)
             glassSource.setUnderSource(staticColor)
             glassSource.noClip()
-            if ns != null:
-                glassSource.setScrollableNoiseSuppressor(ns, -2)
-            elif BuildVersion.SDK_INT >= 31:
-                val glassRadPx = AndroidUtilities.dpf2(blurRadiusDp > 0.0f ? blurRadiusDp : 7.0f)
+            if BuildVersion.SDK_INT >= 31:
+                val glassRadPx = AndroidUtilities.dpf2(blurRadiusDp > 0.0f ? blurRadiusDp : 10.0f)
                 if saturationBoost:
                     glassSource.setBlur(glassRadPx, RenderNodeEffects.getSaturationX3RenderEffect())
                 else:
                     glassSource.setBlur(glassRadPx)
 
-            val frostedSource = GlassSourceRenderNode(bmpFallback)
-            frostedSource.setUnderSource(staticColor)
-            frostedSource.noClip()
-            if ns != null:
-                frostedSource.setScrollableNoiseSuppressor(ns, -3)
-            elif BuildVersion.SDK_INT >= 31:
-                frostedSource.setBlur(AndroidUtilities.dpf2(36.0f))
+            val frostedSource = glassSource
 
             val watcher = ViewPositionWatcher(rootContainer)
             val factory = BlurredBackgroundDrawableViewFactory(glassSource as GlassSource, frostedSource as GlassSource, staticColor as GlassSource)
             factory.setSourceRootView(watcher, rootContainer)
             factory.setLiquidGlassEffectAllowed(true)
 
-            val recorder = RaisinGlassPreDrawRecorder(rootContainer, backdropView, glassSource, frostedSource, bmpFallback, ns, watcher, scope)
+            val recorder = RaisinGlassPreDrawRecorder(rootContainer, backdropView, glassSource, frostedSource, bmpFallback, watcher)
             val listener = RaisinCallbacks.makeProxy(OnPreDrawListener.class, recorder, "onPreDraw", scope, false) as? OnPreDrawListener
             if listener != null and rootContainer.getViewTreeObserver() != null:
                 rootContainer.getViewTreeObserver().addOnPreDrawListener(listener)

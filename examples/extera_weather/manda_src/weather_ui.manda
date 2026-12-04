@@ -8,7 +8,7 @@ import android:
     media: MediaPlayer, MediaPlayer$OnPreparedListener as OnPreparedListener
     os: Handler, Looper, SystemClock
     util.Log
-    view: Gravity, Surface, TextureView, TextureView$SurfaceTextureListener as SurfaceTextureListener, View
+    view: Surface, TextureView, TextureView$SurfaceTextureListener as SurfaceTextureListener, View
     view.inputmethod.InputMethodManager
     widget: EditText, FrameLayout, FrameLayout$LayoutParams as FrameLp, ImageView, ImageView$ScaleType as ScaleType, ScrollView, TextView
 import java.io: File, FileInputStream
@@ -815,24 +815,22 @@ class WeatherScreenController:
             posterIv.setImageBitmap(initBmp)
             self.lastPosterPath = initPosterPath
         self.posterIv = posterIv
-        wrap.addView(posterIv, FrameLp(-1, fullBackdropH, Gravity.TOP))
+        wrap.addView(posterIv, FrameLp(-1, -1))
 
         val tvA = TextureView(ctx)
         tvA.setOpaque(false)
-        wrap.addView(tvA, FrameLp(-1, fullBackdropH, Gravity.TOP))
+        wrap.addView(tvA, FrameLp(-1, -1))
 
         val tvB = TextureView(ctx)
         tvB.setOpaque(false)
-        wrap.addView(tvB, FrameLp(-1, fullBackdropH, Gravity.TOP))
+        wrap.addView(tvB, FrameLp(-1, -1))
 
         val veil = View(ctx)
         veil.setBackground(_WUi.makeGradient3(GradOrient.TOP_BOTTOM, 0x26000000 as i32, 0x0C000000 as i32, 0x42000000 as i32, 0.0f))
         self.veilView = veil
-        wrap.addView(veil, FrameLp(-1, fullBackdropH, Gravity.TOP))
+        wrap.addView(veil, FrameLp(-1, -1))
 
-        val wrapLp = FrameLp(-1, fullBackdropH, Gravity.TOP)
-        wrapLp.topMargin = -overscanY
-        screen.addView(wrap, wrapLp)
+        screen.addView(wrap, FrameLp(-1, -1))
 
         val rc = Raisin.liveGlassContext(RaisinTheme.current(self.rp), screen, wrap, WeatherConfig.glassFloat("blur-dp", 11.0f), false, self.scope)
         self.raisinRc = rc

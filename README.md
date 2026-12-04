@@ -17,10 +17,10 @@ project "MyPlugin" version="0.1.0" {
 }
 ```
 
-2. Подключи `Raisin` с GitHub (тег `v0.2.1`):
+2. Подключи `Raisin` с GitHub (тег `v0.2.2`):
 
 ```cmd
-manda add github.com/GrapeS-T/Raisin#v0.2.1
+manda add github.com/GrapeS-T/Raisin#v0.2.2
 ```
 
 Либо локально (если репозиторий клонирован рядом):
