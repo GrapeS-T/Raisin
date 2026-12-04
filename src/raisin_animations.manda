@@ -297,7 +297,7 @@ object RaisinAnim:
         guard view != null else: return
         view.setClickable(false)
         view.setFocusable(false)
-        val fin = _RaisinPopOutFinish(view, onEnd, null, "", scope)
+        val fin = _RaisinPopOutFinish(view, onEnd, scope)
         if not animationsAllowed():
             view.setAlpha(0.0f)
             view.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -334,14 +334,13 @@ object RaisinAnim:
         toScale: f32 = 0.90f,
         shiftYPx: f32 = 0.0f,
         durationMs: i64 = 150,
-        onEndTarget: Object = null,
-        onEndMethod: String = "",
+        onEnd: Runnable = null,
         scope: RaisinCallbackScope = null
     ) -> void:
         guard view != null else: return
         view.setClickable(false)
         view.setFocusable(false)
-        val fin = _RaisinPopOutFinish(view, null, onEndTarget, onEndMethod, scope)
+        val fin = _RaisinPopOutFinish(view, onEnd, scope)
         if not animationsAllowed():
             view.setAlpha(0.0f)
             view.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -465,16 +464,12 @@ class _RaisinPopInRun implements Runnable:
 class _RaisinPopOutFinish implements AnimatorListener, Runnable:
     view: View
     onEnd: Runnable
-    target: Object
-    methodName: String
     scope: RaisinCallbackScope
     done: bool
 
-    init(view: View, onEnd: Runnable, target: Object, methodName: String, scope: RaisinCallbackScope = null):
+    init(view: View, onEnd: Runnable = null, scope: RaisinCallbackScope = null):
         self.view = view
         self.onEnd = onEnd
-        self.target = target
-        self.methodName = methodName != null ? methodName : ""
         self.scope = scope
         self.done = false
 
@@ -484,10 +479,8 @@ class _RaisinPopOutFinish implements AnimatorListener, Runnable:
         self.done = true
         val v = self.view
         val cb = self.onEnd
-        val t = self.target
         self.view = null
         self.onEnd = null
-        self.target = null
         if v != null:
             try:
                 v.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -497,9 +490,6 @@ class _RaisinPopOutFinish implements AnimatorListener, Runnable:
             return
         if cb != null:
             cb.run()
-        elif t != null and self.methodName.length() > 0:
-            val callArgs: [Object] = [v]
-            MandaBridge.callMethod(t, self.methodName, callArgs)
 
     @override
     sync fn onAnimationStart(anim: Animator) -> void:

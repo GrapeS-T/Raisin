@@ -26,6 +26,7 @@ import org.telegram:
     utils.glass.source: GlassSource, GlassSourceBitmap, GlassSourceColor, GlassSourceRenderNode
 import .RaisinAnimations
 import .RaisinCallbackScope
+import .RaisinCallbacks
 import .RaisinDebug
 import .RaisinStyle
 import .RaisinTheme
@@ -225,8 +226,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener:
     headerFade: RaisinHeaderFade
     downBmp: Bitmap
     blurBmp: Bitmap
-    externalBitmapBlurTarget: Object
-    externalBitmapBlurMethod: String
+    externalBitmapBlurrer: RaisinCallbacks.RaisinBitmapBlurrer
     loggedFirstFrame: bool
     firstFrameDeferred: bool
     dirty: bool
@@ -258,8 +258,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener:
         self.headerFade = null
         self.downBmp = null
         self.blurBmp = null
-        self.externalBitmapBlurTarget = null
-        self.externalBitmapBlurMethod = ""
+        self.externalBitmapBlurrer = null
         self.loggedFirstFrame = false
         self.firstFrameDeferred = false
         self.dirty = true
@@ -391,7 +390,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener:
                 catch e:
                     RaisinDebug.e("RaisinBlur", "Native Frosted GlassSourceRenderNode recording failed", e)
 
-            val needBitmapFallback = self.bitmapFallback != null and ((not hw) or BuildVersion.SDK_INT < 31 or self.externalBitmapBlurTarget != null)
+            val needBitmapFallback = self.bitmapFallback != null and ((not hw) or BuildVersion.SDK_INT < 31 or self.externalBitmapBlurrer != null)
             if needBitmapFallback:
                 try:
                     val scale = 8
@@ -416,9 +415,8 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener:
                             bc.drawBitmap(self.downBmp, 0.0f, 0.0f, null)
                             Utilities.stackBlurBitmap(self.blurBmp, 8)
                             blurred = self.blurBmp
-                        elif self.externalBitmapBlurTarget != null and self.externalBitmapBlurMethod.length() > 0:
-                            val callArgs: [Object] = [self.downBmp]
-                            blurred = MandaBridge.callMethod(self.externalBitmapBlurTarget, self.externalBitmapBlurMethod, callArgs) as? Bitmap
+                        elif self.externalBitmapBlurrer != null:
+                            blurred = self.externalBitmapBlurrer.blur(self.downBmp)
 
                         if blurred != null:
                             self.bitmapFallback.setBitmap(blurred)

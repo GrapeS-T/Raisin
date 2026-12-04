@@ -77,10 +77,9 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
                     val arg0 = newValue != null ? newValue : (act.payload.length() > 0 ? RaisinValue.ofString(act.payload) : null)
                     val arg1 = (newValue != null and act.payload.length() > 0) ? RaisinValue.ofString(act.payload) : null
                     store.emit(act.eventName, arg0, arg1)
-            RaisinAction.KIND_METHOD:
-                if act.target != null and act.methodName.length() > 0:
-                    val callArgs: [Object] = [act.payload, newValue]
-                    MandaBridge.callMethod(act.target, act.methodName, callArgs)
+            RaisinAction.KIND_CALLBACK:
+                if act.callback != null:
+                    act.callback.onAction(act.payload, newValue)
             RaisinAction.KIND_TOGGLE:
                 if store != null and act.slotName.length() > 0:
                     store.toggle(act.slotName)

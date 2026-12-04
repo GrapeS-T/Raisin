@@ -6,11 +6,11 @@ import android:
     os: Build$VERSION as BuildVersion, Handler, Looper
     util.Log
     view: Gravity, View, Window
-    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, LinearLayout, TextView
+    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, TextView
     window: BackEvent, OnBackAnimationCallback, OnBackInvokedDispatcher
 import com.exteragram.messenger:
     drawer:
-        DrawerMenuItemView, DrawerMenuView
+        DrawerMenuItemView
         MainMenuHelper, MainMenuHelper$MenuContext as MenuContext, MainMenuHelper$MenuItemInfo as MenuItemInfo
         MainMenuLayout
     plugins.ui.components.templates:
@@ -406,24 +406,23 @@ class ExteraWeatherBridge:
         ensureItemInMenuLayout(true)
 
     @main_thread
-    @after(DrawerMenuView.rebuildMenu, "(ILorg/telegram/ui/ActionBar/BaseFragment;)V", 20)
-    sync fn onAfterRebuildDrawerMenu(param: MethodHookParam) -> void:
-        val menuView = param.thisObject as? DrawerMenuView
-        guard menuView != null and appContext != null else: return
+    @hook_call(
+        "com.exteragram.messenger.drawer.DrawerMenuView",
+        "rebuildMenu",
+        "com.exteragram.messenger.drawer.DrawerMenuItemView",
+        "setMenuItem",
+        occurrence = 0,
+        error_policy = ISOLATE
+    )
+    sync fn onDrawerSetMenuItemCall(param: MethodHookParam) -> void:
+        param.proceed()
+        val idObj = param.arg(0) as? JInt
+        guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
+        val itemView = param.thisObject as? DrawerMenuItemView
+        guard itemView != null and appContext != null else: return
         val tempStr = WeatherStore.getLastTemp(appContext)
-        guard tempStr != null and tempStr.length() > 0 else: return
-        try:
-            val container = MandaBridge.getField(menuView, "container") as? LinearLayout
-            guard container != null else: return
-            for i in 0..container.getChildCount():
-                val itemView = container.getChildAt(i) as? DrawerMenuItemView
-                if itemView != null:
-                    val btnIdObj = MandaBridge.getField(itemView, "layoutButtonId") as? JInt
-                    if btnIdObj != null and btnIdObj.intValue() == WEATHER_ITEM_ID:
-                        attachTempBadgeToDrawerItem(itemView, tempStr)
-                        return
-        catch _e:
-            return
+        if tempStr != null and tempStr.length() > 0:
+            attachTempBadgeToDrawerItem(itemView, tempStr)
 
     static sync fn attachTempBadgeToDrawerItem(itemView: DrawerMenuItemView, tempStr: String) -> void:
         val existing = itemView.findViewWithTag(BADGE_TAG) as? TextView
@@ -432,7 +431,8 @@ class ExteraWeatherBridge:
             return
         val ctx = itemView.getContext()
         guard ctx != null else: return
-        val rv = Raisin.mountKdl(ctx, f"text \"{tempStr}\" id=\"badge\" size=13.5 bold=#true color=\"#FF60A5FA\" lines=1", null, null, false)
+        val badgeNode = Raisin.text(tempStr).id("badge").fontSize(13.5f).bold(true).color("#FF60A5FA").lineLimit(1)
+        val rv = Raisin.mountNode(ctx, badgeNode, null, null, false)
         rv.setWrapContent(true)
         val badgeTv = rv.findById("badge") as? TextView
         if badgeTv != null:

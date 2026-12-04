@@ -269,12 +269,14 @@ class _RaisinListLongClick implements Callback5Return:
             return self.list.handleItemLongClick(arg0)
         return JBoolean.FALSE
 
+interface RaisinListBuilder:
+    sync fn fill(builder: RaisinUniversalBuilder, store: RaisinStore) -> void
+
 class RaisinUniversalList implements Callback2, RaisinCallbacks.RaisinRenderListener:
     recyclerView: UniversalRecyclerView
     store: RaisinStore
     scope: RaisinCallbackScope
-    builderTarget: Object
-    builderMethod: String
+    listBuilder: RaisinListBuilder
     lastEntries: ArrayList
     rp: ResourcesProvider
     isDialog: bool
@@ -283,16 +285,14 @@ class RaisinUniversalList implements Callback2, RaisinCallbacks.RaisinRenderList
     init(
         ctx: Context,
         store: RaisinStore,
-        builderTarget: Object,
-        builderMethod: String,
+        listBuilder: RaisinListBuilder,
         rp: ResourcesProvider = null,
         isDialog: bool = false,
         useRoundedSections: bool = true
     ):
         self.store = store != null ? store : RaisinStore.create()
         self.scope = RaisinCallbackScope()
-        self.builderTarget = builderTarget
-        self.builderMethod = builderMethod
+        self.listBuilder = listBuilder
         self.lastEntries = ArrayList()
         self.rp = rp
         self.isDialog = isDialog
@@ -372,9 +372,8 @@ class RaisinUniversalList implements Callback2, RaisinCallbacks.RaisinRenderList
         guard items != null else: return
 
         val builder = RaisinUniversalBuilder()
-        if self.builderTarget != null and self.builderMethod != null:
-            val callArgs: [Object] = [builder, self.store]
-            MandaBridge.callMethod(self.builderTarget, self.builderMethod, callArgs)
+        if self.listBuilder != null:
+            self.listBuilder.fill(builder, self.store)
 
         self.lastEntries = builder.entries
         val n = builder.entries.size()

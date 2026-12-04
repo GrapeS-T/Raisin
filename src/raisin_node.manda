@@ -4,18 +4,20 @@ import android.view.View
 import java.util: ArrayList
 import .RaisinStyle
 
+interface RaisinActionCallback:
+    sync fn onAction(payload: String, newValue: Object) -> void
+
 class RaisinAction:
     kind: i32
     eventName: String
     slotName: String
     scriptSrc: String
-    target: Object
-    methodName: String
+    callback: RaisinActionCallback
     payload: String
     intArg: i32
 
     static KIND_EMIT: i32 = 1
-    static KIND_METHOD: i32 = 2
+    static KIND_CALLBACK: i32 = 2
     static KIND_DSL: i32 = 3
     static KIND_TOGGLE: i32 = 4
     static KIND_SET_INT: i32 = 5
@@ -26,8 +28,7 @@ class RaisinAction:
         self.eventName = ""
         self.slotName = ""
         self.scriptSrc = ""
-        self.target = null
-        self.methodName = ""
+        self.callback = null
         self.payload = ""
         self.intArg = 0
 
@@ -38,11 +39,10 @@ class RaisinAction:
         a.payload = payload != null ? payload : ""
         return a
 
-    static sync fn call(target: Object, methodName: String, payload: String = "") -> RaisinAction:
+    static sync fn call(callback: RaisinActionCallback, payload: String = "") -> RaisinAction:
         val a = RaisinAction()
-        a.kind = KIND_METHOD
-        a.target = target
-        a.methodName = methodName != null ? methodName : ""
+        a.kind = KIND_CALLBACK
+        a.callback = callback
         a.payload = payload != null ? payload : ""
         return a
 
@@ -602,8 +602,8 @@ class RaisinNode:
         self.onTapAction = RaisinAction.emitEvent(eventName, payload)
         return self
 
-    sync fn onTapCall(target: Object, methodName: String, payload: String = "") -> RaisinNode:
-        self.onTapAction = RaisinAction.call(target, methodName, payload)
+    sync fn onTapCall(callback: RaisinActionCallback, payload: String = "") -> RaisinNode:
+        self.onTapAction = RaisinAction.call(callback, payload)
         return self
 
     sync fn onTapToggle(slotName: String) -> RaisinNode:
@@ -618,16 +618,16 @@ class RaisinNode:
         self.onLongPressAction = RaisinAction.emitEvent(eventName, payload)
         return self
 
-    sync fn onLongPressCall(target: Object, methodName: String, payload: String = "") -> RaisinNode:
-        self.onLongPressAction = RaisinAction.call(target, methodName, payload)
+    sync fn onLongPressCall(callback: RaisinActionCallback, payload: String = "") -> RaisinNode:
+        self.onLongPressAction = RaisinAction.call(callback, payload)
         return self
 
     sync fn onChangeEmit(eventName: String, payload: String = "") -> RaisinNode:
         self.onChangeAction = RaisinAction.emitEvent(eventName, payload)
         return self
 
-    sync fn onChangeCall(target: Object, methodName: String, payload: String = "") -> RaisinNode:
-        self.onChangeAction = RaisinAction.call(target, methodName, payload)
+    sync fn onChangeCall(callback: RaisinActionCallback, payload: String = "") -> RaisinNode:
+        self.onChangeAction = RaisinAction.call(callback, payload)
         return self
 
     sync fn onChangeAction(action: RaisinAction) -> RaisinNode:

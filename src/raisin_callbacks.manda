@@ -1,6 +1,7 @@
 module RaisinCallbacks alias org.grapesnt.raisin
 
 import android.animation: Animator, Animator$AnimatorListener as AnimatorListener
+import android.graphics.Bitmap
 import java.lang.Runnable
 import java.util.ArrayList
 import .RaisinCallbackScope
@@ -20,39 +21,31 @@ interface RaisinTreeBuilder:
 interface RaisinTimerCallback:
     sync fn onTimer(key: String) -> void
 
+interface RaisinBitmapBlurrer:
+    sync fn blur(src: Bitmap) -> Bitmap
+
 class RaisinAnimatorEndListener implements AnimatorListener:
     onEnd: Runnable
-    target: Object
-    methodName: String
     scope: RaisinCallbackScope
     fired: bool
 
-    init(onEnd: Runnable, scope: RaisinCallbackScope = null, target: Object = null, methodName: String = ""):
+    init(onEnd: Runnable, scope: RaisinCallbackScope = null):
         self.onEnd = onEnd
-        self.target = target
-        self.methodName = methodName != null ? methodName : ""
         self.scope = scope
         self.fired = false
 
-    sync fn fireOnce(kind: String, anim: Animator) -> void:
+    sync fn fireOnce() -> void:
         if self.fired:
             return
         if self.scope != null and not self.scope.active:
             self.fired = true
             self.onEnd = null
-            self.target = null
             return
         self.fired = true
         val r = self.onEnd
-        val t = self.target
         self.onEnd = null
-        self.target = null
         if r != null:
             r.run()
-        elif t != null and self.methodName.length() > 0:
-            val animArgs: [Object] = [anim]
-            val callArgs: [Object] = [kind, animArgs]
-            MandaBridge.callMethod(t, self.methodName, callArgs)
 
     @override
     sync fn onAnimationStart(anim: Animator) -> void:
@@ -60,11 +53,13 @@ class RaisinAnimatorEndListener implements AnimatorListener:
 
     @override
     sync fn onAnimationEnd(anim: Animator) -> void:
-        self.fireOnce("onAnimationEnd", anim)
+        val _ = anim
+        self.fireOnce()
 
     @override
     sync fn onAnimationCancel(anim: Animator) -> void:
-        self.fireOnce("onAnimationCancel", anim)
+        val _ = anim
+        self.fireOnce()
 
     @override
     sync fn onAnimationRepeat(anim: Animator) -> void:
@@ -78,12 +73,5 @@ object RaisinCallbacks:
         guard onEnd != null else: return null
         if scope != null and not scope.active:
             return null
-        val l = RaisinAnimatorEndListener(onEnd, scope, null, "")
-        return l
-
-    sync fn makeAnimatorEndListener(target: Object, methodName: String, scope: RaisinCallbackScope = null) -> AnimatorListener:
-        guard target != null and methodName != null and methodName.length() > 0 else: return null
-        if scope != null and not scope.active:
-            return null
-        val l = RaisinAnimatorEndListener(null, scope, target, methodName)
+        val l = RaisinAnimatorEndListener(onEnd, scope)
         return l

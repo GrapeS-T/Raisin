@@ -37,8 +37,7 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
     scope: RaisinCallbackScope
     kdlDocument: RaisinKdl.KdlCompiledDocument
     treeBuilder: RaisinCallbacks.RaisinTreeBuilder
-    builderTarget: Object
-    builderMethod: String
+    staticRootNode: RaisinNode
     wrapContent: bool
     disposed: bool
 
@@ -46,11 +45,10 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
         ctx: Context,
         store: RaisinStore,
         rc: RaisinSurface.RaisinRenderContext,
-        builderTarget: Object = null,
-        builderMethod: String = "",
         kdlDocument: RaisinKdl.KdlCompiledDocument = null,
         wrapContent: bool = false,
-        treeBuilder: RaisinCallbacks.RaisinTreeBuilder = null
+        treeBuilder: RaisinCallbacks.RaisinTreeBuilder = null,
+        staticRootNode: RaisinNode = null
     ):
         self.ctx = ctx
         self.container = FrameLayout(ctx)
@@ -60,8 +58,7 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
         self.scope = RaisinCallbackScope()
         self.kdlDocument = kdlDocument
         self.treeBuilder = treeBuilder
-        self.builderTarget = builderTarget
-        self.builderMethod = builderMethod != null ? builderMethod : ""
+        self.staticRootNode = staticRootNode
         self.wrapContent = wrapContent
         self.disposed = false
 
@@ -73,17 +70,17 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
 
     static sync fn fromKdl(ctx: Context, doc: RaisinKdl.KdlCompiledDocument, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
-        val lv = RaisinView(ctx, st, rc, null, "", doc, false, null)
+        val lv = RaisinView(ctx, st, rc, doc, false, null, null)
         return lv
 
     static sync fn fromTreeBuilder(ctx: Context, builder: RaisinCallbacks.RaisinTreeBuilder, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
-        val lv = RaisinView(ctx, st, rc, null, "", null, false, builder)
+        val lv = RaisinView(ctx, st, rc, null, false, builder, null)
         return lv
 
-    static sync fn fromBuilder(ctx: Context, target: Object, methodName: String, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
+    static sync fn fromNode(ctx: Context, node: RaisinNode, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
-        val lv = RaisinView(ctx, st, rc, target, methodName, null, false, null)
+        val lv = RaisinView(ctx, st, rc, null, false, null, node)
         return lv
 
     sync fn getView() -> FrameLayout:
@@ -134,10 +131,8 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
             tree = self.kdlDocument.evaluate(self.store)
         elif self.treeBuilder != null:
             tree = self.treeBuilder.build(self.store)
-        elif self.builderTarget != null and self.builderMethod.length() > 0:
-            val callArgs: [Object] = [self.store]
-            val raw = MandaBridge.callMethod(self.builderTarget, self.builderMethod, callArgs)
-            tree = raw as? RaisinNode
+        elif self.staticRootNode != null:
+            tree = self.staticRootNode
         guard tree != null else: return
 
         val nextRoot = RaisinReconciler.reconcile(self.ctx, self.mountedRoot, tree, self.rc, self.store, self.scope, animated, animDurationMs)

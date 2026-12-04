@@ -19,8 +19,7 @@ class RaisinOverlayRunnable implements Runnable:
     store: RaisinStore
     eventName: String
     payload: String
-    target: Object
-    methodName: String
+    onRun: Runnable
     scope: RaisinCallbackScope
     fired: bool
 
@@ -28,15 +27,13 @@ class RaisinOverlayRunnable implements Runnable:
         store: RaisinStore,
         eventName: String,
         payload: String = "",
-        target: Object = null,
-        methodName: String = "",
+        onRun: Runnable = null,
         scope: RaisinCallbackScope = null
     ):
         self.store = store
         self.eventName = eventName != null ? eventName : ""
         self.payload = payload != null ? payload : ""
-        self.target = target
-        self.methodName = methodName != null ? methodName : ""
+        self.onRun = onRun
         self.scope = scope
         self.fired = false
 
@@ -47,9 +44,8 @@ class RaisinOverlayRunnable implements Runnable:
         if self.scope != null and not self.scope.active:
             return
         self.fired = true
-        if self.target != null and self.methodName.length() > 0:
-            val callArgs: [Object] = [self.payload]
-            MandaBridge.callMethod(self.target, self.methodName, callArgs)
+        if self.onRun != null:
+            self.onRun.run()
         if self.store != null and self.eventName.length() > 0:
             val arg0 = self.payload.length() > 0 ? RaisinValue.ofString(self.payload) : null
             self.store.emit(self.eventName, arg0, null)
@@ -125,7 +121,7 @@ class RaisinMenu:
 
     sync fn item(title: String, iconRes: i32 = 0, eventName: String = "", payload: String = "", destructive: bool = false) -> RaisinMenu:
         guard self.options != null else: return self
-        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, "", self.scope)
+        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, self.scope)
         if iconRes != 0:
             self.options.add(iconRes, title, destructive, r)
         elif destructive:
@@ -136,7 +132,7 @@ class RaisinMenu:
 
     sync fn itemWithSubtext(title: String, subtext: String, iconRes: i32 = 0, eventName: String = "", payload: String = "") -> RaisinMenu:
         guard self.options != null else: return self
-        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, "", self.scope)
+        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, self.scope)
         if iconRes != 0:
             self.options.add(iconRes, title, subtext, r)
         else:
@@ -145,7 +141,7 @@ class RaisinMenu:
 
     sync fn checkedItem(checked: bool, title: String, iconRes: i32 = 0, eventName: String = "", payload: String = "") -> RaisinMenu:
         guard self.options != null else: return self
-        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, "", self.scope)
+        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, self.scope)
         if iconRes != 0:
             self.options.addChecked(checked, iconRes, title, r)
         else:

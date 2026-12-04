@@ -383,6 +383,12 @@ object Raisin:
         val lv = RaisinHost.RaisinView.fromKdl(ctx, doc, store, rc)
         return lv
 
+    static sync fn mountNode(ctx: Context, node: RaisinNode, rp: ResourcesProvider = null, store: RaisinStore = null, isDialog: bool = false) -> RaisinHost.RaisinView:
+        val theme = isDialog ? RaisinTheme.dialog(rp) : RaisinTheme.current(rp)
+        val rc = RaisinSurface.RaisinRenderContext(theme, null, null)
+        val lv = RaisinHost.RaisinView.fromNode(ctx, node, store, rc)
+        return lv
+
     static sync fn fromFragmentGlass(fragment: BaseFragment) -> RaisinSurface.RaisinRenderContext:
         return RaisinSurface.RaisinRenderContext.fromFragment(fragment)
 
@@ -423,14 +429,13 @@ object Raisin:
         toScale: f32 = 0.90f,
         shiftYPx: f32 = 0.0f,
         durationMs: i64 = 150,
-        onEndTarget: Object = null,
-        onEndMethod: String = "",
+        onEnd: Runnable = null,
         scope: RaisinCallbackScope = null
     ) -> void:
-        RaisinAnimations.RaisinAnim.popOut(view, toScale, shiftYPx, durationMs, onEndTarget, onEndMethod, scope)
+        RaisinAnimations.RaisinAnim.popOut(view, toScale, shiftYPx, durationMs, onEnd, scope)
 
-    static sync fn makeAnimatorEndListener(target: Object, methodName: String, scope: RaisinCallbackScope = null) -> AnimatorListener:
-        return RaisinCallbacks.makeAnimatorEndListener(target, methodName, scope)
+    static sync fn onAnimatorEnd(onEnd: Runnable, scope: RaisinCallbackScope = null) -> AnimatorListener:
+        return RaisinCallbacks.onAnimatorEnd(onEnd, scope)
 
     static sync fn attachArrowGlass(
         view: View,
@@ -471,10 +476,10 @@ object Raisin:
     static sync fn dumpPerf(label: String = "snapshot") -> void:
         RaisinDebug.profDumpToLog(label)
 
-    static sync fn mountBuilder(ctx: Context, target: Object, methodName: String, rp: ResourcesProvider = null, store: RaisinStore = null, isDialog: bool = false) -> RaisinHost.RaisinView:
+    static sync fn mountBuilder(ctx: Context, builder: RaisinCallbacks.RaisinTreeBuilder, rp: ResourcesProvider = null, store: RaisinStore = null, isDialog: bool = false) -> RaisinHost.RaisinView:
         val theme = isDialog ? RaisinTheme.dialog(rp) : RaisinTheme.current(rp)
         val rc = RaisinSurface.RaisinRenderContext(theme, null, null)
-        val lv = RaisinHost.RaisinView.fromBuilder(ctx, target, methodName, store, rc)
+        val lv = RaisinHost.RaisinView.fromTreeBuilder(ctx, builder, store, rc)
         return lv
 
     static sync fn showSheet(ctx: Context, raisinView: RaisinHost.RaisinView, rp: ResourcesProvider = null, title: String = "") -> RaisinHost.RaisinSheetHost:
@@ -485,12 +490,12 @@ object Raisin:
         val host = RaisinHost.RaisinSheetHost.showCustomView(ctx, list.getView(), rp, title, false)
         return host
 
-    static sync fn attachChatGlassOverlay(chat: ChatActivity, target: Object, methodName: String, store: RaisinStore = null) -> RaisinHost.RaisinChatOverlayHost:
+    static sync fn attachChatGlassOverlay(chat: ChatActivity, builder: RaisinCallbacks.RaisinTreeBuilder, store: RaisinStore = null) -> RaisinHost.RaisinChatOverlayHost:
         guard chat != null else: return null
         val ctx = chat.getParentActivity()
         guard ctx != null else: return null
         val rc = RaisinHost.RaisinChatOverlayHost.createChatRenderContext(chat)
-        val lv = RaisinHost.RaisinView.fromBuilder(ctx, target, methodName, store, rc)
+        val lv = RaisinHost.RaisinView.fromTreeBuilder(ctx, builder, store, rc)
         val host = RaisinHost.RaisinChatOverlayHost.attachToChat(chat, lv)
         return host
 
