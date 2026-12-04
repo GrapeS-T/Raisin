@@ -16,7 +16,7 @@ import com.exteragram.messenger:
         UniversalFragment as PluginUniversalFragment
         UniversalFragment$UniversalFragmentDelegate as PluginUniversalFragmentDelegate
 import java.lang:
-    Boolean as JBool, CharSequence, Class as JClass, Integer as JInt, Runnable
+    Boolean as JBool, CharSequence, Class as JClass, Float as JFloat, Integer as JInt, Runnable
 import java.util: Collections, HashMap, HashSet
 import java.util.concurrent: ExecutorService, Executors
 import org.telegram:
@@ -26,7 +26,7 @@ import org.telegram:
         Components.ItemOptions
         LaunchActivity
 from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope
-from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.LocationsScreenController, WeatherUi.SearchScreenController, WeatherUi.WeatherScreenController, WeatherUi._WUi
+from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.WeatherScreenController, WeatherUi._WUi
 
 class _WeatherFragmentHost:
     frag: PluginUniversalFragment
@@ -53,15 +53,77 @@ class _WeatherFragmentHost:
             ExteraWeatherBridge.notifyDrawerRefresh()
         return null
 
-    sync fn onOpenLocsAction(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.frag != null and self.ctrl != null:
-            ExteraWeatherBridge.openLocations(self.frag, self.ctrl)
+    backAnimCb: Object = null
+    backAnimRegistered: bool = false
+
+    sync fn onOverlayChanged(javaMethod: String, args: [Object]) -> Object:
+        if javaMethod == "run":
+            self.syncPredictiveBack()
         return null
 
-    sync fn onOpenSearchAction(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.frag != null and self.ctrl != null:
-            ExteraWeatherBridge.openSearch(self.frag, self.ctrl)
+    sync fn onPredictiveBack(javaMethod: String, args: [Object]) -> Object:
+        guard self.ctrl != null else: return null
+        when javaMethod:
+            "onBackStarted":
+                self.ctrl.onPredictiveBackStart()
+            "onBackProgressed":
+                if args != null and args.length >= 1 and args[0] != null:
+                    try:
+                        val empty: [Object] = []
+                        val pObj = MandaBridge.callMethod(args[0], "getProgress", empty) as? JFloat
+                        val eObj = MandaBridge.callMethod(args[0], "getSwipeEdge", empty) as? JInt
+                        val p = pObj != null ? pObj.floatValue() : 0.0f
+                        val edge = eObj != null ? eObj.intValue() : 0
+                        self.ctrl.onPredictiveBackProgress(p, edge)
+                    catch _e:
+                        return null
+            "onBackCancelled":
+                self.ctrl.onPredictiveBackCancel()
+            "onBackInvoked":
+                self.ctrl.onPredictiveBackCommit()
+            else -> return null
         return null
+
+    sync fn syncPredictiveBack() -> void:
+        guard BuildVersion.SDK_INT >= 34 and self.frag != null else: return
+        val act: Activity = self.frag.getParentActivity()
+        guard act != null else: return
+        val want = self.ctrl != null and self.ctrl.hasOpenOverlay()
+        if want == self.backAnimRegistered:
+            return
+        try:
+            val empty: [Object] = []
+            val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty)
+            guard disp != null else: return
+            if want:
+                if self.backAnimCb == null:
+                    val cbCls = JClass.forName("android.window.OnBackAnimationCallback")
+                    self.backAnimCb = RaisinCallbacks.makeProxy(cbCls, self, "onPredictiveBack", self.fragScope, false)
+                if self.backAnimCb != null:
+                    val regArgs: [Object] = [JInt.valueOf(1000000), self.backAnimCb]
+                    MandaBridge.callMethod(disp, "registerOnBackInvokedCallback", regArgs)
+                    self.backAnimRegistered = true
+            else:
+                if self.backAnimCb != null:
+                    val unregArgs: [Object] = [self.backAnimCb]
+                    MandaBridge.callMethod(disp, "unregisterOnBackInvokedCallback", unregArgs)
+                self.backAnimRegistered = false
+        catch _e:
+            self.backAnimRegistered = false
+
+    sync fn unregisterPredictiveBack() -> void:
+        guard BuildVersion.SDK_INT >= 34 and self.backAnimRegistered and self.frag != null else: return
+        try:
+            val act: Activity = self.frag.getParentActivity()
+            if act != null and self.backAnimCb != null:
+                val empty: [Object] = []
+                val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty)
+                if disp != null:
+                    val unregArgs: [Object] = [self.backAnimCb]
+                    MandaBridge.callMethod(disp, "unregisterOnBackInvokedCallback", unregArgs)
+        catch _e:
+            val _ = 0
+        self.backAnimRegistered = false
 
     sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
         when javaMethod:
@@ -81,11 +143,9 @@ class _WeatherFragmentHost:
 
                 val backRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onBackAction", self.fragScope, false) as? Runnable
                 val updRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onTempUpdated", self.fragScope, false) as? Runnable
-                val openLocsRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onOpenLocsAction", self.fragScope, false) as? Runnable
-                val openSearchRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onOpenSearchAction", self.fragScope, false) as? Runnable
+                val ovRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onOverlayChanged", self.fragScope, false) as? Runnable
                 val ctrl = WeatherScreenController(ctx, self.frag.getResourceProvider(), self.mediaDir, true, backRun, updRun)
-                ctrl.onOpenLocsCb = openLocsRun
-                ctrl.onOpenSearchCb = openSearchRun
+                ctrl.onOverlayChangedCb = ovRun
                 self.ctrl = ctrl
                 ExteraWeatherBridge.activeFrag = self.frag
                 ExteraWeatherBridge.activeCtrl = ctrl
@@ -96,120 +156,11 @@ class _WeatherFragmentHost:
                 return rootView
             "onBackPressed", "onLongClick" -> return JBool.FALSE
             "onFragmentDestroy":
+                self.unregisterPredictiveBack()
                 ExteraWeatherBridge.weatherFrags.remove(self.frag)
                 if ExteraWeatherBridge.activeFrag == self.frag:
                     ExteraWeatherBridge.activeFrag = null
                     ExteraWeatherBridge.activeCtrl = null
-                if self.ctrl != null:
-                    self.ctrl.dispose()
-                    self.ctrl = null
-                if self.fragScope != null:
-                    self.fragScope.dispose()
-                return null
-            "afterCreateView" -> return (args != null and args.length >= 1) ? args[0] : null
-            else -> return null
-
-class _LocationsFragmentHost:
-    frag: PluginUniversalFragment
-    fragScope: RaisinCallbackScope
-    owner: WeatherScreenController
-    ctrl: LocationsScreenController
-
-    init(frag: PluginUniversalFragment, owner: WeatherScreenController):
-        self.frag = frag
-        self.fragScope = RaisinCallbackScope()
-        self.owner = owner
-        self.ctrl = null
-
-    sync fn onCloseAction(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.frag != null:
-            try:
-                self.frag.finishFragment()
-            catch _e:
-                return null
-        return null
-
-    sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
-        when javaMethod:
-            "beforeCreateView":
-                guard self.frag != null else: return null
-                let ctx: Context = self.frag.getParentActivity()
-                if ctx == null:
-                    ctx = self.frag.getContext()
-                if ctx == null:
-                    ctx = ExteraWeatherBridge.appContext
-                guard ctx != null else: return null
-
-                val ab = self.frag.getActionBar()
-                if ab != null:
-                    ab.setAddToContainer(false)
-                MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
-
-                val closeRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onCloseAction", self.fragScope, false) as? Runnable
-                val ctrl = LocationsScreenController(ctx, self.frag.getResourceProvider(), self.owner, closeRun)
-                self.ctrl = ctrl
-                ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
-                val rootView = ctrl.getView()
-                MandaBridge.setField(self.frag, "fragmentView", rootView)
-                return rootView
-            "onBackPressed", "onLongClick" -> return JBool.FALSE
-            "onFragmentDestroy":
-                ExteraWeatherBridge.weatherFrags.remove(self.frag)
-                if self.ctrl != null:
-                    self.ctrl.dispose()
-                    self.ctrl = null
-                if self.fragScope != null:
-                    self.fragScope.dispose()
-                return null
-            "afterCreateView" -> return (args != null and args.length >= 1) ? args[0] : null
-            else -> return null
-
-class _SearchFragmentHost:
-    frag: PluginUniversalFragment
-    fragScope: RaisinCallbackScope
-    owner: WeatherScreenController
-    ctrl: SearchScreenController
-
-    init(frag: PluginUniversalFragment, owner: WeatherScreenController):
-        self.frag = frag
-        self.fragScope = RaisinCallbackScope()
-        self.owner = owner
-        self.ctrl = null
-
-    sync fn onCloseAction(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.frag != null:
-            try:
-                self.frag.finishFragment()
-            catch _e:
-                return null
-        return null
-
-    sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
-        when javaMethod:
-            "beforeCreateView":
-                guard self.frag != null else: return null
-                let ctx: Context = self.frag.getParentActivity()
-                if ctx == null:
-                    ctx = self.frag.getContext()
-                if ctx == null:
-                    ctx = ExteraWeatherBridge.appContext
-                guard ctx != null else: return null
-
-                val ab = self.frag.getActionBar()
-                if ab != null:
-                    ab.setAddToContainer(false)
-                MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
-
-                val closeRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onCloseAction", self.fragScope, false) as? Runnable
-                val ctrl = SearchScreenController(ctx, self.frag.getResourceProvider(), self.owner, closeRun)
-                self.ctrl = ctrl
-                ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
-                val rootView = ctrl.getView()
-                MandaBridge.setField(self.frag, "fragmentView", rootView)
-                return rootView
-            "onBackPressed", "onLongClick" -> return JBool.FALSE
-            "onFragmentDestroy":
-                ExteraWeatherBridge.weatherFrags.remove(self.frag)
                 if self.ctrl != null:
                     self.ctrl.dispose()
                     self.ctrl = null
@@ -332,6 +283,12 @@ class ExteraWeatherBridge:
             applyTransparentSystemBars(param.thisObject as? BaseFragment)
             if param.thisObject == activeFrag and activeCtrl != null:
                 activeCtrl.onResume()
+
+    @main_thread
+    @before(BaseFragment.isSwipeBackEnabled, "(Landroid/view/MotionEvent;)Z", 20)
+    sync fn onWeatherFragSwipeBackEnabled(param: MethodHookParam) -> void:
+        if param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null and activeCtrl.hasOpenOverlay():
+            param.setResult(JBool.FALSE)
 
     @main_thread
     @before(PluginUniversalFragment.onBackPressed, "(Z)Z", 20)
@@ -546,28 +503,6 @@ class ExteraWeatherBridge:
                 LaunchActivity.instance.presentFragment(weatherFrag)
         catch e:
             Log.e(TAG, "Failed presenting Weather fragment", e)
-
-    static sync fn openLocations(hostFrag: BaseFragment, owner: WeatherScreenController) -> void:
-        guard hostFrag != null and owner != null else: return
-        try:
-            val locsFrag = PluginUniversalFragment()
-            weatherFrags.add(locsFrag)
-            val host = _LocationsFragmentHost(locsFrag, owner)
-            locsFrag.setDelegate(RaisinCallbacks.makeProxy(PluginUniversalFragmentDelegate.class, host, "onDelegate", host.fragScope, false) as? PluginUniversalFragmentDelegate)
-            hostFrag.presentFragment(locsFrag)
-        catch e:
-            Log.e(TAG, "Failed presenting Locations fragment", e)
-
-    static sync fn openSearch(hostFrag: BaseFragment, owner: WeatherScreenController) -> void:
-        guard hostFrag != null and owner != null else: return
-        try:
-            val searchFrag = PluginUniversalFragment()
-            weatherFrags.add(searchFrag)
-            val host = _SearchFragmentHost(searchFrag, owner)
-            searchFrag.setDelegate(RaisinCallbacks.makeProxy(PluginUniversalFragmentDelegate.class, host, "onDelegate", host.fragScope, false) as? PluginUniversalFragmentDelegate)
-            hostFrag.presentFragment(searchFrag)
-        catch e:
-            Log.e(TAG, "Failed presenting Search fragment", e)
 
     static sync fn openWeatherFromPython() -> void = openWeather(null)
 

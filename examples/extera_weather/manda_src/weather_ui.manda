@@ -695,9 +695,8 @@ class WeatherScreenController:
     regionWarmedRun: Runnable = null
     onBackCb: Runnable
     onTempUpdatedCb: Runnable
-    onOpenLocsCb: Runnable = null
-    onOpenSearchCb: Runnable = null
-    activeLocsCtrl: LocationsScreenController = null
+    onOverlayChangedCb: Runnable = null
+    predictiveActive: bool = false
     executor: ExecutorService
     mainHandler: Handler
 
@@ -1015,15 +1014,6 @@ class WeatherScreenController:
         if self.locVisible:
             self._syncCityCards()
 
-    sync fn _syncCityCards() -> void:
-        guard self.store != null else: return
-        val list = ArrayList()
-        val count = self.cities.size()
-        for i in 0..count:
-            val city = self.cities.get(i) as? WeatherCity
-            if city == null:
-                continue
-            val isActive = i == self.activeIdx
     sync fn buildCityCardsList() -> ArrayList:
         val list = ArrayList()
         guard self.cities != null else: return list
@@ -1078,15 +1068,11 @@ class WeatherScreenController:
         WeatherStore.saveCities(self.appCtx, self.cities)
         WeatherStore.setActiveIndex(self.appCtx, self.activeIdx)
         self._syncCityCards()
-        if self.activeLocsCtrl != null:
-            self.activeLocsCtrl.syncCards()
 
     sync fn _syncCityCards() -> void:
         if self.store != null:
             self.store.setList("cityCards", self.buildCityCardsList())
             self.store.flushNow()
-        if self.activeLocsCtrl != null:
-            self.activeLocsCtrl.syncCards()
 
     sync fn _syncSearchResults() -> void:
         guard self.store != null else: return
@@ -1114,9 +1100,99 @@ class WeatherScreenController:
 
     sync fn hasOpenOverlay() -> bool = self.searchVisible or self.locVisible
 
+    sync fn _notifyOverlayChanged() -> void:
+        if self.onOverlayChangedCb != null:
+            try:
+                self.onOverlayChangedCb.run()
+            catch _e:
+                return
+
+    sync fn _activeOverlayView() -> View:
+        guard self.raisinView != null else: return null
+        if self.searchVisible:
+            return self.raisinView.findById("searchOverlay")
+        if self.locVisible:
+            return self.raisinView.findById("locOverlay")
+        return null
+
+    sync fn _setMainUiTransform(vis: i32, alpha: f32, scale: f32) -> void:
+        guard self.raisinView != null else: return
+        val ids: [String] = ["mainScroll", "headerFade", "topBar"]
+        for i in 0..ids.length:
+            val v = self.raisinView.findById(ids[i])
+            if v != null:
+                v.setVisibility(vis)
+                v.setAlpha(alpha)
+                v.setScaleX(scale)
+                v.setScaleY(scale)
+
+    sync fn _resetOverlayTransform(v: View) -> void:
+        guard v != null else: return
+        v.setAlpha(1.0f)
+        v.setScaleX(1.0f)
+        v.setScaleY(1.0f)
+        v.setTranslationX(0.0f)
+
+    sync fn onPredictiveBackStart() -> void:
+        guard not self.disposed and self.hasOpenOverlay() else: return
+        self._hideKeyboard()
+        self.predictiveActive = true
+        val ov = self._activeOverlayView()
+        if ov != null:
+            val va = ov.animate()
+            if va != null:
+                va.cancel()
+            self._resetOverlayTransform(ov)
+        self._setMainUiTransform(View.VISIBLE, 0.0f, 0.95f)
+
+    sync fn onPredictiveBackProgress(progress: f32, swipeEdge: i32) -> void:
+        guard not self.disposed and self.hasOpenOverlay() else: return
+        if not self.predictiveActive:
+            self.onPredictiveBackStart()
+        let p = progress
+        if p < 0.0f:
+            p = 0.0f
+        elif p > 1.0f:
+            p = 1.0f
+        val inv = 1.0f - p
+        val ease = 1.0f - (inv * inv)
+        val ov = self._activeOverlayView()
+        if ov != null:
+            ov.setAlpha(1.0f - ease)
+            val s = 1.0f - (0.06f * ease)
+            ov.setScaleX(s)
+            ov.setScaleY(s)
+            val dir = swipeEdge == 1 ? -1.0f : 1.0f
+            ov.setTranslationX(dir * (_WUi.dp(24.0f) as f32) * ease)
+        self._setMainUiTransform(View.VISIBLE, ease, 0.95f + (0.05f * ease))
+
+    sync fn onPredictiveBackCancel() -> void:
+        guard not self.disposed else: return
+        self.predictiveActive = false
+        val ov = self._activeOverlayView()
+        val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+        if ov != null:
+            val va = ov.animate()
+            if va != null:
+                va.alpha(1.0f).scaleX(1.0f).scaleY(1.0f).translationX(0.0f).setDuration(180 as i64).setInterpolator(interp).start()
+        self._setMainUiTransform(View.GONE, 1.0f, 1.0f)
+
+    sync fn onPredictiveBackCommit() -> void:
+        guard not self.disposed else: return
+        self.predictiveActive = false
+        val ov = self._activeOverlayView()
+        if ov != null:
+            val va = ov.animate()
+            if va != null:
+                va.cancel()
+            self._resetOverlayTransform(ov)
+        self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
+        self.handleBackPressed()
+
     sync fn openLocations() -> void:
         guard self.store != null else: return
         self._hideKeyboard()
+        self.predictiveActive = false
         self.searchVisible = false
         self.locVisible = true
         self.store.beginBatch()
@@ -1126,18 +1202,23 @@ class WeatherScreenController:
         self.store.endBatch()
         self._syncCityCards()
         self._warmSavedRegionsInBackground()
+        self._notifyOverlayChanged()
 
     sync fn closeLocations() -> void:
         guard self.store != null else: return
+        self.predictiveActive = false
         self.locVisible = false
         self.store.beginBatch()
         self.store.setBool("locVisible", false)
         self.store.setBool("showMainUi", not self.searchVisible)
         self.store.endBatch()
         self.store.flushNow()
+        self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
+        self._notifyOverlayChanged()
 
     sync fn openSearch() -> void:
         guard self.store != null else: return
+        self.predictiveActive = false
         self.returnToLocsAfterSearch = self.locVisible
         self.locVisible = false
         self.searchVisible = true
@@ -1147,10 +1228,12 @@ class WeatherScreenController:
         self.store.setBool("showMainUi", false)
         self.store.endBatch()
         self._syncSearchResults()
+        self._notifyOverlayChanged()
 
     sync fn closeSearch() -> void:
         guard self.store != null else: return
         self._hideKeyboard()
+        self.predictiveActive = false
         self.searchVisible = false
         if self.returnToLocsAfterSearch:
             self.returnToLocsAfterSearch = false
@@ -1161,9 +1244,12 @@ class WeatherScreenController:
             self.store.setBool("showMainUi", true)
             self.store.endBatch()
             self.store.flushNow()
+            self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
+            self._notifyOverlayChanged()
 
     sync fn _dismissOverlaysToWeather() -> void:
         self.returnToLocsAfterSearch = false
+        self.predictiveActive = false
         self.searchVisible = false
         self.locVisible = false
         self._hideKeyboard()
@@ -1174,6 +1260,8 @@ class WeatherScreenController:
         self.store.setBool("showMainUi", true)
         self.store.endBatch()
         self.store.flushNow()
+        self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
+        self._notifyOverlayChanged()
 
     sync fn _hideKeyboard() -> void:
         guard self.raisinView != null and self.ctx != null else: return
@@ -1249,11 +1337,8 @@ class WeatherScreenController:
             self.mainHandler.post(self.regionWarmedRun)
 
     sync fn onBackgroundRegionWarmed() -> void:
-        if not self.disposed:
-            if self.locVisible:
-                self._syncCityCards()
-            elif self.activeLocsCtrl != null:
-                self.activeLocsCtrl.syncCards()
+        if not self.disposed and self.locVisible:
+            self._syncCityCards()
 
     sync fn loadActiveCity(fetchLive: bool) -> void:
         if self.cities == null or self.cities.size() == 0:
@@ -1406,17 +1491,11 @@ class WeatherScreenController:
                 if not self.handleBackPressed() and self.onBackCb != null:
                     self.onBackCb.run()
             "open_locs":
-                if self.onOpenLocsCb != null:
-                    self.onOpenLocsCb.run()
-                else:
-                    self.openLocations()
+                self.openLocations()
             "close_locs":
                 self.closeLocations()
             "open_search":
-                if self.onOpenSearchCb != null:
-                    self.onOpenSearchCb.run()
-                else:
-                    self.openSearch()
+                self.openSearch()
             "close_search":
                 self.closeSearch()
             "clear_search":
@@ -1510,326 +1589,9 @@ class WeatherScreenController:
         self.veilView = null
         self.onBackCb = null
         self.onTempUpdatedCb = null
-        self.onOpenLocsCb = null
-        self.onOpenSearchCb = null
-        self.activeLocsCtrl = null
+        self.onOverlayChangedCb = null
         self.regionWarmedRun = null
         if self.scope != null:
             self.scope.dispose()
             self.scope = null
 
-class LocationsScreenController:
-    const LOCS_KDL: String = comptime embed("weather_locations.kdl")
-
-    ctx: Context
-    owner: WeatherScreenController
-    scope: RaisinCallbackScope
-    root: FrameLayout = null
-    raisinView: RaisinView = null
-    raisinRc: RaisinRenderContext = null
-    store: RaisinStore = null
-    onCloseCb: Runnable
-    disposed: bool = false
-
-    init(ctx: Context, rp: ResourcesProvider, owner: WeatherScreenController, onCloseCb: Runnable):
-        self.ctx = ctx
-        self.owner = owner
-        self.onCloseCb = onCloseCb
-        self.scope = RaisinCallbackScope()
-        val screen = FrameLayout(ctx)
-        screen.setBackgroundColor(0xFF0E1622 as i32)
-        screen.setClickable(true)
-        self.root = screen
-
-        val bgIv = ImageView(ctx)
-        bgIv.setScaleType(ScaleType.CENTER_CROP)
-        if owner != null and owner.lastPosterPath != null and owner.lastPosterPath.length() > 0:
-            val bmp = _WUi.decodePosterFast(owner.lastPosterPath)
-            if bmp != null:
-                bgIv.setImageBitmap(bmp)
-        screen.addView(bgIv, FrameLp(-1, -1))
-
-        val rc = Raisin.liveGlassContext(RaisinTheme.current(rp), screen, bgIv, WeatherConfig.glassFloat("blur-dp", 11.0f), false, self.scope)
-        self.raisinRc = rc
-
-        val st = Raisin.store()
-        self.store = st
-        st.onEmit(self, "onRaisinEvent")
-
-        val doc = Raisin.parseKdl(LOCS_KDL)
-        val rv = RaisinView.fromKdl(ctx, doc, st, rc)
-        self.raisinView = rv
-        screen.addView(rv.getView(), FrameLp(-1, -1))
-
-        if owner != null:
-            owner.activeLocsCtrl = self
-            self.syncCards()
-            owner._warmSavedRegionsInBackground()
-
-    sync fn getView() -> FrameLayout = self.root
-
-    sync fn syncCards() -> void:
-        guard not self.disposed and self.store != null and self.owner != null else: return
-        self.store.setList("cityCards", self.owner.buildCityCardsList())
-        self.store.flushNow()
-
-    sync fn onRaisinEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
-        guard not self.disposed and eventName != null else: return
-        val payload = arg0 != null ? arg0.asText() : ""
-        when eventName:
-            "close_locs":
-                if self.onCloseCb != null:
-                    self.onCloseCb.run()
-            "pick_city":
-                try:
-                    val idx = java.lang.Integer.parseInt(payload)
-                    if self.owner != null:
-                        self.owner.selectCityByIndex(idx, self.owner.liveMode)
-                    if self.onCloseCb != null:
-                        self.onCloseCb.run()
-                catch _e:
-                    return
-            "del_city":
-                try:
-                    if self.owner != null:
-                        self.owner.deleteCityAt(java.lang.Integer.parseInt(payload))
-                catch _e:
-                    return
-            else -> val _ = 0
-
-    sync fn dispose() -> void:
-        self.disposed = true
-        if self.owner != null and self.owner.activeLocsCtrl == self:
-            self.owner.activeLocsCtrl = null
-        if self.raisinView != null:
-            self.raisinView.dispose()
-            self.raisinView = null
-        self.raisinRc = null
-        self.store = null
-        if self.root != null:
-            self.root.removeAllViews()
-            self.root = null
-        self.owner = null
-        self.onCloseCb = null
-        if self.scope != null:
-            self.scope.dispose()
-            self.scope = null
-
-class _SearchPageJob:
-    ctrl: SearchScreenController
-    kind: i32
-    gen: i32
-    query: String
-    results: ArrayList
-
-    init(ctrl: SearchScreenController, kind: i32, gen: i32, query: String = "", results: ArrayList = null):
-        self.ctrl = ctrl
-        self.kind = kind
-        self.gen = gen
-        self.query = query
-        self.results = results
-
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed else: return null
-        when self.kind:
-            1 -> self.ctrl.triggerSearchNow(self.gen, self.query)
-            2:
-                val list = WeatherApi.searchCitiesSync(self.query)
-                self.ctrl.deliverSearchResults(self.gen, self.query, list)
-            3 -> self.ctrl.applySearchResultsOnUi(self.gen, self.query, self.results)
-            else -> return null
-        return null
-
-class SearchScreenController:
-    const SEARCH_KDL: String = comptime embed("weather_search.kdl")
-
-    ctx: Context
-    owner: WeatherScreenController
-    scope: RaisinCallbackScope
-    root: FrameLayout = null
-    raisinView: RaisinView = null
-    raisinRc: RaisinRenderContext = null
-    store: RaisinStore = null
-    mainHandler: Handler
-    executor: ExecutorService
-    searchResults: ArrayList
-    searchGen: i32 = 0
-    accentHex: String
-    onCloseCb: Runnable
-    disposed: bool = false
-
-    init(ctx: Context, rp: ResourcesProvider, owner: WeatherScreenController, onCloseCb: Runnable):
-        self.ctx = ctx
-        self.owner = owner
-        self.onCloseCb = onCloseCb
-        self.scope = RaisinCallbackScope()
-        self.mainHandler = Handler(Looper.getMainLooper())
-        self.executor = Executors.newSingleThreadExecutor()
-        self.searchResults = ArrayList()
-        self.accentHex = _WUi.themeAccentHex(rp)
-
-        val screen = FrameLayout(ctx)
-        screen.setBackgroundColor(0xFF0E1622 as i32)
-        screen.setClickable(true)
-        self.root = screen
-
-        val bgIv = ImageView(ctx)
-        bgIv.setScaleType(ScaleType.CENTER_CROP)
-        if owner != null and owner.lastPosterPath != null and owner.lastPosterPath.length() > 0:
-            val bmp = _WUi.decodePosterFast(owner.lastPosterPath)
-            if bmp != null:
-                bgIv.setImageBitmap(bmp)
-        screen.addView(bgIv, FrameLp(-1, -1))
-
-        val rc = Raisin.liveGlassContext(RaisinTheme.current(rp), screen, bgIv, WeatherConfig.glassFloat("blur-dp", 11.0f), false, self.scope)
-        self.raisinRc = rc
-
-        val st = Raisin.store()
-        self.store = st
-        st.onEmit(self, "onRaisinEvent")
-
-        val doc = Raisin.parseKdl(SEARCH_KDL)
-        val rv = RaisinView.fromKdl(ctx, doc, st, rc)
-        self.raisinView = rv
-        screen.addView(rv.getView(), FrameLp(-1, -1))
-
-        if owner != null:
-            st.beginBatch()
-            st.setList("quickRow1", owner._buildQuickRows(1))
-            st.setList("quickRow2", owner._buildQuickRows(2))
-            st.endBatch()
-        self._syncSearchResults()
-
-    sync fn getView() -> FrameLayout = self.root
-
-    sync fn hideKeyboard() -> void:
-        guard self.raisinView != null and self.ctx != null else: return
-        val ed = self.raisinView.findById("searchInput") as? EditText
-        guard ed != null else: return
-        try:
-            val imm = self.ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            if imm != null:
-                imm.hideSoftInputFromWindow(ed.getWindowToken(), 0)
-        catch _e:
-            return
-
-    sync fn _syncSearchResults() -> void:
-        guard self.store != null else: return
-        val hasRes = self.searchResults != null and self.searchResults.size() > 0
-        val out = ArrayList()
-        if hasRes:
-            for i in 0..self.searchResults.size():
-                val res = self.searchResults.get(i) as? WeatherCity
-                if res == null:
-                    continue
-                val alreadySaved = self.owner != null and self.owner._findCityIndex(res) >= 0
-                val sub = res.subtitle()
-                val coords = f"{WeatherStore.formatCoord(res.lat)}, {WeatherStore.formatCoord(res.lon)}"
-                val coordLine = sub.length() > 0 ? f"{sub} · {coords}" : coords
-                val rec = RaisinRecord.create().putString("name", res.name).putString("coordLine", coordLine).putString("actionText", alreadySaved ? "Открыть" : "+ Добавить").putString("actionBg", alreadySaved ? "#28FFFFFF" : self.accentHex)
-                out.add(RaisinValue.ofRecord(rec))
-        val q = self.store.getString("searchQuery", "").trim()
-        val emptyMsg = q.length() < 2 ? "Начните вводить название города для поиска через Open-Meteo Geocoding API." : f"По запросу «{q}» ничего не найдено."
-        self.store.beginBatch()
-        self.store.setBool("hasSearchResults", hasRes)
-        self.store.setString("searchEmptyMsg", emptyMsg)
-        self.store.setList("searchResults", out)
-        self.store.endBatch()
-        self.store.flushNow()
-
-    sync fn triggerSearchNow(gen: i32, query: String) -> void:
-        guard not self.disposed and gen == self.searchGen and self.executor != null and self.store != null else: return
-        self.store.setString("searchStatus", f"ПОИСК «{query}»...")
-        self.store.flushNow()
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _SearchPageJob(self, 2, gen, query), "onRun", self.scope, false) as? Runnable
-        if r != null:
-            try:
-                self.executor.execute(r)
-            catch _e:
-                return
-
-    sync fn deliverSearchResults(gen: i32, query: String, results: ArrayList) -> void:
-        guard not self.disposed and self.mainHandler != null else: return
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _SearchPageJob(self, 3, gen, query, results), "onRun", self.scope, false) as? Runnable
-        if r != null:
-            self.mainHandler.post(r)
-
-    sync fn applySearchResultsOnUi(gen: i32, query: String, results: ArrayList) -> void:
-        guard not self.disposed and gen == self.searchGen and self.store != null else: return
-        self.searchResults = results != null ? results : ArrayList()
-        self.store.setString("searchStatus", f"НАЙДЕНО: {self.searchResults.size()}")
-        self._syncSearchResults()
-
-    sync fn onRaisinEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
-        guard not self.disposed and eventName != null else: return
-        val payload = arg0 != null ? arg0.asText() : ""
-        when eventName:
-            "close_search":
-                self.hideKeyboard()
-                if self.onCloseCb != null:
-                    self.onCloseCb.run()
-            "clear_search":
-                self.searchGen += 1
-                self.searchResults = ArrayList()
-                if self.store != null:
-                    self.store.beginBatch()
-                    self.store.setString("searchQuery", "")
-                    self.store.setString("searchStatus", "РЕЗУЛЬТАТЫ ПОИСКА")
-                    self.store.endBatch()
-                self._syncSearchResults()
-            "search_changed":
-                val q = payload.trim()
-                self.searchGen += 1
-                if q.length() < 2:
-                    self.searchResults = ArrayList()
-                    if self.store != null:
-                        self.store.setString("searchStatus", "РЕЗУЛЬТАТЫ ПОИСКА")
-                    self._syncSearchResults()
-                    return
-                val r = RaisinCallbacks.makeProxy(Runnable.class, _SearchPageJob(self, 1, self.searchGen, q), "onRun", self.scope, false) as? Runnable
-                if r != null and self.mainHandler != null:
-                    self.mainHandler.postDelayed(r, 320 as i64)
-            "add_res":
-                try:
-                    val idx = java.lang.Integer.parseInt(payload)
-                    if self.searchResults != null and idx >= 0 and idx < self.searchResults.size():
-                        self.hideKeyboard()
-                        if self.owner != null:
-                            self.owner.selectSearchResult(self.searchResults.get(idx) as? WeatherCity, self.owner.liveMode, null)
-                        if self.onCloseCb != null:
-                            self.onCloseCb.run()
-                catch _e:
-                    return
-            "quick":
-                self.hideKeyboard()
-                if self.owner != null:
-                    self.owner.selectSearchResult(WeatherConfig.resolveQuickCity(payload), self.owner.liveMode, null)
-                if self.onCloseCb != null:
-                    self.onCloseCb.run()
-            else -> val _ = 0
-
-    sync fn dispose() -> void:
-        self.disposed = true
-        self.hideKeyboard()
-        if self.mainHandler != null:
-            self.mainHandler.removeCallbacksAndMessages(null)
-            self.mainHandler = null
-        if self.executor != null:
-            try:
-                self.executor.shutdownNow()
-            catch _ex:
-                self.executor = null
-            self.executor = null
-        if self.raisinView != null:
-            self.raisinView.dispose()
-            self.raisinView = null
-        self.raisinRc = null
-        self.store = null
-        if self.root != null:
-            self.root.removeAllViews()
-            self.root = null
-        self.owner = null
-        self.onCloseCb = null
-        if self.scope != null:
-            self.scope.dispose()
-            self.scope = null
