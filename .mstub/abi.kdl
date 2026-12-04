@@ -1,4 +1,4 @@
-manda-stub version=3 package="grapesnt/raisin" {
+manda-stub version=3 package="grapes-t/raisin" {
     class "org/grapesnt/raisin/KdlNode" super="java/lang/Object" {
         field "args" "Ljava/util/ArrayList;"
         field "children" "Ljava/util/ArrayList;"

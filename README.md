@@ -1,20 +1,68 @@
-# Raisin (`package "grapesnt/raisin"`, `org.grapesnt.raisin`)
+# Raisin (`package "grapes-t/raisin"`, `org.grapesnt.raisin`)
 
 Декларативный UI-фреймворк для Android и плагинов **exteraGram / Telegram** на языке **GrapeLang (MandaLang)**.
 
 Компилируется напрямую в Dalvik DEX (`manda.kdl` + `.mstub/abi.kdl`) с кросс-модульным DCE, zero-comment кодом и нулём предупреждений JADX.
 
-## Подключение
+## Быстрый старт (новый плагин с GitHub)
 
-```powershell
-manda add --name grapesnt/raisin --path ../..
+1. Создай `manda.kdl` в корне плагина (укажи путь к `exteragram.mstub`):
+
+```kdl
+project "MyPlugin" version="0.1.0" {
+    sources "src"
+    stubs "E:/MandaLang/stubs/exteragram.mstub"
+    output "dist/plugin.dex"
+    contracts "guard"
+}
 ```
 
-Импорт в `.manda`:
+2. Подключи `Raisin` с GitHub (тег `v0.1.0`):
+
+```cmd
+manda add github.com/GrapeS-T/Raisin#v0.1.0
+```
+
+Либо локально (если репозиторий клонирован рядом):
+
+```cmd
+manda add --path ../Raisin
+```
+
+3. Напиши модуль плагина в `src/plugin.manda` без Java-импортов через `$`:
 
 ```manda
-from org.grapesnt.raisin import Raisin, RaisinHost, RaisinSurface
+module MyPlugin alias org.grapesnt.myplugin
+
+import android.content.Context
+from org.grapesnt.raisin import Raisin, RaisinKdl, RaisinStore, KdlNode
+
+object MyPluginBridge:
+    const CFG: String = "plugin title=\"My Raisin Plugin\""
+
+    static sync fn openSheet(ctx: Context) -> Object:
+        val nodes = RaisinKdl.parse(CFG)
+        val first = (nodes != null and nodes.size() > 0) ? (nodes.get(0) as? KdlNode) : null
+        val title = first != null ? first.propStr("title", "Raisin") : "Raisin"
+
+        val store: RaisinStore = Raisin.store()
+        store.setBool("glass", true)
+        store.setInt("count", 1)
+
+        val kdl = "vstack spacing=12 padding=16 { glass-card radius=20 preset=\"sheet\" { text \"Raisin Blur3\" size=18 bold=#true }; section \"Настройки\" { tg-switch-row \"Liquid Glass\" bind=\"glass\" divider=#true; tg-setting-row \"Кликов\" \"$count\" divider=#false onTap=\"inc:count\" }; button \"Добавить\" filled=#true badge=\"$count\" onTap=\"inc:count\" }"
+        val view = Raisin.mountKdl(ctx, kdl, null, store, true)
+        return Raisin.showSheet(ctx, view, null, title)
 ```
+
+4. Проверь и собери `.dex`:
+
+```cmd
+manda verify
+manda check
+manda build
+```
+
+Для загрузки собранного `.dex` из Python/Elyx-плагина используй [raisin_loader.py](./python/raisin_loader.py) (`InMemoryDexClassLoader`, без MVEL2).
 
 ## Состав фреймворка (`src/`)
 
@@ -27,8 +75,8 @@ from org.grapesnt.raisin import Raisin, RaisinHost, RaisinSurface
 | `raisin_telegram_views.manda` | Фабрика и in-place патчер нативных виджетов Telegram / exteraGram |
 | `raisin_reconciler.manda` | Keyed-диффинг и `updateColors()` без повторного layout |
 | `raisin_animations.manda` | `RaisinAnim` (`SpringAnimation` + `Material3Tokens` + hardware-layer `popIn`/`popOut`) |
-| `raisin_callbacks.manda` | `RaisinCallbackScope` и `makeProxy` поверх `MandaBridge.createProxy` |
-| `raisin_kdl.manda` | Парсер и компилятор KDL 2.0 (`RaisinKdl`, `KdlParser`, `KdlNode`) |
+| `raisin_callbacks.manda` / `raisin_callback_scope.manda` | `RaisinCallbacks` и `RaisinCallbackScope` поверх `MandaBridge.createProxy` |
+| `raisin_kdl.manda` / `raisin_kdl_node.manda` | Парсер и компилятор KDL 2.0 (`RaisinKdl`, `KdlNode`) |
 | `raisin_dsl.manda` | Лексер, парсер и рантайм `.raisin` DSL (`RaisinDocument`) |
 | `raisin_state.manda` | Реактивное хранилище `RaisinStore` (слоты, батчинг, таймеры, события) |
 | `raisin_theme.manda` | `RaisinTheme` резолвер токенов `Theme.getColor` / `ExteraConfig` |
@@ -42,6 +90,8 @@ from org.grapesnt.raisin import Raisin, RaisinHost, RaisinSurface
 - [`examples/extera_weather`](./examples/extera_weather) — Исходники, конфиг `weather_config.kdl` и сборка `.elyx` плагина **ExteraWeather**.
 
 ## Сборка фреймворка
+
+При необходимости задай путь к стабу через `RAISIN_STUB` (по умолчанию `../stubs/exteragram.mstub`) и к компилятору через `MANDA_BIN`.
 
 Windows:
 ```cmd

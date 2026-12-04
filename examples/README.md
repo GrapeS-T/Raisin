@@ -1,6 +1,6 @@
 # Raisin Examples
 
-Примеры на базе фреймворка **Raisin (`grapesnt/raisin`, `org.grapesnt.raisin`)**:
+Примеры на базе фреймворка **Raisin (`grapes-t/raisin`, `org.grapesnt.raisin`)**:
 
 | Пример | Описание |
 |---|---|

@@ -3,5 +3,5 @@ project "ExteraWeather" version="1.0.0" {
     stubs "../../../stubs/exteragram.mstub"
     output "ExteraWeather/res/dex/classes.dex"
     contracts "guard"
-    dep "grapesnt/raisin" path="../.."
+    dep "grapes-t/raisin" path="../.."
 }
