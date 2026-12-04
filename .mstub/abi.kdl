@@ -27,11 +27,11 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "avatar" "(Ljava/lang/String;JF)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "avatarPeer" "(Ljava/lang/Object;F)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "button" "(Ljava/lang/String;Ljava/lang/String;Z)Lorg/grapesnt/raisin/RaisinNode;" static=#true
+        method "cancelWarmup" "()V" static=#true
         method "card" "(F)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "chatSnapshotContext" "(Lorg/telegram/ui/ChatActivity;F)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
         method "checkbox" "(ZLjava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "circle" "(Ljava/lang/String;F)Lorg/grapesnt/raisin/RaisinNode;" static=#true
-        method "compile" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;" static=#true
         method "confirm" "(Landroid/content/Context;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;)Lorg/telegram/ui/ActionBar/AlertDialog;" static=#true
         method "customView" "(Landroid/view/View;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "divider" "()Lorg/grapesnt/raisin/RaisinNode;" static=#true
@@ -53,7 +53,6 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "menu" "(Lorg/telegram/ui/ActionBar/BaseFragment;Landroid/view/View;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinOverlays$RaisinMenu;" static=#true
         method "menuIn" "(Landroid/view/ViewGroup;Landroid/view/View;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinOverlays$RaisinMenu;" static=#true
         method "mountBuilder" "(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Lorg/grapesnt/raisin/RaisinStore;Z)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
-        method "mountDocument" "(Landroid/content/Context;Ljava/lang/String;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
         method "mountKdl" "(Landroid/content/Context;Ljava/lang/String;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Lorg/grapesnt/raisin/RaisinStore;Z)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
         method "nativeActionBar" "(Landroid/content/Context;Ljava/lang/String;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Z)Lorg/telegram/ui/ActionBar/ActionBar;" static=#true
         method "parseKdl" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinKdl$KdlCompiledDocument;" static=#true
@@ -104,6 +103,8 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "toastSuccess" "(Lorg/telegram/ui/ActionBar/BaseFragment;Ljava/lang/String;)Lorg/telegram/ui/Components/Bulletin;" static=#true
         method "toggle" "(ZLjava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "vstack" "(F)Lorg/grapesnt/raisin/RaisinNode;" static=#true
+        method "warmupIdle" "(Landroid/content/Context;Ljava/lang/Runnable;Z)Z" static=#true
+        method "warmupStats" "()Ljava/lang/String;" static=#true
         method "wavySeekBar" "(FZLjava/lang/String;Z)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "zstack" "()Lorg/grapesnt/raisin/RaisinNode;" static=#true
     }
@@ -132,6 +133,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "playEnter" "(Landroid/view/View;Ljava/lang/String;JLjava/lang/String;I)V" static=#true
         method "popIn" "(Landroid/view/View;FFFFJLorg/grapesnt/raisin/RaisinCallbackScope;)V" static=#true
         method "popOut" "(Landroid/view/View;FFJLjava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinCallbackScope;)V" static=#true
+        method "popOutWithCallback" "(Landroid/view/View;FFJLjava/lang/Runnable;Lorg/grapesnt/raisin/RaisinCallbackScope;)V" static=#true
         method "shakeError" "(Landroid/view/View;F)V" static=#true
         method "springAlpha" "(Landroid/view/View;F)Landroidx/dynamicanimation/animation/SpringAnimation;" static=#true
         method "springProperty" "(Landroid/view/View;Landroidx/dynamicanimation/animation/DynamicAnimation$ViewProperty;IFFFF)Landroidx/dynamicanimation/animation/SpringAnimation;" static=#true
@@ -148,35 +150,46 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "view" "Landroid/view/View;"
         method "<init>" "(Landroid/view/View;ILjava/lang/String;)V"
         method "execute" "()V"
-        method "onRun" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "run" "()V"
         method "toRunnable" "()Ljava/lang/Runnable;"
     }
     class "org/grapesnt/raisin/RaisinCallbackScope" super="java/lang/Object" {
         field "active" "Z"
-        field "tokens" "Ljava/util/concurrent/CopyOnWriteArrayList;"
+        field "disposers" "Ljava/util/concurrent/CopyOnWriteArrayList;"
         method "<init>" "()V"
         method "dispose" "()V"
-        method "track" "(Ljava/lang/String;)V"
+        method "isActive" "()Z"
+        method "onDispose" "(Ljava/lang/Runnable;)V"
     }
     class "org/grapesnt/raisin/RaisinCallbacks" super="java/lang/Object" {
-        field "externalProxyFactory" "Ljava/lang/Object;" static=#true
-        field "nextToken" "Ljava/util/concurrent/atomic/AtomicInteger;" static=#true
-        field "oneShotMap" "Ljava/util/concurrent/ConcurrentHashMap;" static=#true
-        field "targets" "Ljava/util/concurrent/ConcurrentHashMap;" static=#true
-        method "allocateToken" "(Ljava/lang/Object;Z)Ljava/lang/String;" static=#true
         method "clearAll" "()V" static=#true
-        method "dispatchToken" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;" static=#true
         method "makeAnimatorEndListener" "(Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinCallbackScope;)Landroid/animation/Animator$AnimatorListener;" static=#true
-        method "makeOneShot" "(Ljava/lang/Class;Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinCallbackScope;)Ljava/lang/Object;" static=#true
-        method "makeProxy" "(Ljava/lang/Class;Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinCallbackScope;Z)Ljava/lang/Object;" static=#true
-        method "releaseToken" "(Ljava/lang/String;)V" static=#true
-        method "setExternalProxyFactory" "(Ljava/lang/Object;)V" static=#true
+        method "onAnimatorEnd" "(Ljava/lang/Runnable;Lorg/grapesnt/raisin/RaisinCallbackScope;)Landroid/animation/Animator$AnimatorListener;" static=#true
     }
-    class "org/grapesnt/raisin/RaisinCallbacks$RaisinBoundTarget" super="java/lang/Object" {
+    class "org/grapesnt/raisin/RaisinCallbacks$RaisinAnimatorEndListener" super="java/lang/Object" {
+        field "fired" "Z"
         field "methodName" "Ljava/lang/String;"
-        field "token" "Ljava/lang/String;"
-        method "<init>" "(Ljava/lang/String;Ljava/lang/String;)V"
-        method "invoke" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        field "onEnd" "Ljava/lang/Runnable;"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
+        field "target" "Ljava/lang/Object;"
+        method "<init>" "(Ljava/lang/Runnable;Lorg/grapesnt/raisin/RaisinCallbackScope;Ljava/lang/Object;Ljava/lang/String;)V"
+        method "fireOnce" "(Ljava/lang/String;Landroid/animation/Animator;)V"
+        method "onAnimationCancel" "(Landroid/animation/Animator;)V"
+        method "onAnimationEnd" "(Landroid/animation/Animator;)V"
+        method "onAnimationRepeat" "(Landroid/animation/Animator;)V"
+        method "onAnimationStart" "(Landroid/animation/Animator;)V"
+    }
+    class "org/grapesnt/raisin/RaisinCallbacks$RaisinEventListener" super="java/lang/Object" {
+        method "onEvent" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinValue;Lorg/grapesnt/raisin/RaisinValue;)V"
+    }
+    class "org/grapesnt/raisin/RaisinCallbacks$RaisinRenderListener" super="java/lang/Object" {
+        method "onRender" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/util/ArrayList;Ljava/lang/Object;)V"
+    }
+    class "org/grapesnt/raisin/RaisinCallbacks$RaisinTimerCallback" super="java/lang/Object" {
+        method "onTimer" "(Ljava/lang/String;)V"
+    }
+    class "org/grapesnt/raisin/RaisinCallbacks$RaisinTreeBuilder" super="java/lang/Object" {
+        method "build" "(Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinNode;"
     }
     class "org/grapesnt/raisin/RaisinDebug" super="java/lang/Object" {
         field "enabled" "Z" static=#true
@@ -249,92 +262,6 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "reset" "()V" static=#true
         method "summary" "()Ljava/lang/String;" static=#true
     }
-    class "org/grapesnt/raisin/RaisinDsl$RaisinDocument" super="java/lang/Object" {
-        field "parseError" "Ljava/lang/String;"
-        field "rootTokenStart" "I"
-        field "source" "Ljava/lang/String;"
-        field "stateInitKeys" "Ljava/util/ArrayList;"
-        field "stateInitVals" "Ljava/util/ArrayList;"
-        field "tokens" "Ljava/util/ArrayList;"
-        method "<init>" "(Ljava/lang/String;)V"
-        method "compile" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;" static=#true
-        method "evaluate" "(Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinNode;"
-        method "initStore" "(Lorg/grapesnt/raisin/RaisinStore;)V"
-        method "runActionScript" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinValue;)V" static=#true
-    }
-    class "org/grapesnt/raisin/RaisinDsl$RaisinDslRunner" super="java/lang/Object" {
-        field "doc" "Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;"
-        field "idx" "I"
-        field "locals" "Ljava/util/HashMap;"
-        field "store" "Lorg/grapesnt/raisin/RaisinStore;"
-        field "tokens" "Ljava/util/ArrayList;"
-        method "<init>" "(Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;Lorg/grapesnt/raisin/RaisinStore;)V"
-        method "advance" "()Lorg/grapesnt/raisin/RaisinDsl$RaisinTok;"
-        method "applyCtorArg" "(Lorg/grapesnt/raisin/RaisinNode;Ljava/lang/String;ILorg/grapesnt/raisin/RaisinValue;)V"
-        method "applyModifier" "(Lorg/grapesnt/raisin/RaisinNode;Ljava/lang/String;)V"
-        method "captureBlockSource" "()Ljava/lang/String;"
-        method "cur" "()Lorg/grapesnt/raisin/RaisinDsl$RaisinTok;"
-        method "evalAdd" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalAnd" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalBuiltin" "(Ljava/lang/String;Ljava/util/ArrayList;)Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalEq" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalExpr" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalMul" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalOr" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalPostfix" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalPrimary" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalRel" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "evalRoot" "()Lorg/grapesnt/raisin/RaisinNode;"
-        method "evalUnary" "()Lorg/grapesnt/raisin/RaisinValue;"
-        method "execActionStmt" "()V"
-        method "execBlockBody" "(Z)V"
-        method "findNamed" "(Ljava/util/ArrayList;Ljava/util/ArrayList;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinValue;"
-        method "interpolateString" "(Ljava/lang/String;)Ljava/lang/String;"
-        method "matchIdent" "(Ljava/lang/String;)Z"
-        method "matchKind" "(I)Z"
-        method "matchOp" "(Ljava/lang/String;)Z"
-        method "parseHeader" "()V"
-        method "parseViewBlockInto" "(Ljava/util/ArrayList;)V"
-        method "parseViewItemInto" "(Ljava/util/ArrayList;)V"
-        method "parseViewNode" "()Lorg/grapesnt/raisin/RaisinNode;"
-        method "peekAt" "(I)Lorg/grapesnt/raisin/RaisinDsl$RaisinTok;"
-        method "skipBalancedBraces" "()V"
-    }
-    class "org/grapesnt/raisin/RaisinDsl$RaisinLexer" super="java/lang/Object" {
-        field "len" "I"
-        field "pos" "I"
-        field "src" "Ljava/lang/String;"
-        method "<init>" "(Ljava/lang/String;)V"
-        method "isDigit" "(I)Z"
-        method "isIdentPart" "(I)Z"
-        method "isIdentStart" "(I)Z"
-        method "peek" "(I)I"
-        method "run" "()Ljava/util/ArrayList;"
-        method "tokenize" "(Ljava/lang/String;)Ljava/util/ArrayList;" static=#true
-    }
-    class "org/grapesnt/raisin/RaisinDsl$RaisinTok" super="java/lang/Object" {
-        field "COLON" "I" static=#true
-        field "COMMA" "I" static=#true
-        field "DOLLAR" "I" static=#true
-        field "DOT" "I" static=#true
-        field "EOF" "I" static=#true
-        field "IDENT" "I" static=#true
-        field "LBRACE" "I" static=#true
-        field "LBRACKET" "I" static=#true
-        field "LPAREN" "I" static=#true
-        field "NUMBER" "I" static=#true
-        field "OP" "I" static=#true
-        field "QUESTION" "I" static=#true
-        field "RBRACE" "I" static=#true
-        field "RBRACKET" "I" static=#true
-        field "RPAREN" "I" static=#true
-        field "SEMI" "I" static=#true
-        field "STRING" "I" static=#true
-        field "kind" "I"
-        field "pos" "I"
-        field "text" "Ljava/lang/String;"
-        method "<init>" "(ILjava/lang/String;I)V"
-    }
     class "org/grapesnt/raisin/RaisinHost$RaisinAnchoredPopup" super="java/lang/Object" {
         field "bubbleWrap" "Landroid/widget/FrameLayout;"
         field "dismissing" "Z"
@@ -364,11 +291,17 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "createActionBar" "(Landroid/content/Context;Ljava/lang/String;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Z)Lorg/telegram/ui/ActionBar/ActionBar;" static=#true
     }
     class "org/grapesnt/raisin/RaisinHost$RaisinNavPopFinishTag" super="java/lang/Object" {
+        field "done" "Z"
         field "parent" "Landroid/widget/FrameLayout;"
         field "removingRaisin" "Lorg/grapesnt/raisin/RaisinHost$RaisinView;"
         field "removingView" "Landroid/view/View;"
-        method "<init>" "(Landroid/widget/FrameLayout;Landroid/view/View;Lorg/grapesnt/raisin/RaisinHost$RaisinView;)V"
-        method "onAnim" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
+        method "<init>" "(Landroid/widget/FrameLayout;Landroid/view/View;Lorg/grapesnt/raisin/RaisinHost$RaisinView;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "finishOnce" "()V"
+        method "onAnimationCancel" "(Landroid/animation/Animator;)V"
+        method "onAnimationEnd" "(Landroid/animation/Animator;)V"
+        method "onAnimationRepeat" "(Landroid/animation/Animator;)V"
+        method "onAnimationStart" "(Landroid/animation/Animator;)V"
     }
     class "org/grapesnt/raisin/RaisinHost$RaisinNavigator" super="java/lang/Object" {
         field "actionBar" "Lorg/telegram/ui/ActionBar/ActionBar;"
@@ -398,7 +331,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "dismiss" "()V"
         method "getBulletinFactory" "()Lorg/telegram/ui/Components/BulletinFactory;"
         method "getOverlayContainer" "()Landroid/view/ViewGroup;"
-        method "onSheetDismiss" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "onSheetDismiss" "()V"
         method "show" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinHost$RaisinView;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Ljava/lang/String;ZI)Lorg/grapesnt/raisin/RaisinHost$RaisinSheetHost;" static=#true
         method "showCustomView" "(Landroid/content/Context;Landroid/view/View;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Ljava/lang/String;Z)Lorg/grapesnt/raisin/RaisinHost$RaisinSheetHost;" static=#true
         method "showNavigator" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinHost$RaisinNavigator;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Z)Lorg/grapesnt/raisin/RaisinHost$RaisinSheetHost;" static=#true
@@ -409,21 +342,21 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "container" "Landroid/widget/FrameLayout;"
         field "ctx" "Landroid/content/Context;"
         field "disposed" "Z"
-        field "document" "Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;"
         field "kdlDocument" "Lorg/grapesnt/raisin/RaisinKdl$KdlCompiledDocument;"
         field "mountedRoot" "Landroid/view/View;"
         field "rc" "Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;"
         field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
+        field "treeBuilder" "Lorg/grapesnt/raisin/RaisinCallbacks$RaisinTreeBuilder;"
         field "wrapContent" "Z"
-        method "<init>" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinKdl$KdlCompiledDocument;Z)V"
+        method "<init>" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinKdl$KdlCompiledDocument;ZLorg/grapesnt/raisin/RaisinCallbacks$RaisinTreeBuilder;)V"
         method "dispose" "()V"
         method "findById" "(Ljava/lang/String;)Landroid/view/View;"
         method "fromBuilder" "(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
-        method "fromDocument" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinDsl$RaisinDocument;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
         method "fromKdl" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinKdl$KdlCompiledDocument;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
+        method "fromTreeBuilder" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinCallbacks$RaisinTreeBuilder;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)Lorg/grapesnt/raisin/RaisinHost$RaisinView;" static=#true
         method "getView" "()Landroid/widget/FrameLayout;"
-        method "onStoreRender" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/util/ArrayList;Ljava/lang/Object;)V"
+        method "onRender" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/util/ArrayList;Ljava/lang/Object;)V"
         method "registerSlot" "(Ljava/lang/String;Landroid/view/View;)Lorg/grapesnt/raisin/RaisinHost$RaisinView;"
         method "renderNow" "(ZJ)V"
         method "setWrapContent" "(Z)Lorg/grapesnt/raisin/RaisinHost$RaisinView;"
@@ -729,26 +662,29 @@ manda-stub version=3 package="grapes-t/raisin" {
     }
     class "org/grapesnt/raisin/RaisinOverlays$RaisinOverlayChoiceTag" super="java/lang/Object" {
         field "eventName" "Ljava/lang/String;"
+        field "fired" "Z"
         field "payload" "Ljava/lang/String;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
         method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;Ljava/lang/String;)V"
-        method "onAlertButton" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onMultiSelect" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onPopupItem" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "onClick" "(I)V"
+        method "onClick" "(Lorg/telegram/ui/ActionBar/AlertDialog;I)V"
+        method "onClick" "([Z)V"
     }
     class "org/grapesnt/raisin/RaisinOverlays$RaisinOverlayRunnable" super="java/lang/Object" {
         field "eventName" "Ljava/lang/String;"
+        field "fired" "Z"
         field "methodName" "Ljava/lang/String;"
         field "payload" "Ljava/lang/String;"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
         field "target" "Ljava/lang/Object;"
-        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)V"
-        method "onRun" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "run" "()V"
     }
     class "org/grapesnt/raisin/RaisinReconciler" super="java/lang/Object" {
         field "TAG_MOUNTED" "I" static=#true
         method "applyChildLayoutParamsIfNeeded" "(Landroid/view/View;Lorg/grapesnt/raisin/RaisinNode;ZZZII)V" static=#true
-        method "buildChildLayoutParams" "(Lorg/grapesnt/raisin/RaisinNode;ZZZII)Landroid/view/ViewGroup$LayoutParams;" static=#true
+        method "buildChildLayoutParams" "(Landroid/view/ViewGroup$LayoutParams;Lorg/grapesnt/raisin/RaisinNode;ZZZII)Landroid/view/ViewGroup$LayoutParams;" static=#true
         method "computeLayoutHash" "(Lorg/grapesnt/raisin/RaisinNode;ZZZII)J" static=#true
         method "findById" "(Landroid/view/View;Ljava/lang/String;)Landroid/view/View;" static=#true
         method "getMeta" "(Landroid/view/View;)Lorg/grapesnt/raisin/RaisinReconciler$RaisinMountedMeta;" static=#true
@@ -787,9 +723,12 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "slotVersions" "Ljava/util/HashMap;"
         field "slots" "Ljava/util/HashMap;"
         field "throttleMap" "Ljava/util/HashMap;"
+        field "typedEventListeners" "Ljava/util/ArrayList;"
+        field "typedRenderListeners" "Ljava/util/ArrayList;"
         field "version" "I"
         method "<init>" "()V"
         method "after" "(ILjava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinStore$RaisinTimerHandle;"
+        method "afterCallback" "(ILorg/grapesnt/raisin/RaisinCallbacks$RaisinTimerCallback;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinStore$RaisinTimerHandle;"
         method "animateNext" "(IZ)V"
         method "beginBatch" "()V"
         method "cancelAllTimers" "()V"
@@ -800,6 +739,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "emit" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinValue;Lorg/grapesnt/raisin/RaisinValue;)V"
         method "endBatch" "()V"
         method "every" "(ILjava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinStore$RaisinTimerHandle;"
+        method "everyCallback" "(ILorg/grapesnt/raisin/RaisinCallbacks$RaisinTimerCallback;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinStore$RaisinTimerHandle;"
         method "flushNow" "()V"
         method "get" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinValue;"
         method "getBool" "(Ljava/lang/String;Z)Z"
@@ -809,8 +749,9 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "has" "(Ljava/lang/String;)Z"
         method "increment" "(Ljava/lang/String;I)I"
         method "onEmit" "(Ljava/lang/Object;Ljava/lang/String;)V"
-        method "onFlushRunnable" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "onEvent" "(Lorg/grapesnt/raisin/RaisinCallbacks$RaisinEventListener;)V"
         method "onRender" "(Ljava/lang/Object;Ljava/lang/String;)V"
+        method "onRenderListener" "(Lorg/grapesnt/raisin/RaisinCallbacks$RaisinRenderListener;)V"
         method "scheduleFlush" "()V"
         method "set" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinValue;)Z"
         method "setBool" "(Ljava/lang/String;Z)Z"
@@ -835,18 +776,18 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "<init>" "(Ljava/lang/Object;Ljava/lang/String;)V"
     }
     class "org/grapesnt/raisin/RaisinStore$RaisinTimerHandle" super="java/lang/Object" {
+        field "callback" "Lorg/grapesnt/raisin/RaisinCallbacks$RaisinTimerCallback;"
         field "cancelled" "Z"
         field "id" "I"
         field "intervalMs" "J"
         field "key" "Ljava/lang/String;"
         field "methodName" "Ljava/lang/String;"
         field "repeating" "Z"
-        field "runnable" "Ljava/lang/Runnable;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
         field "target" "Ljava/lang/Object;"
-        method "<init>" "(ILorg/grapesnt/raisin/RaisinStore;Ljava/lang/Object;Ljava/lang/String;ZJLjava/lang/String;)V"
+        method "<init>" "(ILorg/grapesnt/raisin/RaisinStore;Ljava/lang/Object;Ljava/lang/String;ZJLjava/lang/String;Lorg/grapesnt/raisin/RaisinCallbacks$RaisinTimerCallback;)V"
         method "cancel" "()V"
-        method "onFire" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "run" "()V"
     }
     class "org/grapesnt/raisin/RaisinStyle" super="java/lang/Object" {
         field "ALIGN_CENTER" "I" static=#true
@@ -970,6 +911,7 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "externalBitmapBlurMethod" "Ljava/lang/String;"
         field "externalBitmapBlurTarget" "Ljava/lang/Object;"
         field "fastCapture" "Z"
+        field "firstFrameDeferred" "Z"
         field "frameCount" "I"
         field "frostedSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
         field "glassSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
@@ -983,11 +925,14 @@ manda-stub version=3 package="grapes-t/raisin" {
         field "paused" "Z"
         field "positionWatcher" "Lorg/telegram/ui/Components/chat/ViewPositionWatcher;"
         field "rootContainer" "Landroid/view/ViewGroup;"
-        method "<init>" "(Landroid/view/ViewGroup;Landroid/view/View;Lorg/telegram/utils/glass/source/GlassSourceRenderNode;Lorg/telegram/utils/glass/source/GlassSourceRenderNode;Lorg/telegram/utils/glass/source/GlassSourceBitmap;Lorg/telegram/ui/Components/chat/ViewPositionWatcher;)V"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
+        method "<init>" "(Landroid/view/ViewGroup;Landroid/view/View;Lorg/telegram/utils/glass/source/GlassSourceRenderNode;Lorg/telegram/utils/glass/source/GlassSourceRenderNode;Lorg/telegram/utils/glass/source/GlassSourceBitmap;Lorg/telegram/ui/Components/chat/ViewPositionWatcher;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "detachPreDrawSafe" "(Landroid/view/ViewGroup;Landroid/view/ViewTreeObserver$OnPreDrawListener;)V" static=#true
         method "forceRecordNow" "()V"
+        method "invalidateIfAttached" "()V"
         method "invalidateLinkedViews" "()V"
         method "markDirty" "()V"
-        method "onPreDraw" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "onPreDraw" "()Z"
         method "trackView" "(Landroid/view/View;)V"
     }
     class "org/grapesnt/raisin/RaisinSurface$RaisinHeaderFade" super="java/lang/Object" {
@@ -1060,18 +1005,32 @@ manda-stub version=3 package="grapes-t/raisin" {
     class "org/grapesnt/raisin/RaisinTelegramViews$RaisinViewEventBinding" super="java/lang/Object" {
         field "node" "Lorg/grapesnt/raisin/RaisinNode;"
         field "rc" "Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
         field "suppressFeedback" "Z"
-        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)V"
-        method "onClick" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onLongClick" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onScrollChanged" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onSeekBarDelegate" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onStepSelected" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onSwitchChanged" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onTabSelected" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onTextWatched" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onWavySeekDelegate" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "afterTextChanged" "(Landroid/text/Editable;)V"
+        method "beforeTextChanged" "(Ljava/lang/CharSequence;III)V"
+        method "dispatchTabChosen" "(I)V"
+        method "getAccessibilityValue" "()Ljava/lang/CharSequence;"
+        method "getContentDescription" "()Ljava/lang/CharSequence;"
+        method "getStepsCount" "()I"
+        method "getTimeLabel" "(F)Ljava/lang/CharSequence;"
+        method "isDisposed" "()Z"
+        method "needVisuallyDivideSteps" "()Z"
+        method "onCheckedChanged" "(Lorg/telegram/ui/Components/Switch;Z)V"
+        method "onClick" "(Landroid/view/View;)V"
+        method "onDragStateChanged" "(Z)V"
+        method "onLongClick" "(Landroid/view/View;)Z"
+        method "onOptionSelected" "(I)V"
+        method "onScrollChange" "(Landroid/view/View;IIII)V"
+        method "onSeek" "(F)V"
+        method "onSeekBarDrag" "(ZF)V"
+        method "onSeekBarPressed" "(Z)V"
+        method "onTextChanged" "(Ljava/lang/CharSequence;III)V"
+        method "onTouchEnd" "()V"
+        method "run" "(I)V"
+        method "run" "(Ljava/lang/Object;)V"
         method "runAction" "(Ljava/lang/Object;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinValue;)V" static=#true
     }
     class "org/grapesnt/raisin/RaisinTheme" super="java/lang/Object" {
@@ -1107,10 +1066,10 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "dispose" "()V"
         method "findEntryById" "(I)Lorg/grapesnt/raisin/RaisinUniversalList$RaisinListEntry;"
         method "getView" "()Lorg/telegram/ui/Components/UniversalRecyclerView;"
-        method "onFillItems" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onItemClick" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onItemLongClick" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
-        method "onStoreChanged" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/util/ArrayList;Ljava/lang/Object;)V"
+        method "handleItemClick" "(Ljava/lang/Object;)V"
+        method "handleItemLongClick" "(Ljava/lang/Object;)Ljava/lang/Object;"
+        method "onRender" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/util/ArrayList;Ljava/lang/Object;)V"
+        method "run" "(Ljava/lang/Object;Ljava/lang/Object;)V"
         method "toUItem" "(Lorg/grapesnt/raisin/RaisinUniversalList$RaisinListEntry;)Lorg/telegram/ui/Components/UItem;"
         method "update" "(Z)V"
         method "updateColors" "()V"
@@ -1155,10 +1114,11 @@ manda-stub version=3 package="grapes-t/raisin" {
     class "org/grapesnt/raisin/RaisinUniversalList$RaisinSlideCallback" super="java/lang/Object" {
         field "eventName" "Ljava/lang/String;"
         field "itemId" "I"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
         field "slotName" "Ljava/lang/String;"
         field "store" "Lorg/grapesnt/raisin/RaisinStore;"
-        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;Ljava/lang/String;I)V"
-        method "onSlide" "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;"
+        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;Ljava/lang/String;ILorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "run" "(Ljava/lang/Object;)V"
     }
     class "org/grapesnt/raisin/RaisinUniversalList$RaisinUniversalBuilder" super="java/lang/Object" {
         field "entries" "Ljava/util/ArrayList;"
@@ -1240,5 +1200,18 @@ manda-stub version=3 package="grapes-t/raisin" {
         method "putLong" "(Ljava/lang/String;J)Lorg/grapesnt/raisin/RaisinValue$RaisinRecord;"
         method "putString" "(Ljava/lang/String;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinValue$RaisinRecord;"
         method "size" "()I"
+    }
+    class "org/grapesnt/raisin/RaisinWarmup" super="java/lang/Object" {
+        field "activeHandler" "Lorg/grapesnt/raisin/RaisinWarmup$_RaisinWarmupIdle;" static=#true
+        field "completedSteps" "I" static=#true
+        field "hasOpenedBefore" "Z" static=#true
+        field "totalWarmupNs" "J" static=#true
+        method "attachOnMainThread" "(Lorg/grapesnt/raisin/RaisinWarmup$_RaisinWarmupIdle;)V" static=#true
+        method "cancel" "()V" static=#true
+        method "markScreenOpened" "()V" static=#true
+        method "onFinished" "(Lorg/grapesnt/raisin/RaisinWarmup$_RaisinWarmupIdle;)V" static=#true
+        method "recordStep" "(IJ)V" static=#true
+        method "scheduleIdle" "(Landroid/content/Context;Ljava/lang/Runnable;Z)Z" static=#true
+        method "stats" "()Ljava/lang/String;" static=#true
     }
 }

@@ -68,16 +68,16 @@ manda build
 
 | Модуль | Назначение |
 |---|---|
-| `raisin_api.manda` | Фасад `Raisin` (контейнеры, нативные виджеты, KDL/DSL, Blur3, анимации) |
+| `raisin_api.manda` | Фасад `Raisin` (контейнеры, нативные виджеты, KDL 2.0, Blur3, анимации, micro-warmup) |
 | `raisin_host.manda` | `RaisinView`, `RaisinNavigator`, `RaisinSheetHost`, `RaisinChatOverlayHost`, `RaisinAnchoredPopup`, `RaisinNativeHeader` |
-| `raisin_surface.manda` | 3-уровневый Liquid Glass / Frosted Blur на базе `Components.blur3` и `GlassFadeBlurredDrawable` |
+| `raisin_surface.manda` | 3-уровневый Liquid Glass / Frosted Blur на базе `Components.blur3` и `GlassFadeBlurredDrawable` (deferred frame-2 capture) |
 | `raisin_universal_list.manda` | Декларативный `UniversalRecyclerView` (`RaisinUniversalBuilder` + `DividerStyle`) |
 | `raisin_telegram_views.manda` | Фабрика и in-place патчер нативных виджетов Telegram / exteraGram |
-| `raisin_reconciler.manda` | Keyed-диффинг и `updateColors()` без повторного layout |
+| `raisin_reconciler.manda` | Keyed-диффинг `O(N)` (`IdentityHashMap` + reuse `LayoutParams`) и `updateColors()` без повторного layout |
 | `raisin_animations.manda` | `RaisinAnim` (`SpringAnimation` + `Material3Tokens` + hardware-layer `popIn`/`popOut`) |
-| `raisin_callbacks.manda` / `raisin_callback_scope.manda` | `RaisinCallbacks` и `RaisinCallbackScope` поверх `MandaBridge.createProxy` |
-| `raisin_kdl.manda` / `raisin_kdl_node.manda` | Парсер и компилятор KDL 2.0 (`RaisinKdl`, `KdlNode`) |
-| `raisin_dsl.manda` | Лексер, парсер и рантайм `.raisin` DSL (`RaisinDocument`) |
+| `raisin_callbacks.manda` / `raisin_callback_scope.manda` | Нативные DEX-интерфейсы (`RaisinEventListener`, `RaisinRenderListener`, `RaisinAnimatorEndListener`) и `RaisinCallbackScope` (0% `java.lang.reflect.Proxy`) |
+| `raisin_kdl.manda` / `raisin_kdl_node.manda` | Compile-time & runtime KDL 2.0 (`RaisinKdl`, `KdlCompiledDocument`, `KdlNode`) |
+| `raisin_warmup.manda` | `RaisinWarmup`: инкрементальный `IdleHandler` микро-прогрев (<= 2–3 ms/тик, LiteMode/BatterySaver-aware) |
 | `raisin_state.manda` | Реактивное хранилище `RaisinStore` (слоты, батчинг, таймеры, события) |
 | `raisin_theme.manda` | `RaisinTheme` резолвер токенов `Theme.getColor` / `ExteraConfig` |
 | `raisin_overlays.manda` | `ItemOptions`, `BulletinFactory`, `AlertDialog`, `PopupUtils` |

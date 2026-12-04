@@ -2,16 +2,15 @@ module WeatherCfg alias org.grapesnt.weather
 
 import java.lang.Double
 import java.util.ArrayList
-from org.grapesnt.raisin import KdlNode, RaisinKdl
+from org.grapesnt.raisin import KdlNode
 from org.grapesnt.weather import WeatherModels.WeatherCity, WeatherModels.WeatherStore
 
 object WeatherConfig:
-    const KDL_SRC: String = comptime embed("weather_config.kdl")
     volatile nodes: ArrayList = null
 
     static sync fn _rootNodes() -> ArrayList:
         if nodes == null:
-            nodes = RaisinKdl.parse(KDL_SRC)
+            nodes = comptime parseKdl("weather_config.kdl")
             val defs = loadCityList("default-cities")
             if defs.size() > 0:
                 WeatherStore.seedDefaults(defs)

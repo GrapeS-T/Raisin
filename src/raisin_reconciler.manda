@@ -4,7 +4,8 @@ import android:
     content.Context
     view: Gravity, View, ViewGroup, ViewGroup$LayoutParams as ViewGroupLayoutParams
     widget: FrameLayout$LayoutParams as FrameLayoutParams, HorizontalScrollView, LinearLayout, LinearLayout$LayoutParams as LinearLayoutParams, ScrollView
-import java.util: ArrayList, HashMap
+import java.lang.Integer as JInt
+import java.util: ArrayList, HashMap, IdentityHashMap
 import com.exteragram.messenger.ExteraConfig
 import org.telegram:
     messenger.AndroidUtilities
@@ -98,10 +99,11 @@ object RaisinReconciler:
                 meta.binding.node = node
                 meta.binding.store = store
                 meta.binding.rc = rc
+                meta.binding.scope = scope
             RaisinDebug.profIncReused()
         else:
             view = RaisinTelegramViews.createView(ctx, node, rc, store, scope)
-            val binding = RaisinTelegramViews.RaisinViewEventBinding(store, node, rc)
+            val binding = RaisinTelegramViews.RaisinViewEventBinding(store, node, rc, scope)
             meta = RaisinMountedMeta(node.kind, node.key, node.id, binding)
             view.setTag(TAG_MOUNTED, meta)
             isNew = true
@@ -109,6 +111,13 @@ object RaisinReconciler:
 
         if node.id.length() > 0 and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
             rc.registerSlot(node.id, view)
+
+        // First-frame fast-path: skip inflating deep children of hidden subtrees on initial mount
+        if isNew and node.style.hidden and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
+            view.setVisibility(View.GONE)
+            meta.lastNode = node
+            meta.lastThemeGen = rc.themeGeneration
+            return view
 
         val themeSame = (meta.lastThemeGen == rc.themeGeneration)
 
@@ -174,7 +183,8 @@ object RaisinReconciler:
         if meta != null and view.getLayoutParams() != null and meta.lastLpHash == lpHash:
             RaisinDebug.profIncLayoutSkipped()
             return
-        val lp = buildChildLayoutParams(node, isVertical, isHorizontal, isZStack, index, spacingPx)
+        val existingLp = view.getLayoutParams()
+        val lp = buildChildLayoutParams(existingLp, node, isVertical, isHorizontal, isZStack, index, spacingPx)
         view.setLayoutParams(lp)
         if meta != null:
             meta.lastLpHash = lpHash
@@ -260,15 +270,18 @@ object RaisinReconciler:
 
         val existingByKey = HashMap()
         val existingList = ArrayList()
+        val oldIndexMap = IdentityHashMap()
         for i in 0..oldCount:
             val oldChild = vg.getChildAt(i)
             existingList.add(oldChild)
+            if oldChild != null:
+                oldIndexMap.put(oldChild, JInt.valueOf(i))
             val m = getMeta(oldChild)
             if m != null and m.key.length() > 0:
                 existingByKey.put(m.key, oldChild)
 
         val nextViews = ArrayList()
-        val usedViews = ArrayList()
+        val usedFlags: [bool] = [bool; oldCount]
 
         for i in 0..childCount:
             val childNode = parentNode.childAt(i)
@@ -288,7 +301,11 @@ object RaisinReconciler:
                 applyChildLayoutParamsIfNeeded(reconciled, childNode, isVertical, isHorizontal, isZStack, i, spacingPx)
                 nextViews.add(reconciled)
                 if candidate != null and reconciled == candidate:
-                    usedViews.add(candidate)
+                    val idxObj = oldIndexMap.get(candidate) as? JInt
+                    if idxObj != null:
+                        val oi = idxObj.intValue()
+                        if oi >= 0 and oi < oldCount:
+                            usedFlags[oi] = true
 
         let sameOrder = (nextViews.size() == oldCount)
         if sameOrder:
@@ -300,14 +317,19 @@ object RaisinReconciler:
                     break
 
         if not sameOrder:
-            for i in 0..oldCount:
-                val oldV = existingList.get(i) as? View
-                if oldV != null and not usedViews.contains(oldV):
-                    vg.removeView(oldV)
+            // O(N) reverse-index removal of unused views (zero O(N^2) contains/removeView scans)
+            let remIdx = oldCount - 1
+            while remIdx >= 0:
+                if not usedFlags[remIdx]:
+                    vg.removeViewAt(remIdx)
+                remIdx -= 1
+
             val newN = nextViews.size()
             for i in 0..newN:
                 val targetV = nextViews.get(i) as? View
                 if targetV == null:
+                    continue
+                if i < vg.getChildCount() and vg.getChildAt(i) == targetV:
                     continue
                 val curIdx = vg.indexOfChild(targetV)
                 if curIdx == i:
@@ -375,6 +397,7 @@ object RaisinReconciler:
                     row.addView(View(ctx), cellLp)
 
     static sync fn buildChildLayoutParams(
+        existingLp: ViewGroupLayoutParams,
         node: RaisinNode,
         isVertical: bool,
         isHorizontal: bool,
@@ -437,7 +460,12 @@ object RaisinReconciler:
         val mb = AndroidUtilities.dp(st.marB)
 
         if isZStack:
-            val flp = FrameLayoutParams(w, h)
+            let flp = existingLp as? FrameLayoutParams
+            if flp == null:
+                flp = FrameLayoutParams(w, h)
+            else:
+                flp.width = w
+                flp.height = h
             flp.setMargins(ml, mt, mr, mb)
             val zg = st.layoutGravity != 0 ? st.layoutGravity : st.gravity
             if zg != 0:
@@ -448,6 +476,8 @@ object RaisinReconciler:
                 flp.gravity = Gravity.BOTTOM | Gravity.RIGHT
             elif st.alignSelf == RaisinStyle.ALIGN_START:
                 flp.gravity = Gravity.TOP | Gravity.LEFT
+            else:
+                flp.gravity = -1
             return flp
 
         let weight = st.growWeight
@@ -459,7 +489,13 @@ object RaisinReconciler:
             elif isVertical:
                 h = 0
 
-        val llp = LinearLayoutParams(w, h, weight)
+        let llp = existingLp as? LinearLayoutParams
+        if llp == null:
+            llp = LinearLayoutParams(w, h, weight)
+        else:
+            llp.width = w
+            llp.height = h
+            llp.weight = weight
         llp.setMargins(ml, mt, mr, mb)
         val lg = st.layoutGravity != 0 ? st.layoutGravity : st.gravity
         if lg != 0:
@@ -468,6 +504,8 @@ object RaisinReconciler:
             llp.gravity = RaisinTelegramViews.resolveGravity(st.alignSelf, isVertical)
         elif k == RaisinNode.KIND_SEGMENTS and isVertical:
             llp.gravity = Gravity.CENTER_HORIZONTAL
+        else:
+            llp.gravity = -1
         return llp
 
     static sync fn updateColors(

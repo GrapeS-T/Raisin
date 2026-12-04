@@ -10,7 +10,6 @@ import org.telegram:
     messenger: AndroidUtilities, SharedConfig
     ui.Components: CubicBezierInterpolator, ScaleStateListAnimator, VerticalPositionAutoAnimator
 import .RaisinCallbackScope
-import .RaisinCallbacks
 import .RaisinDebug
 
 object RaisinAnim:
@@ -168,7 +167,7 @@ object RaisinAnim:
                     val sp = transitionKind == "springPop" ? "fastSpatial" : preset
                     val startBlock = RaisinSpringDelayRun(view, 1, sp)
                     if delayMs > (0 as i64):
-                        view.postDelayed(startBlock.toRunnable(), delayMs)
+                        view.postDelayed(startBlock, delayMs)
                     else:
                         startBlock.execute()
                 else:
@@ -186,7 +185,7 @@ object RaisinAnim:
                 if useSpring and not transitionKind.startsWith("fadeSlide"):
                     val startBlock = RaisinSpringDelayRun(view, 2, preset)
                     if delayMs > (0 as i64):
-                        view.postDelayed(startBlock.toRunnable(), delayMs)
+                        view.postDelayed(startBlock, delayMs)
                     else:
                         startBlock.execute()
                 else:
@@ -220,7 +219,7 @@ object RaisinAnim:
                 if useSpring:
                     val startBlock = RaisinSpringDelayRun(view, 3, "effects")
                     if delayMs > (0 as i64):
-                        view.postDelayed(startBlock.toRunnable(), delayMs)
+                        view.postDelayed(startBlock, delayMs)
                     else:
                         startBlock.execute()
                 else:
@@ -285,25 +284,20 @@ object RaisinAnim:
         view.setTranslationY(shiftYPx)
 
         val runner = _RaisinPopInRun(view, fromScale, shiftYPx, dur, scope)
-        val r = MandaBridge.createProxy(Runnable.class, runner, "onRun") as? Runnable
-        if r != null:
-            view.post(r)
-        else:
-            runner.execute()
+        view.post(runner)
 
-    static sync fn popOut(
+    static sync fn popOutWithCallback(
         view: View,
         toScale: f32 = 0.90f,
         shiftYPx: f32 = 0.0f,
         durationMs: i64 = 150,
-        onEndTarget: Object = null,
-        onEndMethod: String = "",
+        onEnd: Runnable = null,
         scope: RaisinCallbackScope = null
     ) -> void:
         guard view != null else: return
         view.setClickable(false)
         view.setFocusable(false)
-        val fin = _RaisinPopOutFinish(view, onEndTarget, onEndMethod)
+        val fin = _RaisinPopOutFinish(view, onEnd, null, "", scope)
         if not animationsAllowed():
             view.setAlpha(0.0f)
             view.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -328,46 +322,100 @@ object RaisinAnim:
         aSx.setInterpolator(interp)
         aSy.setInterpolator(interp)
         aY.setInterpolator(interp)
-        val endListener: AnimatorListener = RaisinCallbacks.makeAnimatorEndListener(fin, "onAnim", scope)
-        if endListener != null:
-            aA.addListener(endListener)
+        aA.addListener(fin)
         aA.start()
         aSx.start()
         aSy.start()
         aY.start()
+        view.postDelayed(fin, dur + (110 as i64))
 
-        val guardRun = MandaBridge.createProxy(Runnable.class, fin, "onGuard") as? Runnable
-        if guardRun != null:
-            view.postDelayed(guardRun, dur + (110 as i64))
+    static sync fn popOut(
+        view: View,
+        toScale: f32 = 0.90f,
+        shiftYPx: f32 = 0.0f,
+        durationMs: i64 = 150,
+        onEndTarget: Object = null,
+        onEndMethod: String = "",
+        scope: RaisinCallbackScope = null
+    ) -> void:
+        guard view != null else: return
+        view.setClickable(false)
+        view.setFocusable(false)
+        val fin = _RaisinPopOutFinish(view, null, onEndTarget, onEndMethod, scope)
+        if not animationsAllowed():
+            view.setAlpha(0.0f)
+            view.setLayerType(View.LAYER_TYPE_NONE, null)
+            fin.finishOnce()
+            return
 
-class _RaisinLayerReset:
+        val dur = durationMs > (0 as i64) ? durationMs : (150 as i64)
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+        val vA: [f32] = [view.getAlpha(), 0.0f]
+        val vS: [f32] = [view.getScaleX(), toScale]
+        val vY: [f32] = [view.getTranslationY(), shiftYPx]
+        val aA = ObjectAnimator.ofFloat(view, "alpha", vA)
+        val aSx = ObjectAnimator.ofFloat(view, "scaleX", vS)
+        val aSy = ObjectAnimator.ofFloat(view, "scaleY", vS)
+        val aY = ObjectAnimator.ofFloat(view, "translationY", vY)
+        aA.setDuration(dur)
+        aSx.setDuration(dur)
+        aSy.setDuration(dur)
+        aY.setDuration(dur)
+        aA.setInterpolator(interp)
+        aSx.setInterpolator(interp)
+        aSy.setInterpolator(interp)
+        aY.setInterpolator(interp)
+        aA.addListener(fin)
+        aA.start()
+        aSx.start()
+        aSy.start()
+        aY.start()
+        view.postDelayed(fin, dur + (110 as i64))
+
+class _RaisinLayerReset implements AnimatorListener, Runnable:
     view: View
+    scope: RaisinCallbackScope
     done: bool
 
-    init(view: View):
+    init(view: View, scope: RaisinCallbackScope = null):
         self.view = view
+        self.scope = scope
         self.done = false
 
     sync fn resetOnce() -> void:
         if self.done:
             return
         self.done = true
-        if self.view != null:
+        val v = self.view
+        self.view = null
+        if v != null:
             try:
-                self.view.setLayerType(View.LAYER_TYPE_NONE, null)
+                v.setLayerType(View.LAYER_TYPE_NONE, null)
             catch _e:
                 val _ = 0
 
-    sync fn onAnim(javaMethod: String, args: [Object]) -> Object:
+    @override
+    sync fn onAnimationStart(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn onAnimationEnd(anim: Animator) -> void:
         self.resetOnce()
-        return null
 
-    sync fn onGuard(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            self.resetOnce()
-        return null
+    @override
+    sync fn onAnimationCancel(anim: Animator) -> void:
+        self.resetOnce()
 
-class _RaisinPopInRun:
+    @override
+    sync fn onAnimationRepeat(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn run() -> void:
+        self.resetOnce()
+
+class _RaisinPopInRun implements Runnable:
     view: View
     fromScale: f32
     shiftYPx: f32
@@ -384,7 +432,9 @@ class _RaisinPopInRun:
     sync fn execute() -> void:
         if self.view == null:
             return
-        val reset = _RaisinLayerReset(self.view)
+        if self.scope != null and not self.scope.active:
+            return
+        val reset = _RaisinLayerReset(self.view, self.scope)
         val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
         val vA: [f32] = [0.001f, 1.0f]
         val vS: [f32] = [self.fromScale, 1.0f]
@@ -401,57 +451,77 @@ class _RaisinPopInRun:
         aSx.setInterpolator(interp)
         aSy.setInterpolator(interp)
         aY.setInterpolator(interp)
-        val endL: AnimatorListener = RaisinCallbacks.makeAnimatorEndListener(reset, "onAnim", self.scope)
-        if endL != null:
-            aA.addListener(endL)
+        aA.addListener(reset)
         aA.start()
         aSx.start()
         aSy.start()
         aY.start()
-        val guardR = MandaBridge.createProxy(Runnable.class, reset, "onGuard") as? Runnable
-        if guardR != null:
-            self.view.postDelayed(guardR, self.durationMs + (120 as i64))
+        self.view.postDelayed(reset, self.durationMs + (120 as i64))
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            self.execute()
-        return null
+    @override
+    sync fn run() -> void:
+        self.execute()
 
-class _RaisinPopOutFinish:
+class _RaisinPopOutFinish implements AnimatorListener, Runnable:
     view: View
+    onEnd: Runnable
     target: Object
     methodName: String
+    scope: RaisinCallbackScope
     done: bool
 
-    init(view: View, target: Object, methodName: String):
+    init(view: View, onEnd: Runnable, target: Object, methodName: String, scope: RaisinCallbackScope = null):
         self.view = view
+        self.onEnd = onEnd
         self.target = target
         self.methodName = methodName != null ? methodName : ""
+        self.scope = scope
         self.done = false
 
     sync fn finishOnce() -> void:
         if self.done:
             return
         self.done = true
-        if self.view != null:
+        val v = self.view
+        val cb = self.onEnd
+        val t = self.target
+        self.view = null
+        self.onEnd = null
+        self.target = null
+        if v != null:
             try:
-                self.view.setLayerType(View.LAYER_TYPE_NONE, null)
+                v.setLayerType(View.LAYER_TYPE_NONE, null)
             catch _e:
                 val _ = 0
-        if self.target != null and self.methodName.length() > 0:
-            val callArgs: [Object] = [self.view]
-            MandaBridge.callMethod(self.target, self.methodName, callArgs)
+        if self.scope != null and not self.scope.active:
+            return
+        if cb != null:
+            cb.run()
+        elif t != null and self.methodName.length() > 0:
+            val callArgs: [Object] = [v]
+            MandaBridge.callMethod(t, self.methodName, callArgs)
 
-    sync fn onAnim(javaMethod: String, args: [Object]) -> Object:
+    @override
+    sync fn onAnimationStart(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn onAnimationEnd(anim: Animator) -> void:
         self.finishOnce()
-        return null
 
-    sync fn onGuard(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            self.finishOnce()
-        return null
+    @override
+    sync fn onAnimationCancel(anim: Animator) -> void:
+        self.finishOnce()
 
-class RaisinSpringDelayRun:
+    @override
+    sync fn onAnimationRepeat(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn run() -> void:
+        self.finishOnce()
+
+class RaisinSpringDelayRun implements Runnable:
     view: View
     mode: i32
     preset: String
@@ -473,14 +543,12 @@ class RaisinSpringDelayRun:
         elif self.mode == 3:
             RaisinAnim.springAlpha(self.view, 1.0f)
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            self.execute()
-        return null
+    @override
+    sync fn run() -> void:
+        self.execute()
 
     sync fn toRunnable() -> Runnable:
-        val proxy = MandaBridge.createProxy(Runnable.class, self, "onRun") as? Runnable
-        return proxy
+        return self
 
 test "raisin animations spring presets":
     assert RaisinAnim.stiffnessFor("fastSpatial") == 800.0f

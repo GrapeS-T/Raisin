@@ -4,7 +4,7 @@ import android:
     animation.Animator$AnimatorListener as AnimatorListener
     content.Context
     view: View, ViewGroup
-import java.lang.CharSequence
+import java.lang: CharSequence, Runnable
 import java.util.ArrayList
 import org.telegram.ui:
     ActionBar: ActionBar, AlertDialog, BaseFragment, Theme$ResourcesProvider as ResourcesProvider
@@ -14,7 +14,6 @@ import .RaisinAnimations
 import .RaisinCallbackScope
 import .RaisinCallbacks
 import .RaisinDebug
-import .RaisinDsl
 import .RaisinHost
 import .RaisinKdl
 import .RaisinNode
@@ -23,6 +22,7 @@ import .RaisinStore
 import .RaisinSurface
 import .RaisinTheme
 import .RaisinUniversalList
+import .RaisinWarmup
 
 object Raisin:
 
@@ -363,13 +363,18 @@ object Raisin:
         val st = RaisinStore.create()
         return st
 
-    static sync fn compile(raisinSource: String) -> RaisinDsl.RaisinDocument:
-        val doc = RaisinDsl.RaisinDocument.compile(raisinSource)
-        return doc
-
     static sync fn parseKdl(kdlSource: String) -> RaisinKdl.KdlCompiledDocument:
         val doc = RaisinKdl.compile(kdlSource)
         return doc
+
+    static sync fn warmupIdle(ctx: Context = null, prewarmHook: Runnable = null, allowGlassWarmup: bool = false) -> bool:
+        return RaisinWarmup.scheduleIdle(ctx, prewarmHook, allowGlassWarmup)
+
+    static sync fn cancelWarmup() -> void:
+        RaisinWarmup.cancel()
+
+    static sync fn warmupStats() -> String:
+        return RaisinWarmup.stats()
 
     static sync fn mountKdl(ctx: Context, kdlSource: String, rp: ResourcesProvider = null, store: RaisinStore = null, isDialog: bool = false) -> RaisinHost.RaisinView:
         val doc = RaisinKdl.compile(kdlSource)
@@ -465,12 +470,6 @@ object Raisin:
 
     static sync fn dumpPerf(label: String = "snapshot") -> void:
         RaisinDebug.profDumpToLog(label)
-
-    static sync fn mountDocument(ctx: Context, raisinSource: String, rp: ResourcesProvider = null, store: RaisinStore = null) -> RaisinHost.RaisinView:
-        val doc = RaisinDsl.RaisinDocument.compile(raisinSource)
-        val rc = RaisinSurface.RaisinRenderContext(RaisinTheme.current(rp), null, null)
-        val lv = RaisinHost.RaisinView.fromDocument(ctx, doc, store, rc)
-        return lv
 
     static sync fn mountBuilder(ctx: Context, target: Object, methodName: String, rp: ResourcesProvider = null, store: RaisinStore = null, isDialog: bool = false) -> RaisinHost.RaisinView:
         val theme = isDialog ? RaisinTheme.dialog(rp) : RaisinTheme.current(rp)

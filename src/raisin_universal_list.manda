@@ -212,30 +212,64 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-class RaisinSlideCallback:
+class RaisinSlideCallback implements Callback1:
     store: RaisinStore
     slotName: String
     eventName: String
     itemId: i32
+    scope: RaisinCallbackScope
 
-    init(store: RaisinStore, slotName: String, eventName: String, itemId: i32):
+    init(store: RaisinStore, slotName: String, eventName: String, itemId: i32, scope: RaisinCallbackScope = null):
         self.store = store
         self.slotName = slotName
         self.eventName = eventName
         self.itemId = itemId
+        self.scope = scope
 
-    sync fn onSlide(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and args != null and args.length >= 1 else: return null
-        val idxObj = args[0] as? JInt
+    @override
+    sync fn run(arg: Object) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        val idxObj = arg as? JInt
         val chosen = idxObj != null ? idxObj.intValue() : 0
         if self.store != null:
             if self.slotName.length() > 0:
                 self.store.setInt(self.slotName, chosen)
             if self.eventName.length() > 0:
                 self.store.emit(self.eventName, RaisinValue.ofInt(chosen), RaisinValue.ofInt(self.itemId))
-        return null
 
-class RaisinUniversalList:
+class _RaisinListClick implements Callback5:
+    list: RaisinUniversalList
+
+    init(list: RaisinUniversalList):
+        self.list = list
+
+    @override
+    sync fn run(arg0: Object, arg1: Object, arg2: Object, arg3: Object, arg4: Object) -> void:
+        val _1 = arg1
+        val _2 = arg2
+        val _3 = arg3
+        val _4 = arg4
+        if self.list != null:
+            self.list.handleItemClick(arg0)
+
+class _RaisinListLongClick implements Callback5Return:
+    list: RaisinUniversalList
+
+    init(list: RaisinUniversalList):
+        self.list = list
+
+    @override
+    sync fn run(arg0: Object, arg1: Object, arg2: Object, arg3: Object, arg4: Object) -> Object:
+        val _1 = arg1
+        val _2 = arg2
+        val _3 = arg3
+        val _4 = arg4
+        if self.list != null:
+            return self.list.handleItemLongClick(arg0)
+        return JBoolean.FALSE
+
+class RaisinUniversalList implements Callback2, RaisinCallbacks.RaisinRenderListener:
     recyclerView: UniversalRecyclerView
     store: RaisinStore
     scope: RaisinCallbackScope
@@ -264,12 +298,10 @@ class RaisinUniversalList:
         self.isDialog = isDialog
         self.useRoundedSections = useRoundedSections
 
-        val fillCb = RaisinCallbacks.makeProxy(Callback2.class, self, "onFillItems", self.scope, false) as? Callback2
-        val clickCb = RaisinCallbacks.makeProxy(Callback5.class, self, "onItemClick", self.scope, false) as? Callback5
-        val longClickCb = RaisinCallbacks.makeProxy(Callback5Return.class, self, "onItemLongClick", self.scope, false) as? Callback5Return
-
         val acc = UserConfig.selectedAccount
-        val urv = UniversalRecyclerView(ctx, acc, 0, isDialog, fillCb, clickCb, longClickCb, rp)
+        val clickCb: Callback5 = _RaisinListClick(self)
+        val longClickCb: Callback5Return = _RaisinListLongClick(self)
+        val urv = UniversalRecyclerView(ctx, acc, 0, isDialog, self, clickCb, longClickCb, rp)
         if useRoundedSections:
             if urv.adapter != null:
                 urv.adapter.setApplyBackground(false)
@@ -280,7 +312,7 @@ class RaisinUniversalList:
             val bgCol = rp != null ? Theme.getColor(bgKey, rp) : Theme.getColor(bgKey)
             urv.setBackgroundColor(bgCol)
         self.recyclerView = urv
-        self.store.onRender(self, "onStoreChanged")
+        self.store.onRenderListener(self)
 
     sync fn getView() -> UniversalRecyclerView:
         return self.recyclerView
@@ -324,14 +356,20 @@ class RaisinUniversalList:
             self.recyclerView.adapter.notifyDataSetChanged()
         self.recyclerView.invalidate()
 
-    sync fn onStoreChanged(st: RaisinStore, dirty: ArrayList, anim: Object) -> void:
+    @override
+    sync fn onRender(st: RaisinStore, dirty: ArrayList, anim: Object) -> void:
+        val _ = st
+        val _d = dirty
+        val _a = anim
         self.update(true)
 
-    sync fn onFillItems(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and args != null and args.length >= 2 else: return null
-        val items = args[0] as? ArrayList
-        val adapter = args[1] as? UniversalAdapter
-        guard items != null else: return null
+    @override
+    sync fn run(arg0: Object, arg1: Object) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        val items = arg0 as? ArrayList
+        val adapter = arg1 as? UniversalAdapter
+        guard items != null else: return
 
         val builder = RaisinUniversalBuilder()
         if self.builderTarget != null and self.builderMethod != null:
@@ -356,7 +394,6 @@ class RaisinUniversalList:
             val uitem = self.toUItem(e)
             if uitem != null:
                 items.add(uitem)
-        return null
 
     sync fn toUItem(e: RaisinListEntry) -> UItem:
         val k = e.kind
@@ -420,8 +457,7 @@ class RaisinUniversalList:
                 item = UItem.asFlicker(e.id, e.intArg)
             RaisinListEntry.TYPE_SLIDER:
                 if e.options != null:
-                    val holder = RaisinSlideCallback(self.store, e.slotName, e.eventName, e.id)
-                    val cb = RaisinCallbacks.makeProxy(Callback1.class, holder, "onSlide", self.scope, false) as? Callback1
+                    val cb: Callback1 = RaisinSlideCallback(self.store, e.slotName, e.eventName, e.id, self.scope)
                     item = UItem.asSlideView(e.id, e.options, e.intArg, cb)
             RaisinListEntry.TYPE_CUSTOM:
                 if e.customView != null:
@@ -453,15 +489,16 @@ class RaisinUniversalList:
                 return e
         return null
 
-    sync fn onItemClick(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and args != null and args.length >= 2 else: return null
-        val uitem = args[0] as? UItem
-        guard uitem != null else: return null
+    sync fn handleItemClick(arg0: Object) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        val uitem = arg0 as? UItem
+        guard uitem != null else: return
         val entry = self.findEntryById(uitem.id)
         if entry == null:
             if self.store != null:
                 self.store.emit("list_click", RaisinValue.ofInt(uitem.id), null)
-            return null
+            return
 
         if entry.kind == RaisinListEntry.TYPE_CHECK:
             val nextB = not entry.checked
@@ -471,16 +508,16 @@ class RaisinUniversalList:
                     self.store.setBool(entry.slotName, nextB)
                 val ev = entry.eventName.length() > 0 ? entry.eventName : "list_toggle"
                 self.store.emit(ev, RaisinValue.ofBool(nextB), RaisinValue.ofInt(entry.id))
-            return null
+            return
 
         if self.store != null:
             val ev = entry.eventName.length() > 0 ? entry.eventName : "list_click"
             self.store.emit(ev, RaisinValue.ofInt(entry.id), RaisinValue.ofString(entry.title))
-        return null
 
-    sync fn onItemLongClick(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and args != null and args.length >= 1 else: return JBoolean.FALSE
-        val uitem = args[0] as? UItem
+    sync fn handleItemLongClick(arg0: Object) -> Object:
+        if self.scope != null and not self.scope.active:
+            return JBoolean.FALSE
+        val uitem = arg0 as? UItem
         guard uitem != null else: return JBoolean.FALSE
         if self.store != null:
             self.store.emit("list_long_click", RaisinValue.ofInt(uitem.id), null)

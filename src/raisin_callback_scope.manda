@@ -1,30 +1,40 @@
 module RaisinCallbackScope alias org.grapesnt.raisin
 
+import java.lang.Runnable
 import java.util.concurrent.CopyOnWriteArrayList
-import .RaisinCallbacks
 
 class RaisinCallbackScope:
-    tokens: CopyOnWriteArrayList
+    disposers: CopyOnWriteArrayList
     active: bool
 
     init():
-        self.tokens = CopyOnWriteArrayList()
+        self.disposers = CopyOnWriteArrayList()
         self.active = true
 
-    sync fn track(token: String) -> void:
+    sync fn isActive() -> bool:
+        return self.active
+
+    sync fn onDispose(cleanup: Runnable) -> void:
+        guard cleanup != null else: return
         if not self.active:
-            RaisinCallbacks.releaseToken(token)
+            try:
+                cleanup.run()
+            catch _e:
+                val _ = 0
             return
-        if token != null and self.tokens != null:
-            self.tokens.add(token)
+        if self.disposers != null:
+            self.disposers.add(cleanup)
 
     sync fn dispose() -> void:
         self.active = false
-        if self.tokens == null:
+        if self.disposers == null:
             return
-        val n = self.tokens.size()
+        val n = self.disposers.size()
         for i in 0..n:
-            val tok = self.tokens.get(i) as? String
-            if tok != null:
-                RaisinCallbacks.releaseToken(tok)
-        self.tokens.clear()
+            val r = self.disposers.get(i) as? Runnable
+            if r != null:
+                try:
+                    r.run()
+                catch _e:
+                    val _ = 0
+        self.disposers.clear()

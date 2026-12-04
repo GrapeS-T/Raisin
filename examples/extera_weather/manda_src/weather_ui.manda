@@ -12,7 +12,7 @@ import android:
     view.inputmethod.InputMethodManager
     widget: EditText, FrameLayout, FrameLayout$LayoutParams as FrameLp, ImageView, ImageView$ScaleType as ScaleType, ScrollView, TextView
 import java.io: File, FileInputStream
-import java.lang: Boolean as JBool, Float as JFloat, Integer as JInt, Math as JMath, Runnable
+import java.lang: Float as JFloat, Integer as JInt, Math as JMath, Runnable, System
 import java.util: ArrayList, HashSet
 import java.util.concurrent: ExecutorService, Executors
 import org.telegram:
@@ -20,7 +20,7 @@ import org.telegram:
     ui:
         ActionBar: Theme, Theme$ResourcesProvider as ResourcesProvider
         Components.CubicBezierInterpolator
-from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope, RaisinHost.RaisinView, RaisinStore, RaisinSurface.RaisinRenderContext, RaisinTheme, RaisinValue, RaisinValue.RaisinRecord
+from org.grapesnt.raisin import Raisin, RaisinCallbacks.RaisinEventListener, RaisinCallbackScope, RaisinHost.RaisinView, RaisinStore, RaisinSurface.RaisinRenderContext, RaisinTheme, RaisinValue, RaisinValue.RaisinRecord, RaisinWarmup
 from org.grapesnt.weather import WeatherApi, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
 
 object _WUi:
@@ -132,15 +132,16 @@ object _WUi:
         c.drawCircle(sunX, sunY, dpf(5.5f), orbP)
         return bmp
 
-class _TempCountAnimator:
+class _TempCountAnimator implements AnimatorUpdateListener:
     targetTv: TextView = null
     anim: ValueAnimator = null
-    updListener: AnimatorUpdateListener = null
+    scope: RaisinCallbackScope = null
 
     sync fn start(tv: TextView, fromC: i32, toC: i32, scope: RaisinCallbackScope) -> void:
         self.cancel()
         guard tv != null else: return
         self.targetTv = tv
+        self.scope = scope
         if fromC == toC:
             tv.setText(WeatherFormat.formatTemp(toC))
             return
@@ -151,24 +152,20 @@ class _TempCountAnimator:
             va.setDuration(WeatherConfig.animMs("temp-roll-ms", 520))
             val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
             va.setInterpolator(interp)
-            if self.updListener == null:
-                self.updListener = RaisinCallbacks.makeProxy(AnimatorUpdateListener.class, self, "onUpdate", scope, false) as? AnimatorUpdateListener
-            if self.updListener != null:
-                va.addUpdateListener(self.updListener)
-                self.anim = va
-                va.start()
-            else:
-                tv.setText(WeatherFormat.formatTemp(toC))
+            va.addUpdateListener(self)
+            self.anim = va
+            va.start()
         catch _e:
             tv.setText(WeatherFormat.formatTemp(toC))
 
-    sync fn onUpdate(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "onAnimationUpdate" and args != null and args.length >= 1 and self.targetTv != null else: return null
-        val va = args[0] as? ValueAnimator
-        val vObj = va != null ? (va.getAnimatedValue() as? JInt) : null
+    @override
+    sync fn onAnimationUpdate(va: ValueAnimator) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        guard va != null and self.targetTv != null else: return
+        val vObj = va.getAnimatedValue() as? JInt
         if vObj != null:
             self.targetTv.setText(WeatherFormat.formatTemp(vObj.intValue()))
-        return null
 
     sync fn cancel() -> void:
         if self.anim != null:
@@ -179,13 +176,13 @@ class _TempCountAnimator:
             self.anim = null
         self.targetTv = null
 
-class _VideoSlot:
+class _VideoSlot implements OnPreparedListener, SurfaceTextureListener:
     owner: _VideoPlayerController
     tv: TextureView
     player: MediaPlayer = null
     surface: Surface = null
     currentSt: SurfaceTexture = null
-    prepListener: OnPreparedListener = null
+    scope: RaisinCallbackScope = null
     pendingPath: String = ""
     activePath: String = ""
     lockedW: i32
@@ -205,10 +202,8 @@ class _VideoSlot:
 
     sync fn attach(scope: RaisinCallbackScope) -> void:
         guard self.tv != null else: return
-        self.prepListener = RaisinCallbacks.makeProxy(OnPreparedListener.class, self, "onPreparedEvent", scope, false) as? OnPreparedListener
-        val listener = RaisinCallbacks.makeProxy(SurfaceTextureListener.class, self, "onSurfaceEvent", scope, false) as? SurfaceTextureListener
-        if listener != null:
-            self.tv.setSurfaceTextureListener(listener)
+        self.scope = scope
+        self.tv.setSurfaceTextureListener(self)
         if self.tv.isAvailable():
             val st = self.tv.getSurfaceTexture()
             if st != null:
@@ -276,16 +271,10 @@ class _VideoSlot:
                 setSurface(surf)
                 setLooping(true)
                 setVolume(0.0f, 0.0f)
-            if self.prepListener != null:
-                mp.setOnPreparedListener(self.prepListener)
-                self.surface = surf
-                self.player = mp
-                mp.prepareAsync()
-            else:
-                mp.prepare()
-                self.surface = surf
-                self.player = mp
-                self._onPlayerReady(mp)
+            mp.setOnPreparedListener(self)
+            self.surface = surf
+            self.player = mp
+            mp.prepareAsync()
         catch e:
             Log.e("WeatherVideo", f"MediaPlayer failed for {path}", e)
             if fis != null:
@@ -319,10 +308,11 @@ class _VideoSlot:
         catch e:
             Log.e("WeatherVideo", "MediaPlayer start failed", e)
 
-    sync fn onPreparedEvent(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "onPrepared" and args != null and args.length >= 1:
-            self._onPlayerReady(args[0] as? MediaPlayer)
-        return null
+    @override
+    sync fn onPrepared(mp: MediaPlayer) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        self._onPlayerReady(mp)
 
     sync fn releasePlayer() -> void:
         if self.player != null:
@@ -350,46 +340,49 @@ class _VideoSlot:
         self.currentSt = null
         self.releasePlayer()
 
-    sync fn _updateSize(args: [Object]) -> void:
-        guard args != null and args.length >= 3 else: return
-        val wObj = args[1] as? JInt
-        val hObj = args[2] as? JInt
-        val w = wObj != null ? wObj.intValue() : 0
-        val h = hObj != null ? hObj.intValue() : 0
+    sync fn _updateSize(w: i32, h: i32) -> void:
         if w > 0:
             self.lockedW = w
         if h > 0:
             self.lockedH = h
 
-    sync fn onSurfaceEvent(javaMethod: String, args: [Object]) -> Object:
-        when javaMethod:
-            "onSurfaceTextureAvailable":
-                guard args != null and args.length >= 3 else: return null
-                self._updateSize(args)
-                self._applyCenterCrop(self.lockedW, self.lockedH, self.videoW, self.videoH)
-                val st = args[0] as? SurfaceTexture
-                if st != null:
-                    self.currentSt = st
-                    if self.pendingPath.length() > 0:
-                        val p = self.pendingPath
-                        self.pendingPath = ""
-                        self._startPlayback(st, p)
-                return null
-            "onSurfaceTextureSizeChanged":
-                self._updateSize(args)
-                self._applyCenterCrop(self.lockedW, self.lockedH, self.videoW, self.videoH)
-                return null
-            "onSurfaceTextureUpdated":
-                self.frameCount += 1
-                self.playFrames += 1
-                self.owner.onSlotFrame(self)
-                return null
-            "onSurfaceTextureDestroyed":
-                self.stop()
-                return JBool.TRUE
-            else -> return null
+    @override
+    sync fn onSurfaceTextureAvailable(st: SurfaceTexture, width: i32, height: i32) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        self._updateSize(width, height)
+        self._applyCenterCrop(self.lockedW, self.lockedH, self.videoW, self.videoH)
+        if st != null:
+            self.currentSt = st
+            if self.pendingPath.length() > 0:
+                val p = self.pendingPath
+                self.pendingPath = ""
+                self._startPlayback(st, p)
 
-class _VideoPlayerController:
+    @override
+    sync fn onSurfaceTextureSizeChanged(st: SurfaceTexture, width: i32, height: i32) -> void:
+        val _ = st
+        if self.scope != null and not self.scope.active:
+            return
+        self._updateSize(width, height)
+        self._applyCenterCrop(self.lockedW, self.lockedH, self.videoW, self.videoH)
+
+    @override
+    sync fn onSurfaceTextureUpdated(st: SurfaceTexture) -> void:
+        val _ = st
+        if self.scope != null and not self.scope.active:
+            return
+        self.frameCount += 1
+        self.playFrames += 1
+        self.owner.onSlotFrame(self)
+
+    @override
+    sync fn onSurfaceTextureDestroyed(st: SurfaceTexture) -> bool:
+        val _ = st
+        self.stop()
+        return true
+
+class _VideoPlayerController implements AnimatorUpdateListener, Runnable:
     videoPath: String
     slotA: _VideoSlot
     slotB: _VideoSlot
@@ -400,8 +393,6 @@ class _VideoPlayerController:
     scope: RaisinCallbackScope = null
     mainHandler: Handler
     dissolveAnim: ValueAnimator = null
-    dissolveUpdateListener: AnimatorUpdateListener = null
-    dissolveFallbackRun: Runnable = null
     dissolveProgress: f32 = 0.0f
     awaitingDissolve: bool = false
     initialRevealed: bool = false
@@ -435,8 +426,6 @@ class _VideoPlayerController:
 
     sync fn attach(scope: RaisinCallbackScope) -> void:
         self.scope = scope
-        self.dissolveUpdateListener = RaisinCallbacks.makeProxy(AnimatorUpdateListener.class, self, "onDissolveUpdate", scope, false) as? AnimatorUpdateListener
-        self.dissolveFallbackRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onDissolveFallback", scope, false) as? Runnable
         if self.slotA.tv != null:
             self.slotA.tv.setAlpha(0.0f)
         if self.slotB.tv != null:
@@ -457,8 +446,8 @@ class _VideoPlayerController:
 
         if self.incomingSlot != null:
             self._finishDissolve(self.dissolveProgress >= 0.5f)
-        if self.mainHandler != null and self.dissolveFallbackRun != null:
-            self.mainHandler.removeCallbacks(self.dissolveFallbackRun)
+        if self.mainHandler != null:
+            self.mainHandler.removeCallbacks(self)
 
         val incoming = self.activeSlot == self.slotA ? self.slotB : self.slotA
         self.incomingSlot = incoming
@@ -476,9 +465,9 @@ class _VideoPlayerController:
 
     sync fn onSlotPrepared(slot: _VideoSlot) -> void:
         guard not self.released else: return
-        if slot == self.incomingSlot and self.awaitingDissolve and self.mainHandler != null and self.dissolveFallbackRun != null:
-            self.mainHandler.removeCallbacks(self.dissolveFallbackRun)
-            self.mainHandler.postDelayed(self.dissolveFallbackRun, 240 as i64)
+        if slot == self.incomingSlot and self.awaitingDissolve and self.mainHandler != null:
+            self.mainHandler.removeCallbacks(self)
+            self.mainHandler.postDelayed(self, 240 as i64)
         if self.raisinRc != null:
             self.raisinRc.requestGlassUpdate()
 
@@ -512,8 +501,8 @@ class _VideoPlayerController:
     sync fn _startDissolve() -> void:
         guard not self.released and self.awaitingDissolve and self.incomingSlot != null else: return
         self.awaitingDissolve = false
-        if self.mainHandler != null and self.dissolveFallbackRun != null:
-            self.mainHandler.removeCallbacks(self.dissolveFallbackRun)
+        if self.mainHandler != null:
+            self.mainHandler.removeCallbacks(self)
         self._cancelDissolveAnim()
         if self.raisinRc != null:
             self.raisinRc.setFastCapture(true)
@@ -523,20 +512,19 @@ class _VideoPlayerController:
             va.setDuration(WeatherConfig.animMs("dissolve-ms", 740))
             val interp: TimeInterpolator = CubicBezierInterpolator.EASE_BOTH
             va.setInterpolator(interp)
-            if self.dissolveUpdateListener != null:
-                va.addUpdateListener(self.dissolveUpdateListener)
-                self.dissolveAnim = va
-                va.start()
-            else:
-                self._finishDissolve(true)
+            va.addUpdateListener(self)
+            self.dissolveAnim = va
+            va.start()
         catch _e:
             self._finishDissolve(true)
 
-    sync fn onDissolveUpdate(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "onAnimationUpdate" and args != null and args.length >= 1 and not self.released else: return null
-        val va = args[0] as? ValueAnimator
-        val tObj = (va != null and self.incomingSlot != null) ? (va.getAnimatedValue() as? JFloat) : null
-        guard tObj != null else: return null
+    @override
+    sync fn onAnimationUpdate(va: ValueAnimator) -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        guard va != null and not self.released else: return
+        val tObj = self.incomingSlot != null ? (va.getAnimatedValue() as? JFloat) : null
+        guard tObj != null else: return
         val t = tObj.floatValue()
         self.dissolveProgress = t
         val inc = self.incomingSlot
@@ -555,7 +543,6 @@ class _VideoPlayerController:
             self.raisinRc.requestGlassUpdate()
         if t >= 0.995f:
             self._finishDissolve(true)
-        return null
 
     sync fn _resetSlotView(slot: _VideoSlot, alpha: f32) -> void:
         if slot != null and slot.tv != null:
@@ -584,10 +571,12 @@ class _VideoPlayerController:
             self._resetSlotView(inc, 0.0f)
             self._resetSlotView(out, 1.0f)
 
-    sync fn onDissolveFallback(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and not self.released and self.awaitingDissolve:
+    @override
+    sync fn run() -> void:
+        if self.scope != null and not self.scope.active:
+            return
+        if not self.released and self.awaitingDissolve:
             self._startDissolve()
-        return null
 
     sync fn stop() -> void:
         self.released = true
@@ -602,7 +591,7 @@ class _VideoPlayerController:
         self.veilView = null
         self.raisinRc = null
 
-class _WeatherFetchJob:
+class _WeatherFetchJob implements Runnable:
     ctrl: WeatherScreenController
     city: WeatherCity
     gen: i32
@@ -612,12 +601,12 @@ class _WeatherFetchJob:
         self.city = city
         self.gen = gen
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed:
+    @override
+    sync fn run() -> void:
+        if self.ctrl != null and not self.ctrl.disposed:
             self.ctrl.deliverFetchResult(self.gen, self.city, WeatherApi.fetchWeatherSync(self.ctrl.appCtx, self.city))
-        return null
 
-class _CitySearchJob:
+class _CitySearchJob implements Runnable:
     ctrl: WeatherScreenController
     query: String
     gen: i32
@@ -627,12 +616,12 @@ class _CitySearchJob:
         self.query = query
         self.gen = gen
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed:
+    @override
+    sync fn run() -> void:
+        if self.ctrl != null and not self.ctrl.disposed:
             self.ctrl.deliverSearchResults(self.gen, self.query, WeatherApi.searchCitiesSync(self.query))
-        return null
 
-class _UiPostJob:
+class _UiPostJob implements Runnable:
     ctrl: WeatherScreenController
     kind: i32
     gen: i32
@@ -650,17 +639,17 @@ class _UiPostJob:
         self.results = results
         self.query = query
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and self.ctrl != null else: return null
+    @override
+    sync fn run() -> void:
+        guard self.ctrl != null and not self.ctrl.disposed else: return
         when self.kind:
             1 -> self.ctrl.applyFetchResultOnUi(self.gen, self.city, self.snap)
             2 -> self.ctrl.applySearchResultsOnUi(self.gen, self.query, self.results)
             3 -> self.ctrl.triggerSearchNow(self.gen, self.query)
             4 -> self.ctrl.onBackgroundRegionWarmed()
-            else -> return null
-        return null
+            else -> return
 
-class _LocationWarmJob:
+class _LocationWarmJob implements Runnable:
     ctrl: WeatherScreenController
     city: WeatherCity
 
@@ -668,14 +657,40 @@ class _LocationWarmJob:
         self.ctrl = ctrl
         self.city = city
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and self.ctrl != null and not self.ctrl.disposed and self.city != null else: return null
+    @override
+    sync fn run() -> void:
+        guard self.ctrl != null and not self.ctrl.disposed and self.city != null else: return
         val snap = WeatherApi.fetchWeatherSync(self.ctrl.appCtx, self.city)
         self.ctrl.onBackgroundRegionWarmFinished(self.city.idKey(), snap != null)
-        return null
 
-class WeatherScreenController:
-    const UI_KDL: String = comptime embed("weather_ui.kdl")
+class WeatherScreenController implements RaisinEventListener:
+    const SLOT_CITY: String = comptime kdlSlot("weather_ui.kdl", "city")
+    const SLOT_CITY_KEY: String = comptime kdlSlot("weather_ui.kdl", "cityKey")
+    const SLOT_HAS_SNAP: String = comptime kdlSlot("weather_ui.kdl", "hasSnap")
+    const SLOT_LOADING: String = comptime kdlSlot("weather_ui.kdl", "loadingState")
+    const SLOT_ICON_TINT: String = comptime kdlSlot("weather_ui.kdl", "iconTint")
+    const SLOT_QUICK_ROW1: String = comptime kdlSlot("weather_ui.kdl", "quickRow1")
+    const SLOT_QUICK_ROW2: String = comptime kdlSlot("weather_ui.kdl", "quickRow2")
+    const SLOT_SEARCH_QUERY: String = comptime kdlSlot("weather_ui.kdl", "searchQuery")
+    const SLOT_SEARCH_STATUS: String = comptime kdlSlot("weather_ui.kdl", "searchStatus")
+    const EV_BACK: String = comptime kdlEvent("weather_ui.kdl", "back")
+    const EV_OPEN_LOCS: String = comptime kdlEvent("weather_ui.kdl", "open_locs")
+    const EV_CLOSE_LOCS: String = comptime kdlEvent("weather_ui.kdl", "close_locs")
+    const EV_OPEN_SEARCH: String = comptime kdlEvent("weather_ui.kdl", "open_search")
+    const EV_CLOSE_SEARCH: String = comptime kdlEvent("weather_ui.kdl", "close_search")
+    const EV_CLEAR_SEARCH: String = comptime kdlEvent("weather_ui.kdl", "clear_search")
+    const EV_SEARCH_CHANGED: String = comptime kdlEvent("weather_ui.kdl", "search_changed")
+    const EV_PICK_CITY: String = comptime kdlEvent("weather_ui.kdl", "pick_city")
+    const EV_DEL_CITY: String = comptime kdlEvent("weather_ui.kdl", "del_city")
+    const EV_ADD_RES: String = comptime kdlEvent("weather_ui.kdl", "add_res")
+    const EV_QUICK: String = comptime kdlEvent("weather_ui.kdl", "quick")
+
+    static openCount: i32 = 0
+    static lastOpenUs: i64 = 0 as i64
+
+    static sync fn prewarm() -> void:
+        WeatherConfig.ensureInit()
+        val _doc = comptime compileKdl("weather_ui.kdl")
 
     ctx: Context
     appCtx: Context
@@ -748,8 +763,15 @@ class WeatherScreenController:
         self.tempAnim = _TempCountAnimator()
         self.warmingKeys = HashSet()
         self.searchResults = ArrayList()
-        self.regionWarmedRun = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 4, 0), "onRun", self.scope, false) as? Runnable
+        self.regionWarmedRun = _UiPostJob(self, 4, 0)
+        val openT0 = System.nanoTime()
         self._buildViewTree()
+        val openUs = (System.nanoTime() - openT0) / (1000 as i64)
+        openCount = openCount + 1
+        lastOpenUs = openUs
+        val modeTag = openCount == 1 ? "cold-open" : "warm-open"
+        RaisinWarmup.markScreenOpened()
+        Log.i("ExteraWeather", f"WeatherScreenController {modeTag} #{openCount} built in {openUs}us ({RaisinWarmup.stats()})")
 
     sync fn onPause() -> void:
         guard not self.disposed else: return
@@ -843,17 +865,17 @@ class WeatherScreenController:
 
         val st = Raisin.store()
         self.store = st
-        st.onEmit(self, "onRaisinEvent")
+        st.onEvent(self)
 
-        val doc = Raisin.parseKdl(UI_KDL)
+        val doc = comptime compileKdl("weather_ui.kdl")
         val rv = RaisinView.fromKdl(ctx, doc, st, rc)
         self.raisinView = rv
         screen.addView(rv.getView(), FrameLp(-1, -1))
 
         st.beginBatch()
-        st.setString("iconTint", self.iconTintHex)
-        st.setList("quickRow1", self._buildQuickRows(1))
-        st.setList("quickRow2", self._buildQuickRows(2))
+        st.setString(SLOT_ICON_TINT, self.iconTintHex)
+        st.setList(SLOT_QUICK_ROW1, self._buildQuickRows(1))
+        st.setList(SLOT_QUICK_ROW2, self._buildQuickRows(2))
         st.endBatch()
         st.flushNow()
 
@@ -1297,10 +1319,10 @@ class WeatherScreenController:
         self.hasRealSnap = false
         self.lastCityKey = city.idKey()
         self.store.beginBatch()
-        self.store.setString("city", city.name)
-        self.store.setString("cityKey", self.lastCityKey)
-        self.store.setBool("hasSnap", false)
-        self.store.setBool("loadingState", true)
+        self.store.setString(SLOT_CITY, city.name)
+        self.store.setString(SLOT_CITY_KEY, self.lastCityKey)
+        self.store.setBool(SLOT_HAS_SNAP, false)
+        self.store.setBool(SLOT_LOADING, true)
         self.store.endBatch()
         self.store.flushNow()
 
@@ -1319,12 +1341,11 @@ class WeatherScreenController:
             val cJson = WeatherStore.loadCachedForecastJson(self.appCtx, c)
             if cJson == null or cJson.length() < 10 or WeatherStore.getCachedForecastAgeMs(self.appCtx, c) >= staleMs:
                 self.warmingKeys.add(key)
-                val r = RaisinCallbacks.makeProxy(Runnable.class, _LocationWarmJob(self, c), "onRun", self.scope, false) as? Runnable
-                if r != null:
-                    try:
-                        self.executor.execute(r)
-                    catch _e:
-                        self.warmingKeys.remove(key)
+                val r: Runnable = _LocationWarmJob(self, c)
+                try:
+                    self.executor.execute(r)
+                catch _e:
+                    self.warmingKeys.remove(key)
 
     sync fn onBackgroundRegionWarmFinished(key: String, updated: bool) -> void:
         if key != null and self.warmingKeys != null:
@@ -1366,18 +1387,16 @@ class WeatherScreenController:
     sync fn _startFetchWeather(city: WeatherCity) -> void:
         guard not self.disposed and self.executor != null and city != null else: return
         self.fetchGen += 1
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _WeatherFetchJob(self, city, self.fetchGen), "onRun", self.scope, false) as? Runnable
-        if r != null:
-            try:
-                self.executor.execute(r)
-            catch _e:
-                return
+        val r: Runnable = _WeatherFetchJob(self, city, self.fetchGen)
+        try:
+            self.executor.execute(r)
+        catch _e:
+            return
 
     sync fn deliverFetchResult(gen: i32, city: WeatherCity, snap: WeatherSnapshot) -> void:
         guard not self.disposed and self.mainHandler != null else: return
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 1, gen, city, snap), "onRun", self.scope, false) as? Runnable
-        if r != null:
-            self.mainHandler.post(r)
+        val r: Runnable = _UiPostJob(self, 1, gen, city, snap)
+        self.mainHandler.post(r)
 
     sync fn applyFetchResultOnUi(gen: i32, city: WeatherCity, snap: WeatherSnapshot) -> void:
         guard not self.disposed else: return
@@ -1391,20 +1410,18 @@ class WeatherScreenController:
 
     sync fn triggerSearchNow(gen: i32, query: String) -> void:
         guard not self.disposed and gen == self.searchGen and self.executor != null and self.store != null else: return
-        self.store.setString("searchStatus", f"ПОИСК «{query}»...")
+        self.store.setString(SLOT_SEARCH_STATUS, f"ПОИСК «{query}»...")
         self.store.flushNow()
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _CitySearchJob(self, query, gen), "onRun", self.scope, false) as? Runnable
-        if r != null:
-            try:
-                self.executor.execute(r)
-            catch _e:
-                return
+        val r: Runnable = _CitySearchJob(self, query, gen)
+        try:
+            self.executor.execute(r)
+        catch _e:
+            return
 
     sync fn deliverSearchResults(gen: i32, query: String, results: ArrayList) -> void:
         guard not self.disposed and self.mainHandler != null else: return
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 2, gen, null, null, results, query), "onRun", self.scope, false) as? Runnable
-        if r != null:
-            self.mainHandler.post(r)
+        val r: Runnable = _UiPostJob(self, 2, gen, null, null, results, query)
+        self.mainHandler.post(r)
 
     sync fn applySearchResultsOnUi(gen: i32, query: String, results: ArrayList) -> void:
         guard not self.disposed and gen == self.searchGen and self.store != null else: return
@@ -1483,48 +1500,52 @@ class WeatherScreenController:
         self.scrollAnim = set
         set.start()
 
+    @override
+    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
+        self.onRaisinEvent(eventName, arg0, arg1)
+
     sync fn onRaisinEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
         guard not self.disposed and eventName != null else: return
         val payload = arg0 != null ? arg0.asText() : ""
         when eventName:
-            "back":
+            EV_BACK:
                 if not self.handleBackPressed() and self.onBackCb != null:
                     self.onBackCb.run()
-            "open_locs":
+            EV_OPEN_LOCS:
                 self.openLocations()
-            "close_locs":
+            EV_CLOSE_LOCS:
                 self.closeLocations()
-            "open_search":
+            EV_OPEN_SEARCH:
                 self.openSearch()
-            "close_search":
+            EV_CLOSE_SEARCH:
                 self.closeSearch()
-            "clear_search":
+            EV_CLEAR_SEARCH:
                 self.searchGen += 1
                 self.searchResults = ArrayList()
                 if self.store != null:
                     self.store.beginBatch()
-                    self.store.setString("searchQuery", "")
-                    self.store.setString("searchStatus", "РЕЗУЛЬТАТЫ ПОИСКА")
+                    self.store.setString(SLOT_SEARCH_QUERY, "")
+                    self.store.setString(SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
                     self.store.endBatch()
                 self._syncSearchResults()
-            "search_changed":
+            EV_SEARCH_CHANGED:
                 val q = payload.trim()
                 self.searchGen += 1
                 if q.length() < 2:
                     self.searchResults = ArrayList()
                     if self.store != null:
-                        self.store.setString("searchStatus", "РЕЗУЛЬТАТЫ ПОИСКА")
+                        self.store.setString(SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
                     self._syncSearchResults()
                     return
-                val r = RaisinCallbacks.makeProxy(Runnable.class, _UiPostJob(self, 3, self.searchGen, null, null, null, q), "onRun", self.scope, false) as? Runnable
-                if r != null and self.mainHandler != null:
+                val r: Runnable = _UiPostJob(self, 3, self.searchGen, null, null, null, q)
+                if self.mainHandler != null:
                     self.mainHandler.postDelayed(r, 320 as i64)
-            "pick_city":
+            EV_PICK_CITY:
                 try:
                     self.selectCityByIndex(java.lang.Integer.parseInt(payload), self.liveMode)
                 catch _e:
                     return
-            "del_city":
+            EV_DEL_CITY:
                 try:
                     val idx = java.lang.Integer.parseInt(payload)
                     if idx >= 0 and idx < self.cities.size() and self.cities.size() > 1:
@@ -1540,14 +1561,14 @@ class WeatherScreenController:
                         self._syncCityCards()
                 catch _e:
                     return
-            "add_res":
+            EV_ADD_RES:
                 try:
                     val idx = java.lang.Integer.parseInt(payload)
                     if self.searchResults != null and idx >= 0 and idx < self.searchResults.size():
                         self.selectSearchResult(self.searchResults.get(idx) as? WeatherCity, self.liveMode, null)
                 catch _e:
                     return
-            "quick":
+            EV_QUICK:
                 self.selectSearchResult(WeatherConfig.resolveQuickCity(payload), self.liveMode, null)
             else -> val _ = 0
 

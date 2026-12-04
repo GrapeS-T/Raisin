@@ -1,11 +1,11 @@
 module RaisinHost alias org.grapesnt.raisin
 
 import android:
-    animation: ObjectAnimator, TimeInterpolator
+    animation: Animator, Animator$AnimatorListener as AnimatorListener, ObjectAnimator, TimeInterpolator
     content.Context
     view: Gravity, MotionEvent, View, View$MeasureSpec as MeasureSpec, View$OnTouchListener as OnTouchListener, ViewGroup
     widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, LinearLayout
-import java.lang: Boolean as JBool, Runnable
+import java.lang.Runnable
 import java.util.ArrayList
 import org.telegram:
     messenger.AndroidUtilities
@@ -21,7 +21,6 @@ import .RaisinAnimations
 import .RaisinCallbackScope
 import .RaisinCallbacks
 import .RaisinDebug
-import .RaisinDsl
 import .RaisinKdl
 import .RaisinNode
 import .RaisinReconciler
@@ -29,15 +28,15 @@ import .RaisinStore
 import .RaisinSurface
 import .RaisinTheme
 
-class RaisinView:
+class RaisinView implements RaisinCallbacks.RaisinRenderListener:
     ctx: Context
     container: FrameLayout
     mountedRoot: View
     store: RaisinStore
     rc: RaisinSurface.RaisinRenderContext
     scope: RaisinCallbackScope
-    document: RaisinDsl.RaisinDocument
     kdlDocument: RaisinKdl.KdlCompiledDocument
+    treeBuilder: RaisinCallbacks.RaisinTreeBuilder
     builderTarget: Object
     builderMethod: String
     wrapContent: bool
@@ -47,11 +46,11 @@ class RaisinView:
         ctx: Context,
         store: RaisinStore,
         rc: RaisinSurface.RaisinRenderContext,
-        document: RaisinDsl.RaisinDocument = null,
         builderTarget: Object = null,
         builderMethod: String = "",
         kdlDocument: RaisinKdl.KdlCompiledDocument = null,
-        wrapContent: bool = false
+        wrapContent: bool = false,
+        treeBuilder: RaisinCallbacks.RaisinTreeBuilder = null
     ):
         self.ctx = ctx
         self.container = FrameLayout(ctx)
@@ -59,34 +58,32 @@ class RaisinView:
         self.store = store != null ? store : RaisinStore.create()
         self.rc = rc != null ? rc : RaisinSurface.RaisinRenderContext(RaisinTheme.current(null), null, null)
         self.scope = RaisinCallbackScope()
-        self.document = document
         self.kdlDocument = kdlDocument
+        self.treeBuilder = treeBuilder
         self.builderTarget = builderTarget
         self.builderMethod = builderMethod != null ? builderMethod : ""
         self.wrapContent = wrapContent
         self.disposed = false
 
-        if self.document != null:
-            self.document.initStore(self.store)
         if self.kdlDocument != null:
             self.kdlDocument.initStore(self.store)
 
-        self.store.onRender(self, "onStoreRender")
+        self.store.onRenderListener(self)
         self.renderNow(false, 0 as i64)
-
-    static sync fn fromDocument(ctx: Context, doc: RaisinDsl.RaisinDocument, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
-        val st = store != null ? store : RaisinStore.create()
-        val lv = RaisinView(ctx, st, rc, doc, null, "", null)
-        return lv
 
     static sync fn fromKdl(ctx: Context, doc: RaisinKdl.KdlCompiledDocument, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
-        val lv = RaisinView(ctx, st, rc, null, null, "", doc)
+        val lv = RaisinView(ctx, st, rc, null, "", doc, false, null)
+        return lv
+
+    static sync fn fromTreeBuilder(ctx: Context, builder: RaisinCallbacks.RaisinTreeBuilder, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
+        val st = store != null ? store : RaisinStore.create()
+        val lv = RaisinView(ctx, st, rc, null, "", null, false, builder)
         return lv
 
     static sync fn fromBuilder(ctx: Context, target: Object, methodName: String, store: RaisinStore = null, rc: RaisinSurface.RaisinRenderContext = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
-        val lv = RaisinView(ctx, st, rc, null, target, methodName, null)
+        val lv = RaisinView(ctx, st, rc, target, methodName, null, false, null)
         return lv
 
     sync fn getView() -> FrameLayout:
@@ -116,7 +113,10 @@ class RaisinView:
         if not self.disposed and self.mountedRoot != null:
             self.renderNow(false, 0 as i64)
 
-    sync fn onStoreRender(st: RaisinStore, dirty: ArrayList, animObj: Object) -> void:
+    @override
+    sync fn onRender(st: RaisinStore, dirty: ArrayList, animObj: Object) -> void:
+        val _s = st
+        val _d = dirty
         if self.disposed:
             return
         val anim = animObj as? RaisinStore.RaisinAnimationSpec
@@ -132,8 +132,8 @@ class RaisinView:
         let tree: RaisinNode = null
         if self.kdlDocument != null:
             tree = self.kdlDocument.evaluate(self.store)
-        elif self.document != null:
-            tree = self.document.evaluate(self.store)
+        elif self.treeBuilder != null:
+            tree = self.treeBuilder.build(self.store)
         elif self.builderTarget != null and self.builderMethod.length() > 0:
             val callArgs: [Object] = [self.store]
             val raw = MandaBridge.callMethod(self.builderTarget, self.builderMethod, callArgs)
@@ -180,23 +180,48 @@ class RaisinView:
         if self.store != null:
             self.store.dispose()
 
-class RaisinNavPopFinishTag:
+class RaisinNavPopFinishTag implements AnimatorListener:
     parent: FrameLayout
     removingView: View
     removingRaisin: RaisinView
+    scope: RaisinCallbackScope
+    done: bool
 
-    init(parent: FrameLayout, removingView: View, removingRaisin: RaisinView):
+    init(parent: FrameLayout, removingView: View, removingRaisin: RaisinView, scope: RaisinCallbackScope = null):
         self.parent = parent
         self.removingView = removingView
         self.removingRaisin = removingRaisin
+        self.scope = scope
+        self.done = false
 
-    sync fn onAnim(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "onAnimationEnd" or javaMethod == "onAnimationCancel":
-            if self.parent != null and self.removingView != null:
-                self.parent.removeView(self.removingView)
-            if self.removingRaisin != null:
-                self.removingRaisin.dispose()
-        return null
+    sync fn finishOnce() -> void:
+        if self.done:
+            return
+        self.done = true
+        if self.scope != null and not self.scope.active:
+            return
+        if self.parent != null and self.removingView != null:
+            self.parent.removeView(self.removingView)
+        if self.removingRaisin != null:
+            self.removingRaisin.dispose()
+
+    @override
+    sync fn onAnimationStart(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn onAnimationEnd(anim: Animator) -> void:
+        val _ = anim
+        self.finishOnce()
+
+    @override
+    sync fn onAnimationCancel(anim: Animator) -> void:
+        val _ = anim
+        self.finishOnce()
+
+    @override
+    sync fn onAnimationRepeat(anim: Animator) -> void:
+        val _ = anim
 
 class RaisinNavigator:
     ctx: Context
@@ -331,10 +356,8 @@ class RaisinNavigator:
         val a1 = ObjectAnimator.ofFloat(topV, View.TRANSLATION_X, [topV.getTranslationX(), w])
         a1.setDuration(260 as i64)
         a1.setInterpolator(interp)
-        val finTag = RaisinNavPopFinishTag(self.stage, topV, topScreen)
-        val listener = RaisinCallbacks.makeAnimatorEndListener(finTag, "onAnim", self.scope)
-        if listener != null:
-            a1.addListener(listener)
+        val finTag: AnimatorListener = RaisinNavPopFinishTag(self.stage, topV, topScreen, self.scope)
+        a1.addListener(finTag)
         a1.start()
         return true
 
@@ -363,9 +386,8 @@ class RaisinSheetHost:
         self.navigator = navigator
         self.scope = RaisinCallbackScope()
         if sheet != null:
-            val dismissRun = RaisinCallbacks.makeOneShot(Runnable.class, self, "onSheetDismiss", self.scope) as? Runnable
-            if dismissRun != null:
-                sheet.setOnDismissListener(dismissRun)
+            val dismissRun: Runnable = || => self.onSheetDismiss()
+            sheet.setOnDismissListener(dismissRun)
 
     static sync fn show(
         ctx: Context,
@@ -445,7 +467,7 @@ class RaisinSheetHost:
         if self.sheet != null:
             self.sheet.dismiss()
 
-    sync fn onSheetDismiss(javaMethod: String, args: [Object]) -> Object:
+    sync fn onSheetDismiss() -> void:
         if self.raisinView != null:
             self.raisinView.dispose()
             self.raisinView = null
@@ -454,7 +476,6 @@ class RaisinSheetHost:
             self.navigator = null
         if self.scope != null:
             self.scope.dispose()
-        return null
 
 class RaisinChatOverlayHost:
     chat: ChatActivity
@@ -589,13 +610,15 @@ object RaisinNativeHeader:
             val _ = 0
         return ab
 
-class _RaisinPopupScrimHandler:
+class _RaisinPopupScrimHandler implements OnTouchListener:
     popup: RaisinAnchoredPopup
     bubble: View
+    scope: RaisinCallbackScope
 
-    init(popup: RaisinAnchoredPopup, bubble: View):
+    init(popup: RaisinAnchoredPopup, bubble: View, scope: RaisinCallbackScope = null):
         self.popup = popup
         self.bubble = bubble
+        self.scope = scope
 
     sync fn isPointInsideBubble(ex: f32, ey: f32) -> bool:
         if self.bubble == null:
@@ -614,23 +637,20 @@ class _RaisinPopupScrimHandler:
             return false
         return true
 
-    sync fn onTouch(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod != "onTouch":
-            return JBool.FALSE
-        if args == null:
-            return JBool.FALSE
-        if args.length < 2:
-            return JBool.FALSE
-        val ev = args[1] as? MotionEvent
+    @override
+    sync fn onTouch(v: View, ev: MotionEvent) -> bool:
+        val _ = v
+        if self.scope != null and not self.scope.active:
+            return false
         if ev == null:
-            return JBool.FALSE
+            return false
         if ev.getAction() != MotionEvent.ACTION_DOWN:
-            return JBool.FALSE
+            return false
         if self.isPointInsideBubble(ev.getX(), ev.getY()):
-            return JBool.FALSE
+            return false
         if self.popup != null:
             self.popup.dismiss(true)
-        return JBool.TRUE
+        return true
 
 class RaisinAnchoredPopup:
     host: FrameLayout
@@ -740,10 +760,8 @@ class RaisinAnchoredPopup:
         blp.topMargin = by as i32
         scrim.addView(bubble, blp)
 
-        val touchHandler = _RaisinPopupScrimHandler(self, bubble)
-        val touchL = RaisinCallbacks.makeProxy(OnTouchListener.class, touchHandler, "onTouch", self.scope, false) as? OnTouchListener
-        if touchL != null:
-            scrim.setOnTouchListener(touchL)
+        val touchL: OnTouchListener = _RaisinPopupScrimHandler(self, bubble, self.scope)
+        scrim.setOnTouchListener(touchL)
 
         host.addView(scrim, FrameLp(-1, -1))
         self.host = host
@@ -774,7 +792,7 @@ class RaisinAnchoredPopup:
         if self.dismissing:
             return
         self.dismissing = true
-        RaisinAnimations.RaisinAnim.popOut(oldBubble, 0.90f, 0.0f, 150 as i64, self, "finishDetach", self.scope)
+        RaisinAnimations.RaisinAnim.popOutWithCallback(oldBubble, 0.90f, 0.0f, 150 as i64, || => self.finishDetach(oldBubble), self.scope)
 
     sync fn finishDetach(viewObj: Object) -> void:
         self.dismissing = false

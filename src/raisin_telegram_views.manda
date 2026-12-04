@@ -11,7 +11,7 @@ import android:
 import com.exteragram.messenger: DividerStyle, ExteraConfig
 import com.exteragram.messenger.player.ui: WavySeekBar, WavySeekBar$Delegate as WavySeekBarDelegate
 import com.exteragram.messenger.preferences.components.HeaderSettingsCell
-import java.lang: Boolean as JBoolean, CharSequence, Float as JFloat, Integer as JInt
+import java.lang: CharSequence, Integer as JInt
 import java.util: ArrayList
 import org.telegram:
     messenger: AndroidUtilities, Emoji, MessagesStorage$IntCallback as IntCallback, Utilities$Callback as Callback1
@@ -32,9 +32,7 @@ import org.telegram:
             StickerEmptyView, Switch, Switch$OnCheckedChangeListener as SwitchCheckedListener
         Stories.recorder.ButtonWithCounterView
 import .RaisinCallbackScope
-import .RaisinCallbacks
 import .RaisinDebug
-import .RaisinDsl
 import .RaisinNode
 import .RaisinStore
 import .RaisinStyle
@@ -42,22 +40,34 @@ import .RaisinSurface
 import .RaisinTheme
 import .RaisinValue
 
-class RaisinViewEventBinding:
+class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, OnScrollChangeListener, SwitchCheckedListener, SeekBarViewDelegate, SlideChooseCallback, Callback1, IntCallback, WavySeekBarDelegate, TextWatcher:
     store: RaisinStore
     node: RaisinNode
     rc: RaisinSurface.RaisinRenderContext
+    scope: RaisinCallbackScope
     suppressFeedback: bool
 
-    init(store: RaisinStore, node: RaisinNode, rc: RaisinSurface.RaisinRenderContext = null):
+    init(store: RaisinStore, node: RaisinNode, rc: RaisinSurface.RaisinRenderContext = null, scope: RaisinCallbackScope = null):
         self.store = store
         self.node = node
         self.rc = rc
+        self.scope = scope
         self.suppressFeedback = false
 
-    sync fn onScrollChanged(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "onScrollChange" and self.rc != null:
+    sync fn isDisposed() -> bool:
+        return self.scope != null and not self.scope.active
+
+    @override
+    sync fn onScrollChange(v: View, scrollX: i32, scrollY: i32, oldScrollX: i32, oldScrollY: i32) -> void:
+        val _ = v
+        val _1 = scrollX
+        val _2 = scrollY
+        val _3 = oldScrollX
+        val _4 = oldScrollY
+        if self.isDisposed():
+            return
+        if self.rc != null:
             self.rc.onScrollSync()
-        return null
 
     static sync fn runAction(act: RaisinAction, store: RaisinStore, newValue: RaisinValue = null) -> void:
         guard act != null else: return
@@ -71,17 +81,15 @@ class RaisinViewEventBinding:
                 if act.target != null and act.methodName.length() > 0:
                     val callArgs: [Object] = [act.payload, newValue]
                     MandaBridge.callMethod(act.target, act.methodName, callArgs)
-            RaisinAction.KIND_DSL:
-                if store != null and act.scriptSrc.length() > 0:
-                    RaisinDsl.RaisinDocument.runActionScript(act.scriptSrc, store, newValue)
             RaisinAction.KIND_TOGGLE:
                 if store != null and act.slotName.length() > 0:
                     store.toggle(act.slotName)
             else -> val _ = 0
 
-    sync fn onClick(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "onClick" and self.node != null else: return null
-        val v = (args != null and args.length > 0) ? (args[0] as? View) : null
+    @override
+    sync fn onClick(v: View) -> void:
+        if self.isDisposed() or self.node == null:
+            return
         val k = self.node.kind
 
         if k == RaisinNode.KIND_TG_SWITCH_ROW:
@@ -94,7 +102,7 @@ class RaisinViewEventBinding:
                 self.store.setBool(self.node.bindingSlot, nextChecked)
             runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
             runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
-            return null
+            return
 
         if k == RaisinNode.KIND_TG_CHECK_ROW:
             val cell = v as? CheckBoxCell
@@ -106,7 +114,7 @@ class RaisinViewEventBinding:
                 self.store.setBool(self.node.bindingSlot, nextChecked)
             runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
             runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
-            return null
+            return
 
         if k == RaisinNode.KIND_TOGGLE:
             val sw = v as? Switch
@@ -118,7 +126,7 @@ class RaisinViewEventBinding:
                 self.store.setBool(self.node.bindingSlot, nextChecked)
             runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
             runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
-            return null
+            return
 
         if k == RaisinNode.KIND_CHECKBOX:
             val cb = v as? CheckBox2
@@ -130,7 +138,7 @@ class RaisinViewEventBinding:
                 self.store.setBool(self.node.bindingSlot, nextChecked)
             runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
             runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
-            return null
+            return
 
         if k == RaisinNode.KIND_RADIO:
             val rb = v as? RadioButton
@@ -142,113 +150,142 @@ class RaisinViewEventBinding:
                 self.store.setBool(self.node.bindingSlot, nextChecked)
             runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
             runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
-            return null
+            return
 
         runAction(self.node.onTapAction, self.store, null)
-        return null
 
-    sync fn onLongClick(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "onLongClick" and self.node != null else: return JBoolean.FALSE
-        if self.node.onLongPressAction == null:
-            return JBoolean.FALSE
-        val v = (args != null and args.length > 0) ? (args[0] as? View) : null
+    @override
+    sync fn onLongClick(v: View) -> bool:
+        if self.isDisposed() or self.node == null or self.node.onLongPressAction == null:
+            return false
         if v != null:
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         runAction(self.node.onLongPressAction, self.store, null)
-        return JBoolean.TRUE
+        return true
 
-    sync fn onSwitchChanged(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "onCheckedChanged" and self.node != null else: return null
-        if self.suppressFeedback:
-            return null
-        val bObj = (args != null and args.length >= 2) ? (args[1] as? JBoolean) : null
-        val isOn = bObj != null ? bObj.booleanValue() : false
+    @override
+    sync fn onCheckedChanged(view: Switch, isOn: bool) -> void:
+        val _ = view
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
         self.node.checked = isOn
         if self.store != null and self.node.bindingSlot.length() > 0:
             self.store.setBool(self.node.bindingSlot, isOn)
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(isOn))
+
+    @override
+    sync fn onSeek(frac: f32) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val lo = self.node.minVal
+        val hi = self.node.maxVal > lo ? self.node.maxVal : 1.0f
+        val mapped = lo + frac * (hi - lo)
+        self.node.floatVal = mapped
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setFloat(self.node.bindingSlot, mapped)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
+
+    @override
+    sync fn onDragStateChanged(dragging: bool) -> void:
+        val _ = dragging
+
+    @override
+    sync fn getTimeLabel(progress: f32) -> CharSequence:
+        val pct = (progress * 100.0f) as i32
+        return f"{pct}%"
+
+    @override
+    sync fn getAccessibilityValue() -> CharSequence:
         return null
 
-    sync fn onWavySeekDelegate(javaMethod: String, args: [Object]) -> Object:
-        guard self.node != null else: return null
-        if javaMethod == "onSeek" and args != null and args.length >= 1:
-            if self.suppressFeedback:
-                return null
-            val pObj = args[0] as? JFloat
-            val frac = pObj != null ? pObj.floatValue() : 0.0f
-            val lo = self.node.minVal
-            val hi = self.node.maxVal > lo ? self.node.maxVal : 1.0f
-            val mapped = lo + frac * (hi - lo)
-            self.node.floatVal = mapped
-            if self.store != null and self.node.bindingSlot.length() > 0:
-                self.store.setFloat(self.node.bindingSlot, mapped)
-            runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
-            return null
-        if javaMethod == "getTimeLabel" and args != null and args.length >= 1:
-            val pObj = args[0] as? JFloat
-            val pct = ((pObj != null ? pObj.floatValue() : 0.0f) * 100.0f) as i32
-            return f"{pct}%"
+    @override
+    sync fn onSeekBarDrag(stop: bool, frac: f32) -> void:
+        val _ = stop
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val lo = self.node.minVal
+        val hi = self.node.maxVal > lo ? self.node.maxVal : (lo + 1.0f)
+        val mapped = lo + (hi - lo) * frac
+        self.node.floatVal = mapped
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setFloat(self.node.bindingSlot, mapped)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
+
+    @override
+    sync fn onSeekBarPressed(pressed: bool) -> void:
+        val _ = pressed
+
+    @override
+    sync fn getContentDescription() -> CharSequence:
         return null
 
-    sync fn onSeekBarDelegate(javaMethod: String, args: [Object]) -> Object:
-        guard self.node != null else: return null
-        if javaMethod == "onSeekBarDrag" and args != null and args.length >= 2:
-            if self.suppressFeedback:
-                return null
-            val fObj = args[1] as? JFloat
-            val frac = fObj != null ? fObj.floatValue() : 0.0f
-            val lo = self.node.minVal
-            val hi = self.node.maxVal > lo ? self.node.maxVal : (lo + 1.0f)
-            val mapped = lo + (hi - lo) * frac
-            self.node.floatVal = mapped
-            if self.store != null and self.node.bindingSlot.length() > 0:
-                self.store.setFloat(self.node.bindingSlot, mapped)
-            runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
-            return null
-        if javaMethod == "getStepsCount":
-            return JInt.valueOf(0)
-        if javaMethod == "needVisuallyDivideSteps":
-            return JBoolean.FALSE
-        return null
+    @override
+    sync fn getStepsCount() -> i32:
+        return 0
 
-    sync fn onStepSelected(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "onOptionSelected" and self.node != null else: return null
-        if self.suppressFeedback:
-            return null
-        val iObj = (args != null and args.length >= 1) ? (args[0] as? JInt) : null
-        val chosen = iObj != null ? iObj.intValue() : 0
+    @override
+    sync fn needVisuallyDivideSteps() -> bool:
+        return false
+
+    @override
+    sync fn onOptionSelected(chosen: i32) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
         self.node.intVal = chosen
         if self.store != null and self.node.bindingSlot.length() > 0:
             self.store.setInt(self.node.bindingSlot, chosen)
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofInt(chosen))
-        return null
 
-    sync fn onTabSelected(javaMethod: String, args: [Object]) -> Object:
-        guard (javaMethod == "run") and self.node != null else: return null
-        if self.suppressFeedback:
-            return null
-        val iObj = (args != null and args.length >= 1) ? (args[0] as? JInt) : null
+    @override
+    sync fn onTouchEnd() -> void:
+        val _ = 0
+
+    @override
+    sync fn run(arg: Object) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val iObj = arg as? JInt
         val chosen = iObj != null ? iObj.intValue() : 0
+        self.dispatchTabChosen(chosen)
+
+    @override
+    sync fn run(chosen: i32) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        self.dispatchTabChosen(chosen)
+
+    sync fn dispatchTabChosen(chosen: i32) -> void:
         self.node.intVal = chosen
         if self.store != null and self.node.bindingSlot.length() > 0:
             self.store.setInt(self.node.bindingSlot, chosen)
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofInt(chosen))
         runAction(self.node.onTapAction, self.store, RaisinValue.ofInt(chosen))
-        return null
 
-    sync fn onTextWatched(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "afterTextChanged" and self.node != null else: return null
-        if self.suppressFeedback:
-            return null
-        val ed = (args != null and args.length >= 1) ? (args[0] as? Editable) : null
+    @override
+    sync fn beforeTextChanged(s: CharSequence, start: i32, count: i32, after: i32) -> void:
+        val _ = s
+        val _1 = start
+        val _2 = count
+        val _3 = after
+
+    @override
+    sync fn onTextChanged(s: CharSequence, start: i32, before: i32, count: i32) -> void:
+        val _ = s
+        val _1 = start
+        val _2 = before
+        val _3 = count
+
+    @override
+    sync fn afterTextChanged(ed: Editable) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
         val nextText = ed != null ? ed.toString() : ""
         if nextText == self.node.text:
-            return null
+            return
         self.node.text = nextText
         if self.store != null and self.node.bindingSlot.length() > 0:
             self.store.setString(self.node.bindingSlot, nextText)
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofString(nextText))
-        return null
 
 object RaisinTelegramViews:
     static sync fn formatTelegramText(raw: String, fontMetrics: FontMetricsInt, richTags: bool) -> CharSequence:
@@ -622,9 +659,7 @@ object RaisinTelegramViews:
             RaisinNode.KIND_SCROLL:
                 val sv = view as? ScrollView
                 if sv != null and isNew:
-                    val sl = RaisinCallbacks.makeProxy(OnScrollChangeListener.class, binding, "onScrollChanged", scope, false) as? OnScrollChangeListener
-                    if sl != null:
-                        sv.setOnScrollChangeListener(sl)
+                    sv.setOnScrollChangeListener(binding)
             RaisinNode.KIND_AVATAR, RaisinNode.KIND_STORY_RING:
                 val biv = view as? BackupImageView
                 if biv != null:
@@ -681,9 +716,7 @@ object RaisinTelegramViews:
                     sw.updateColors()
                     sw.setChecked(node.checked, (not isNew) or animated)
                     if isNew:
-                        val l = RaisinCallbacks.makeProxy(SwitchCheckedListener.class, binding, "onSwitchChanged", scope, false) as? SwitchCheckedListener
-                        if l != null:
-                            sw.setOnCheckedChangeListener(l)
+                        sw.setOnCheckedChangeListener(binding)
             RaisinNode.KIND_CHECKBOX:
                 val cb = view as? CheckBox2
                 if cb != null:
@@ -710,9 +743,7 @@ object RaisinTelegramViews:
                         frac = 1.0f
                     sb.setProgress(frac, (not isNew) and animated)
                     if isNew:
-                        val del = RaisinCallbacks.makeProxy(SeekBarViewDelegate.class, binding, "onSeekBarDelegate", scope, false) as? SeekBarViewDelegate
-                        if del != null:
-                            sb.setDelegate(del)
+                        sb.setDelegate(binding)
             RaisinNode.KIND_STEP_SLIDER:
                 val scv = view as? SlideChooseView
                 if scv != null:
@@ -724,9 +755,7 @@ object RaisinTelegramViews:
                             arr[i] = opt != null ? opt : ""
                         scv.setOptions(node.intVal, arr)
                     if isNew:
-                        val cb = RaisinCallbacks.makeProxy(SlideChooseCallback.class, binding, "onStepSelected", scope, false) as? SlideChooseCallback
-                        if cb != null:
-                            scv.setCallback(cb)
+                        scv.setCallback(binding)
             RaisinNode.KIND_SEGMENTS:
                 val ftv = view as? FilledTabsView
                 if ftv != null:
@@ -744,9 +773,7 @@ object RaisinTelegramViews:
                         ftv.setTabs(arr)
                     ftv.setSelected(node.intVal as f32)
                     if isNew:
-                        val cb = RaisinCallbacks.makeProxy(Callback1.class, binding, "onTabSelected", scope, false) as? Callback1
-                        if cb != null:
-                            ftv.onTabSelected(cb)
+                        ftv.onTabSelected(binding)
             RaisinNode.KIND_ROUND_TABS:
                 val hrt = view as? HorizontalRoundTabsLayout
                 if hrt != null:
@@ -756,8 +783,7 @@ object RaisinTelegramViews:
                         for i in 0..n:
                             val opt = node.options.get(i) as? String
                             tabs.add(opt != null ? opt : "")
-                        val cb = RaisinCallbacks.makeProxy(IntCallback.class, binding, "onTabSelected", scope, false) as? IntCallback
-                        hrt.setTabs(tabs, cb)
+                        hrt.setTabs(tabs, binding)
                     hrt.setSelectedIndex(node.intVal, (not isNew) or animated)
             RaisinNode.KIND_PROGRESS:
                 val lpv = view as? LineProgressView
@@ -790,9 +816,7 @@ object RaisinTelegramViews:
                     wsb.setProgress(frac, (not isNew) or animated)
                     wsb.setPlaying(node.checked, 1.0f, (not isNew) or animated)
                     if isNew:
-                        val del = RaisinCallbacks.makeProxy(WavySeekBarDelegate.class, binding, "onWavySeekDelegate", scope, false) as? WavySeekBarDelegate
-                        if del != null:
-                            wsb.setDelegate(del)
+                        wsb.setDelegate(binding)
             RaisinNode.KIND_SPINNER:
                 val rpv = view as? RadialProgressView
                 if rpv != null:
@@ -835,9 +859,7 @@ object RaisinTelegramViews:
                         et.setText(node.text)
                         et.setSelection(node.text.length())
                     if isNew:
-                        val tw = RaisinCallbacks.makeProxy(TextWatcher.class, binding, "onTextWatched", scope, false) as? TextWatcher
-                        if tw != null:
-                            et.addTextChangedListener(tw)
+                        et.addTextChangedListener(binding)
             RaisinNode.KIND_SEARCH_FIELD:
                 val fsf = view as? FragmentSearchField
                 if fsf != null:
@@ -850,9 +872,7 @@ object RaisinTelegramViews:
                         if curText != node.text:
                             et.setText(node.text)
                         if isNew:
-                            val tw = RaisinCallbacks.makeProxy(TextWatcher.class, binding, "onTextWatched", scope, false) as? TextWatcher
-                            if tw != null:
-                                et.addTextChangedListener(tw)
+                            et.addTextChangedListener(binding)
             RaisinNode.KIND_SHIMMER:
                 val flv = view as? FlickerLoadingView
                 if flv != null:
@@ -1004,17 +1024,13 @@ object RaisinTelegramViews:
 
         val needsClick = node.onTapAction != null or k == RaisinNode.KIND_TG_SWITCH_ROW or k == RaisinNode.KIND_TG_CHECK_ROW or k == RaisinNode.KIND_TOGGLE or k == RaisinNode.KIND_CHECKBOX or k == RaisinNode.KIND_RADIO
         if isNew and needsClick:
-            val cl = RaisinCallbacks.makeProxy(OnClickListener.class, binding, "onClick", scope, false) as? OnClickListener
-            if cl != null:
-                view.setClickable(true)
-                view.setOnClickListener(cl)
+            view.setClickable(true)
+            view.setOnClickListener(binding)
         elif isNew and st.clickable:
             view.setClickable(true)
         if isNew and node.onLongPressAction != null:
-            val lcl = RaisinCallbacks.makeProxy(OnLongClickListener.class, binding, "onLongClick", scope, false) as? OnLongClickListener
-            if lcl != null:
-                view.setLongClickable(true)
-                view.setOnLongClickListener(lcl)
+            view.setLongClickable(true)
+            view.setOnLongClickListener(binding)
 
         binding.suppressFeedback = false
 

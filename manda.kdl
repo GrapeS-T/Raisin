@@ -1,4 +1,4 @@
-package "grapes-t/raisin" version="0.2.2" {
+package "grapes-t/raisin" version="0.3.0" {
     sources "src"
     stubs "../stubs/exteragram.mstub"
     abi ".mstub/abi.kdl"

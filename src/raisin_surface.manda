@@ -7,7 +7,7 @@ import android:
     view: View, ViewGroup, ViewOutlineProvider, ViewTreeObserver$OnPreDrawListener as OnPreDrawListener
     widget.ScrollView
 import com.exteragram.messenger.utils.ui.GlassUiHelper
-import java.lang: Boolean as JBool, Float as JFloat, Integer as JInt, ref.WeakReference
+import java.lang: Integer as JInt, Runnable, ref.WeakReference
 import java.util: ArrayList, HashMap
 import org.telegram:
     messenger: AndroidUtilities, LiteMode, NativeLoader, Utilities, utils.RenderNodeEffects, utils.ViewOutlineProviderImpl
@@ -26,23 +26,55 @@ import org.telegram:
     utils.glass.source: GlassSource, GlassSourceBitmap, GlassSourceColor, GlassSourceRenderNode
 import .RaisinAnimations
 import .RaisinCallbackScope
-import .RaisinCallbacks
 import .RaisinDebug
 import .RaisinStyle
 import .RaisinTheme
 
-class _NeutralGlassColorProvider:
+class _NeutralGlassColorProvider implements BlurredBackgroundColorProvider:
     bgColor: i32
 
     init(bgColor: i32):
         self.bgColor = bgColor
 
-    sync fn onCall(javaMethod: String, args: [Object]) -> Object:
-        when javaMethod:
-            "getBackgroundColor" -> return JInt.valueOf(self.bgColor)
-            "getOutlineWidth", "getShadowDyOverride", "getShadowRadiusOverride" -> return JFloat.valueOf(0.0f)
-            "isDark" -> return JBool.TRUE
-            else -> return JInt.valueOf(0)
+    @override
+    sync fn getBackgroundColor() -> i32:
+        return self.bgColor
+
+    @override
+    sync fn getOutlineColor() -> i32:
+        return 0
+
+    @override
+    sync fn getOutlineShadowColor() -> i32:
+        return 0
+
+    @override
+    sync fn getOutlineWidth() -> f32:
+        return 0.0f
+
+    @override
+    sync fn getShadowColor() -> i32:
+        return 0
+
+    @override
+    sync fn getShadowDyOverride() -> f32:
+        return 0.0f
+
+    @override
+    sync fn getShadowRadiusOverride() -> f32:
+        return 0.0f
+
+    @override
+    sync fn getStrokeColorBottom() -> i32:
+        return 0
+
+    @override
+    sync fn getStrokeColorFull() -> i32:
+        return 0
+
+    @override
+    sync fn getStrokeColorTop() -> i32:
+        return 0
 
 class RaisinHeaderFade:
     headerView: View
@@ -181,13 +213,14 @@ class RaisinHeaderFade:
         self.fadeDrawable = null
         self.overlayCol = null
 
-class RaisinGlassPreDrawRecorder:
+class RaisinGlassPreDrawRecorder implements OnPreDrawListener:
     rootContainer: ViewGroup
     backdropView: View
     glassSource: GlassSourceRenderNode
     frostedSource: GlassSourceRenderNode
     bitmapFallback: GlassSourceBitmap
     positionWatcher: ViewPositionWatcher
+    scope: RaisinCallbackScope
     linkedViews: ArrayList
     headerFade: RaisinHeaderFade
     downBmp: Bitmap
@@ -195,6 +228,7 @@ class RaisinGlassPreDrawRecorder:
     externalBitmapBlurTarget: Object
     externalBitmapBlurMethod: String
     loggedFirstFrame: bool
+    firstFrameDeferred: bool
     dirty: bool
     fastCapture: bool
     paused: bool
@@ -210,7 +244,8 @@ class RaisinGlassPreDrawRecorder:
         glassSource: GlassSourceRenderNode,
         frostedSource: GlassSourceRenderNode,
         bitmapFallback: GlassSourceBitmap,
-        positionWatcher: ViewPositionWatcher = null
+        positionWatcher: ViewPositionWatcher = null,
+        scope: RaisinCallbackScope = null
     ):
         self.rootContainer = rootContainer
         self.backdropView = backdropView
@@ -218,6 +253,7 @@ class RaisinGlassPreDrawRecorder:
         self.frostedSource = frostedSource
         self.bitmapFallback = bitmapFallback
         self.positionWatcher = positionWatcher
+        self.scope = scope
         self.linkedViews = ArrayList()
         self.headerFade = null
         self.downBmp = null
@@ -225,6 +261,7 @@ class RaisinGlassPreDrawRecorder:
         self.externalBitmapBlurTarget = null
         self.externalBitmapBlurMethod = ""
         self.loggedFirstFrame = false
+        self.firstFrameDeferred = false
         self.dirty = true
         self.fastCapture = false
         self.paused = false
@@ -270,15 +307,40 @@ class RaisinGlassPreDrawRecorder:
             if self.headerFade != null:
                 self.headerFade.invalidateHeader()
 
-    sync fn onPreDraw(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod != "onPreDraw":
-            return JBool.TRUE
+    sync fn invalidateIfAttached() -> void:
+        val rootRef = self.rootContainer
+        if rootRef != null and rootRef.isAttachedToWindow():
+            rootRef.invalidate()
+
+    static sync fn detachPreDrawSafe(root: ViewGroup, listener: OnPreDrawListener) -> void:
+        if root == null or listener == null:
+            return
+        try:
+            val vto = root.getViewTreeObserver()
+            if vto != null and vto.isAlive():
+                vto.removeOnPreDrawListener(listener)
+        catch _e:
+            val _ = 0
+
+    @override
+    sync fn onPreDraw() -> bool:
         if self.paused or self.rootContainer == null or self.backdropView == null:
-            return JBool.TRUE
+            return true
+        if self.scope != null and not self.scope.active:
+            return true
         val rw = self.rootContainer.getWidth()
         val rh = self.rootContainer.getHeight()
         if rw <= 0 or rh <= 0:
-            return JBool.TRUE
+            return true
+
+        // First-frame instant-open: let frame 1 draw with fast fallback tint and defer heavy Blur3 capture to frame 2
+        if not self.firstFrameDeferred:
+            self.firstFrameDeferred = true
+            self.dirty = true
+            val wake: Runnable = || => self.invalidateIfAttached()
+            self.rootContainer.post(wake)
+            return true
+
         val hw = self.rootContainer.isHardwareAccelerated()
         val now = SystemClock.uptimeMillis()
 
@@ -373,7 +435,7 @@ class RaisinGlassPreDrawRecorder:
         if hw and self.headerFade != null:
             self.headerFade.record(rw, false)
 
-        return JBool.TRUE
+        return true
 
 class RaisinRenderContext:
     theme: RaisinTheme
@@ -533,10 +595,13 @@ class RaisinRenderContext:
             factory.setSourceRootView(watcher, rootContainer)
             factory.setLiquidGlassEffectAllowed(true)
 
-            val recorder = RaisinGlassPreDrawRecorder(rootContainer, backdropView, glassSource, frostedSource, bmpFallback, watcher)
-            val listener = RaisinCallbacks.makeProxy(OnPreDrawListener.class, recorder, "onPreDraw", scope, false) as? OnPreDrawListener
-            if listener != null and rootContainer.getViewTreeObserver() != null:
+            val recorder = RaisinGlassPreDrawRecorder(rootContainer, backdropView, glassSource, frostedSource, bmpFallback, watcher, scope)
+            val listener: OnPreDrawListener = recorder
+            if rootContainer.getViewTreeObserver() != null:
                 rootContainer.getViewTreeObserver().addOnPreDrawListener(listener)
+                if scope != null:
+                    val detachRoot = rootContainer
+                    scope.onDispose(|| => RaisinGlassPreDrawRecorder.detachPreDrawSafe(detachRoot, listener))
 
             rc.liveGlassSource = glassSource
             rc.liveFrostedSource = frostedSource
@@ -698,9 +763,8 @@ class RaisinRenderContext:
         val cached = self.neutralProviders.get(key) as? BlurredBackgroundColorProvider
         if cached != null:
             return cached
-        val created = RaisinCallbacks.makeProxy(BlurredBackgroundColorProvider.class, _NeutralGlassColorProvider(col), "onCall", null, false) as? BlurredBackgroundColorProvider
-        if created != null:
-            self.neutralProviders.put(key, created)
+        val created: BlurredBackgroundColorProvider = _NeutralGlassColorProvider(col)
+        self.neutralProviders.put(key, created)
         return created
 
     sync fn resolveGlassProvider(preset: String) -> BlurredBackgroundColorProvider:

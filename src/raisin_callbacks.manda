@@ -1,123 +1,89 @@
 module RaisinCallbacks alias org.grapesnt.raisin
 
-import android.animation.Animator$AnimatorListener as AnimatorListener
-import java.lang: Boolean as JBool, Class
-import java.util.concurrent.ConcurrentHashMap
+import android.animation: Animator, Animator$AnimatorListener as AnimatorListener
+import java.lang.Runnable
+import java.util.ArrayList
 import .RaisinCallbackScope
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.function.Function
+import .RaisinNode
+import .RaisinStore
+import .RaisinValue
 
-class RaisinBoundTarget:
-    token: String
-    methodName: String
+interface RaisinEventListener:
+    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void
 
-    init(token: String, methodName: String):
-        self.token = token
-        self.methodName = methodName
+interface RaisinRenderListener:
+    sync fn onRender(store: RaisinStore, dirty: ArrayList, anim: Object) -> void
 
-    sync fn invoke(javaMethodName: String, args: [Object]) -> Object:
-        val res = RaisinCallbacks.dispatchToken(self.token, self.methodName, javaMethodName, args)
-        return res
+interface RaisinTreeBuilder:
+    sync fn build(store: RaisinStore) -> RaisinNode
 
-class _RaisinAnimatorEndRelay:
+interface RaisinTimerCallback:
+    sync fn onTimer(key: String) -> void
+
+class RaisinAnimatorEndListener implements AnimatorListener:
+    onEnd: Runnable
     target: Object
     methodName: String
+    scope: RaisinCallbackScope
     fired: bool
 
-    init(target: Object, methodName: String):
+    init(onEnd: Runnable, scope: RaisinCallbackScope = null, target: Object = null, methodName: String = ""):
+        self.onEnd = onEnd
         self.target = target
         self.methodName = methodName != null ? methodName : ""
+        self.scope = scope
         self.fired = false
 
-    sync fn onAnim(javaMethod: String, args: [Object]) -> Object:
+    sync fn fireOnce(kind: String, anim: Animator) -> void:
         if self.fired:
-            return null
-        if javaMethod == "onAnimationEnd" or javaMethod == "onAnimationCancel":
+            return
+        if self.scope != null and not self.scope.active:
             self.fired = true
-            val t = self.target
+            self.onEnd = null
             self.target = null
-            if t != null and self.methodName.length() > 0:
-                val callArgs: [Object] = [javaMethod, args]
-                MandaBridge.callMethod(t, self.methodName, callArgs)
-        return null
+            return
+        self.fired = true
+        val r = self.onEnd
+        val t = self.target
+        self.onEnd = null
+        self.target = null
+        if r != null:
+            r.run()
+        elif t != null and self.methodName.length() > 0:
+            val animArgs: [Object] = [anim]
+            val callArgs: [Object] = [kind, animArgs]
+            MandaBridge.callMethod(t, self.methodName, callArgs)
+
+    @override
+    sync fn onAnimationStart(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn onAnimationEnd(anim: Animator) -> void:
+        self.fireOnce("onAnimationEnd", anim)
+
+    @override
+    sync fn onAnimationCancel(anim: Animator) -> void:
+        self.fireOnce("onAnimationCancel", anim)
+
+    @override
+    sync fn onAnimationRepeat(anim: Animator) -> void:
+        val _ = anim
 
 object RaisinCallbacks:
-    volatile externalProxyFactory: Object = null
-    nextToken: AtomicInteger = AtomicInteger(1)
-    targets: ConcurrentHashMap = ConcurrentHashMap()
-    oneShotMap: ConcurrentHashMap = ConcurrentHashMap()
-
-    sync fn setExternalProxyFactory(factory: Object) -> void:
-        externalProxyFactory = factory
-
-    sync fn allocateToken(target: Object, oneShot: bool) -> String:
-        guard target != null else: return null
-        val id = nextToken.getAndIncrement()
-        val tok = f"lm_{id}"
-        targets.put(tok, target)
-        if oneShot:
-            oneShotMap.put(tok, "1")
-        return tok
-
-    sync fn releaseToken(token: String) -> void:
-        guard token != null else: return
-        targets.remove(token)
-        oneShotMap.remove(token)
-
     sync fn clearAll() -> void:
-        targets.clear()
-        oneShotMap.clear()
+        val _ = 0
 
-    static sync fn dispatchToken(token: String, targetMethod: String, javaMethodName: String, args: [Object]) -> Object:
-        if token == null or targetMethod == null:
-            if javaMethodName == "onPreDraw":
-                return JBool.TRUE
-            return null
-        val target = targets.get(token)
-        if target == null:
-            if javaMethodName == "onPreDraw":
-                return JBool.TRUE
-            return null
-        val wasOneShot = oneShotMap.remove(token) != null
-        if wasOneShot:
-            targets.remove(token)
-        val callArgs: [Object] = [javaMethodName, args]
-        val res = MandaBridge.callMethod(target, targetMethod, callArgs)
-        return res
-
-    sync fn makeProxy(ifaceCls: Class, target: Object, methodName: String, scope: RaisinCallbackScope = null, oneShot: bool = false) -> Object:
-        guard ifaceCls != null and target != null and methodName != null else: return null
+    static sync fn onAnimatorEnd(onEnd: Runnable, scope: RaisinCallbackScope = null) -> AnimatorListener:
+        guard onEnd != null else: return null
         if scope != null and not scope.active:
             return null
-        val tok = allocateToken(target, oneShot)
-        guard tok != null else: return null
-        if scope != null:
-            scope.track(tok)
-
-        val bound = RaisinBoundTarget(tok, methodName)
-        val nativeProxy = MandaBridge.createProxy(ifaceCls, bound, "invoke")
-        if nativeProxy != null:
-            return nativeProxy
-
-        val factory = externalProxyFactory as? Function
-        if factory != null:
-            try:
-                val req: [Object] = [ifaceCls, tok, methodName]
-                val extProxy = factory.apply(req)
-                if extProxy != null:
-                    return extProxy
-            catch _e:
-                val _ = 0
-
-        releaseToken(tok)
-        return null
-
-    sync fn makeOneShot(ifaceCls: Class, target: Object, methodName: String, scope: RaisinCallbackScope = null) -> Object:
-        val p = makeProxy(ifaceCls, target, methodName, scope, true)
-        return p
+        val l = RaisinAnimatorEndListener(onEnd, scope, null, "")
+        return l
 
     sync fn makeAnimatorEndListener(target: Object, methodName: String, scope: RaisinCallbackScope = null) -> AnimatorListener:
         guard target != null and methodName != null and methodName.length() > 0 else: return null
-        val relay = _RaisinAnimatorEndRelay(target, methodName)
-        val p = makeProxy(AnimatorListener.class, relay, "onAnim", scope, false) as? AnimatorListener
-        return p
+        if scope != null and not scope.active:
+            return null
+        val l = RaisinAnimatorEndListener(null, scope, target, methodName)
+        return l

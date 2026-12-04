@@ -5,8 +5,9 @@ import android:
     content.Context
     os: Build$VERSION as BuildVersion, Handler, Looper
     util.Log
-    view: Gravity, Window
+    view: Gravity, View, Window
     widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, LinearLayout, TextView
+    window: BackEvent, OnBackAnimationCallback, OnBackInvokedDispatcher
 import com.exteragram.messenger:
     drawer:
         DrawerMenuItemView, DrawerMenuView
@@ -16,23 +17,52 @@ import com.exteragram.messenger:
         UniversalFragment as PluginUniversalFragment
         UniversalFragment$UniversalFragmentDelegate as PluginUniversalFragmentDelegate
 import java.lang:
-    Boolean as JBool, CharSequence, Class as JClass, Float as JFloat, Integer as JInt, Runnable
-import java.util: Collections, HashMap, HashSet
+    Boolean as JBool, CharSequence, Class as JClass, Integer as JInt, Runnable
+import java.util: ArrayList, Collections, HashMap, HashSet
 import java.util.concurrent: ExecutorService, Executors
 import org.telegram:
     messenger: AndroidUtilities, NotificationCenter, UserConfig
     ui:
         ActionBar: BaseFragment, INavigationLayout, Theme$ResourcesProvider as ResourcesProvider
-        Components.ItemOptions
+        Components: ItemOptions, UItem, UniversalAdapter
         LaunchActivity
-from org.grapesnt.raisin import Raisin, RaisinCallbacks, RaisinCallbackScope
+from org.grapesnt.raisin import Raisin, RaisinCallbackScope, RaisinWarmup
 from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.WeatherScreenController, WeatherUi._WUi
 
-class _WeatherFragmentHost:
+class _WeatherPredictiveBackCb implements OnBackAnimationCallback:
+    host: _WeatherFragmentHost
+
+    init(host: _WeatherFragmentHost):
+        self.host = host
+
+    @override
+    sync fn onBackStarted(backEvent: BackEvent) -> void:
+        val _ = backEvent
+        if self.host != null and self.host.ctrl != null:
+            self.host.ctrl.onPredictiveBackStart()
+
+    @override
+    sync fn onBackProgressed(backEvent: BackEvent) -> void:
+        if self.host != null and self.host.ctrl != null and backEvent != null:
+            self.host.ctrl.onPredictiveBackProgress(backEvent.getProgress(), backEvent.getSwipeEdge())
+
+    @override
+    sync fn onBackCancelled() -> void:
+        if self.host != null and self.host.ctrl != null:
+            self.host.ctrl.onPredictiveBackCancel()
+
+    @override
+    sync fn onBackInvoked() -> void:
+        if self.host != null and self.host.ctrl != null:
+            self.host.ctrl.onPredictiveBackCommit()
+
+class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
     frag: PluginUniversalFragment
     fragScope: RaisinCallbackScope
     ctrl: WeatherScreenController
     mediaDir: String
+    backAnimCb: Object = null
+    backAnimRegistered: bool = false
 
     init(frag: PluginUniversalFragment, mediaDir: String):
         self.frag = frag
@@ -40,49 +70,12 @@ class _WeatherFragmentHost:
         self.ctrl = null
         self.mediaDir = mediaDir
 
-    sync fn onBackAction(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run" and self.frag != null:
+    sync fn finishHostFragment() -> void:
+        if self.frag != null:
             try:
                 self.frag.finishFragment()
             catch _e:
-                return null
-        return null
-
-    sync fn onTempUpdated(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            ExteraWeatherBridge.notifyDrawerRefresh()
-        return null
-
-    backAnimCb: Object = null
-    backAnimRegistered: bool = false
-
-    sync fn onOverlayChanged(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            self.syncPredictiveBack()
-        return null
-
-    sync fn onPredictiveBack(javaMethod: String, args: [Object]) -> Object:
-        guard self.ctrl != null else: return null
-        when javaMethod:
-            "onBackStarted":
-                self.ctrl.onPredictiveBackStart()
-            "onBackProgressed":
-                if args != null and args.length >= 1 and args[0] != null:
-                    try:
-                        val empty: [Object] = []
-                        val pObj = MandaBridge.callMethod(args[0], "getProgress", empty) as? JFloat
-                        val eObj = MandaBridge.callMethod(args[0], "getSwipeEdge", empty) as? JInt
-                        val p = pObj != null ? pObj.floatValue() : 0.0f
-                        val edge = eObj != null ? eObj.intValue() : 0
-                        self.ctrl.onPredictiveBackProgress(p, edge)
-                    catch _e:
-                        return null
-            "onBackCancelled":
-                self.ctrl.onPredictiveBackCancel()
-            "onBackInvoked":
-                self.ctrl.onPredictiveBackCommit()
-            else -> return null
-        return null
+                return
 
     sync fn syncPredictiveBack() -> void:
         guard BuildVersion.SDK_INT >= 34 and self.frag != null else: return
@@ -93,20 +86,19 @@ class _WeatherFragmentHost:
             return
         try:
             val empty: [Object] = []
-            val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty)
+            val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
             guard disp != null else: return
             if want:
                 if self.backAnimCb == null:
-                    val cbCls = JClass.forName("android.window.OnBackAnimationCallback")
-                    self.backAnimCb = RaisinCallbacks.makeProxy(cbCls, self, "onPredictiveBack", self.fragScope, false)
-                if self.backAnimCb != null:
-                    val regArgs: [Object] = [JInt.valueOf(1000000), self.backAnimCb]
-                    MandaBridge.callMethod(disp, "registerOnBackInvokedCallback", regArgs)
+                    self.backAnimCb = _WeatherPredictiveBackCb(self)
+                val cb = self.backAnimCb as? OnBackAnimationCallback
+                if cb != null:
+                    disp.registerOnBackInvokedCallback(1000000, cb)
                     self.backAnimRegistered = true
             else:
-                if self.backAnimCb != null:
-                    val unregArgs: [Object] = [self.backAnimCb]
-                    MandaBridge.callMethod(disp, "unregisterOnBackInvokedCallback", unregArgs)
+                val cb = self.backAnimCb as? OnBackAnimationCallback
+                if cb != null:
+                    disp.unregisterOnBackInvokedCallback(cb)
                 self.backAnimRegistered = false
         catch _e:
             self.backAnimRegistered = false
@@ -115,75 +107,114 @@ class _WeatherFragmentHost:
         guard BuildVersion.SDK_INT >= 34 and self.backAnimRegistered and self.frag != null else: return
         try:
             val act: Activity = self.frag.getParentActivity()
-            if act != null and self.backAnimCb != null:
+            val cb = self.backAnimCb as? OnBackAnimationCallback
+            if act != null and cb != null:
                 val empty: [Object] = []
-                val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty)
+                val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
                 if disp != null:
-                    val unregArgs: [Object] = [self.backAnimCb]
-                    MandaBridge.callMethod(disp, "unregisterOnBackInvokedCallback", unregArgs)
+                    disp.unregisterOnBackInvokedCallback(cb)
         catch _e:
             val _ = 0
         self.backAnimRegistered = false
 
-    sync fn onDelegate(javaMethod: String, args: [Object]) -> Object:
-        when javaMethod:
-            "beforeCreateView":
-                guard self.frag != null else: return null
-                let ctx: Context = self.frag.getParentActivity()
-                if ctx == null:
-                    ctx = self.frag.getContext()
-                if ctx == null:
-                    ctx = ExteraWeatherBridge.appContext
-                guard ctx != null else: return null
+    @override
+    sync fn beforeCreateView() -> View:
+        guard self.frag != null else: return null
+        let ctx: Context = self.frag.getParentActivity()
+        if ctx == null:
+            ctx = self.frag.getContext()
+        if ctx == null:
+            ctx = ExteraWeatherBridge.appContext
+        guard ctx != null else: return null
 
-                val ab = self.frag.getActionBar()
-                if ab != null:
-                    ab.setAddToContainer(false)
-                MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
+        val ab = self.frag.getActionBar()
+        if ab != null:
+            ab.setAddToContainer(false)
+        MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
 
-                val backRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onBackAction", self.fragScope, false) as? Runnable
-                val updRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onTempUpdated", self.fragScope, false) as? Runnable
-                val ovRun = RaisinCallbacks.makeProxy(Runnable.class, self, "onOverlayChanged", self.fragScope, false) as? Runnable
-                val ctrl = WeatherScreenController(ctx, self.frag.getResourceProvider(), self.mediaDir, true, backRun, updRun)
-                ctrl.onOverlayChangedCb = ovRun
-                self.ctrl = ctrl
-                ExteraWeatherBridge.activeFrag = self.frag
-                ExteraWeatherBridge.activeCtrl = ctrl
-                ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
-                ctrl.loadActiveCity(true)
-                val rootView = ctrl.getView()
-                MandaBridge.setField(self.frag, "fragmentView", rootView)
-                return rootView
-            "onBackPressed", "onLongClick" -> return JBool.FALSE
-            "onFragmentDestroy":
-                self.unregisterPredictiveBack()
-                ExteraWeatherBridge.weatherFrags.remove(self.frag)
-                if ExteraWeatherBridge.activeFrag == self.frag:
-                    ExteraWeatherBridge.activeFrag = null
-                    ExteraWeatherBridge.activeCtrl = null
-                if self.ctrl != null:
-                    self.ctrl.dispose()
-                    self.ctrl = null
-                if self.fragScope != null:
-                    self.fragScope.dispose()
-                return null
-            "afterCreateView" -> return (args != null and args.length >= 1) ? args[0] : null
-            else -> return null
+        val backRun: Runnable = || => self.finishHostFragment()
+        val updRun: Runnable = || => ExteraWeatherBridge.notifyDrawerRefresh()
+        val ovRun: Runnable = || => self.syncPredictiveBack()
+        val ctrl = WeatherScreenController(ctx, self.frag.getResourceProvider(), self.mediaDir, true, backRun, updRun)
+        ctrl.onOverlayChangedCb = ovRun
+        self.ctrl = ctrl
+        ExteraWeatherBridge.activeFrag = self.frag
+        ExteraWeatherBridge.activeCtrl = ctrl
+        ExteraWeatherBridge.applyTransparentSystemBars(self.frag)
+        ctrl.loadActiveCity(true)
+        val rootView = ctrl.getView()
+        MandaBridge.setField(self.frag, "fragmentView", rootView)
+        return rootView
 
-class _OpenWeatherAction:
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            ExteraWeatherBridge.openWeather(null)
-        return null
+    @override
+    sync fn afterCreateView(view: View) -> View:
+        return view
 
-class _PrefetchJob:
+    @override
+    sync fn fillItems(items: ArrayList, adapter: UniversalAdapter) -> void:
+        val _1 = items
+        val _2 = adapter
+
+    @override
+    sync fn getTitle() -> CharSequence:
+        return ExteraWeatherBridge.drawerTitle
+
+    @override
+    sync fn onBackPressed() -> JBool:
+        return JBool.FALSE
+
+    @override
+    sync fn onClick(item: UItem, view: View, position: i32, x: f32, y: f32) -> void:
+        val _1 = item
+        val _2 = view
+        val _3 = position
+        val _4 = x
+        val _5 = y
+
+    @override
+    sync fn onFragmentCreate() -> void:
+        val _ = 0
+
+    @override
+    sync fn onFragmentDestroy() -> void:
+        self.unregisterPredictiveBack()
+        ExteraWeatherBridge.weatherFrags.remove(self.frag)
+        if ExteraWeatherBridge.activeFrag == self.frag:
+            ExteraWeatherBridge.activeFrag = null
+            ExteraWeatherBridge.activeCtrl = null
+        if self.ctrl != null:
+            self.ctrl.dispose()
+            self.ctrl = null
+        if self.fragScope != null:
+            self.fragScope.dispose()
+
+    @override
+    sync fn onLongClick(item: UItem, view: View, position: i32, x: f32, y: f32) -> bool:
+        val _1 = item
+        val _2 = view
+        val _3 = position
+        val _4 = x
+        val _5 = y
+        return false
+
+    @override
+    sync fn onMenuItemClick(id: i32) -> void:
+        val _ = id
+
+class _OpenWeatherAction implements Runnable:
+    @override
+    sync fn run() -> void:
+        ExteraWeatherBridge.openWeather(null)
+
+class _PrefetchJob implements Runnable:
     ctx: Context
 
     init(ctx: Context):
         self.ctx = ctx
 
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        guard javaMethod == "run" and self.ctx != null else: return null
+    @override
+    sync fn run() -> void:
+        guard self.ctx != null else: return
         try:
             WeatherConfig.ensureInit()
             val cities = WeatherStore.loadCities(self.ctx)
@@ -207,13 +238,11 @@ class _PrefetchJob:
                         WeatherApi.fetchWeatherSync(self.ctx, city)
         catch e:
             Log.w("ExteraWeather", "Background prefetch failed", e)
-        return null
 
-class _UiRefreshJob:
-    sync fn onRun(javaMethod: String, args: [Object]) -> Object:
-        if javaMethod == "run":
-            ExteraWeatherBridge.notifyDrawerRefresh()
-        return null
+class _UiRefreshJob implements Runnable:
+    @override
+    sync fn run() -> void:
+        ExteraWeatherBridge.notifyDrawerRefresh()
 
 class ExteraWeatherBridge:
     static TAG: String = "ExteraWeather"
@@ -235,19 +264,19 @@ class ExteraWeatherBridge:
     static volatile weatherFrags: HashSet = HashSet()
 
     @main_thread
-    @before(BaseFragment.isSupportEdgeToEdge, "()Z", 20)
+    @before(BaseFragment.isSupportEdgeToEdge, "()Z", 20, error_policy = ISOLATE)
     sync fn onWeatherFragEdgeToEdge(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JBool.TRUE)
 
     @main_thread
-    @before(BaseFragment.drawEdgeNavigationBar, "()Z", 20)
+    @before(BaseFragment.drawEdgeNavigationBar, "()Z", 20, error_policy = ISOLATE)
     sync fn onWeatherFragDrawEdgeNav(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JBool.FALSE)
 
     @main_thread
-    @before(BaseFragment.getNavigationBarColor, "()I", 20)
+    @before(BaseFragment.getNavigationBarColor, "()I", 20, error_policy = ISOLATE)
     sync fn onWeatherFragNavBarColor(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JInt.valueOf(0))
@@ -421,10 +450,11 @@ class ExteraWeatherBridge:
         return id != 0 ? id : res.getIdentifier("msg_location_solar", "drawable", pkg)
 
     static sync fn buildMenuItemInfo(mc: MenuContext) -> MenuItemInfo:
+        val _ = mc
         if globalScope == null:
             globalScope = RaisinCallbackScope()
         if cachedOpenAction == null:
-            cachedOpenAction = RaisinCallbacks.makeProxy(Runnable.class, _OpenWeatherAction(), "onRun", globalScope, false) as? Runnable
+            cachedOpenAction = _OpenWeatherAction()
         return MenuItemInfo(resolveWeatherIconRes(appContext), drawerTitle as CharSequence, cachedOpenAction, null)
 
     static sync fn ensureItemInMenuLayout(saveAfter: bool) -> void:
@@ -480,7 +510,7 @@ class ExteraWeatherBridge:
     static sync fn postDrawerRefreshDelayed(delayMs: i64) -> void:
         guard mainHandler != null and globalScope != null else: return
         if cachedUiRefresh == null:
-            cachedUiRefresh = RaisinCallbacks.makeProxy(Runnable.class, _UiRefreshJob(), "onRun", globalScope, false) as? Runnable
+            cachedUiRefresh = _UiRefreshJob()
         if cachedUiRefresh != null:
             mainHandler.removeCallbacks(cachedUiRefresh)
             if delayMs > (0 as i64):
@@ -495,8 +525,8 @@ class ExteraWeatherBridge:
             val targetFrag = hostFrag != null ? hostFrag : LaunchActivity.getSafeLastFragment()
             val weatherFrag = PluginUniversalFragment()
             weatherFrags.add(weatherFrag)
-            val host = _WeatherFragmentHost(weatherFrag, mediaDirPath)
-            weatherFrag.setDelegate(RaisinCallbacks.makeProxy(PluginUniversalFragmentDelegate.class, host, "onDelegate", host.fragScope, false) as? PluginUniversalFragmentDelegate)
+            val host: PluginUniversalFragmentDelegate = _WeatherFragmentHost(weatherFrag, mediaDirPath)
+            weatherFrag.setDelegate(host)
             if targetFrag != null:
                 targetFrag.presentFragment(weatherFrag)
             elif LaunchActivity.instance != null:
@@ -524,6 +554,7 @@ class ExteraWeatherBridge:
         mainHandler = Handler(Looper.getMainLooper())
 
         val cl = appContext != null ? appContext.getClassLoader() : ExteraWeatherBridge.class.getClassLoader()
+        MandaBridge.disableProfileSaver()
         if not MandaBridge.isHooksAttached():
             MandaBridge.installHooks()
             val attached = MandaBridge.attachHooks(cl)
@@ -535,17 +566,21 @@ class ExteraWeatherBridge:
         ensureItemInMenuLayout(false)
         postDrawerRefreshDelayed(WeatherConfig.pluginInt("prefetch-delay-ms", 350) as i64)
 
+        // Schedule zero-battery IdleHandler micro-warmup (<= 2-3ms/tick, cancels on unload, zero retained Activity)
+        RaisinWarmup.scheduleIdle(appContext, || => WeatherScreenController.prewarm(), false)
+
         if prefetchExec != null:
             try:
                 prefetchExec.shutdownNow()
             catch _s:
                 prefetchExec = null
         prefetchExec = Executors.newSingleThreadExecutor()
-        val r = RaisinCallbacks.makeProxy(Runnable.class, _PrefetchJob(appContext), "onRun", globalScope, false) as? Runnable
-        if r != null and appContext != null:
+        val r: Runnable = _PrefetchJob(appContext)
+        if appContext != null:
             prefetchExec.execute(r)
 
     static sync fn onUnload() -> void:
+        RaisinWarmup.cancel()
         removeItemFromMenuLayout()
         if Looper.myLooper() == Looper.getMainLooper():
             notifyDrawerRefresh()

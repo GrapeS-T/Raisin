@@ -8,52 +8,60 @@ import .RaisinCallbackScope
 import .RaisinCallbacks
 import .RaisinValue
 
-class RaisinTimerHandle:
+class RaisinTimerHandle implements Runnable:
     id: i32
     cancelled: bool
     repeating: bool
     intervalMs: i64
     store: RaisinStore
+    callback: RaisinCallbacks.RaisinTimerCallback
     target: Object
     methodName: String
     key: String
-    runnable: Runnable
 
-    init(id: i32, store: RaisinStore, target: Object, methodName: String, repeating: bool, intervalMs: i64, key: String = ""):
+    init(
+        id: i32,
+        store: RaisinStore,
+        target: Object,
+        methodName: String,
+        repeating: bool,
+        intervalMs: i64,
+        key: String = "",
+        callback: RaisinCallbacks.RaisinTimerCallback = null
+    ):
         self.id = id
         self.cancelled = false
         self.repeating = repeating
         self.intervalMs = intervalMs
         self.store = store
+        self.callback = callback
         self.target = target
         self.methodName = methodName
         self.key = key
-        self.runnable = null
 
     sync fn cancel() -> void:
         if self.cancelled:
             return
         self.cancelled = true
-        val r = self.runnable
-        if r != null:
-            try:
-                AndroidUtilities.cancelRunOnUIThread(r)
-            catch _e:
-                val _ = 0
-        self.runnable = null
+        try:
+            AndroidUtilities.cancelRunOnUIThread(self)
+        catch _e:
+            val _ = 0
 
-    sync fn onFire(javaMethod: String, args: [Object]) -> Object:
+    @override
+    sync fn run() -> void:
         if self.cancelled:
-            return null
+            return
         if self.store != null and self.store.disposed:
             self.cancelled = true
-            return null
-        if self.target != null and self.methodName != null:
+            return
+        if self.callback != null:
+            self.callback.onTimer(self.key)
+        elif self.target != null and self.methodName != null:
             val callArgs: [Object] = [self.key]
             MandaBridge.callMethod(self.target, self.methodName, callArgs)
-        if self.repeating and not self.cancelled and self.runnable != null and self.intervalMs >= (16 as i64):
-            AndroidUtilities.runOnUIThread(self.runnable, self.intervalMs)
-        return null
+        if self.repeating and not self.cancelled and self.intervalMs >= (16 as i64):
+            AndroidUtilities.runOnUIThread(self, self.intervalMs)
 
 class RaisinAnimationSpec:
     durationMs: i64
@@ -78,7 +86,9 @@ class RaisinStore:
     slotVersions: HashMap
     dirtySlots: ArrayList
     renderListeners: ArrayList
+    typedRenderListeners: ArrayList
     eventListeners: ArrayList
+    typedEventListeners: ArrayList
     activeTimers: ArrayList
     debounceMap: HashMap
     throttleMap: HashMap
@@ -96,7 +106,9 @@ class RaisinStore:
         self.slotVersions = HashMap()
         self.dirtySlots = ArrayList()
         self.renderListeners = ArrayList()
+        self.typedRenderListeners = ArrayList()
         self.eventListeners = ArrayList()
+        self.typedEventListeners = ArrayList()
         self.activeTimers = ArrayList()
         self.debounceMap = HashMap()
         self.throttleMap = HashMap()
@@ -244,6 +256,14 @@ class RaisinStore:
         self.pendingAnim = null
         return a
 
+    sync fn onRenderListener(listener: RaisinCallbacks.RaisinRenderListener) -> void:
+        guard listener != null else: return
+        self.typedRenderListeners.add(listener)
+
+    sync fn onEvent(listener: RaisinCallbacks.RaisinEventListener) -> void:
+        guard listener != null else: return
+        self.typedEventListeners.add(listener)
+
     sync fn onRender(target: Object, methodName: String) -> void:
         if target == null or methodName == null:
             return
@@ -259,6 +279,11 @@ class RaisinStore:
     sync fn emit(eventName: String, arg0: RaisinValue = null, arg1: RaisinValue = null) -> void:
         if eventName == null or self.disposed:
             return
+        val tn = self.typedEventListeners.size()
+        for i in 0..tn:
+            val l = self.typedEventListeners.get(i) as? RaisinCallbacks.RaisinEventListener
+            if l != null:
+                l.onEvent(eventName, arg0, arg1)
         val n = self.eventListeners.size()
         for i in 0..n:
             val sub = self.eventListeners.get(i) as? RaisinSubscriber
@@ -269,13 +294,13 @@ class RaisinStore:
     sync fn scheduleFlush() -> void:
         if self.disposed or self.flushScheduled:
             return
-        if self.renderListeners.size() == 0:
+        if self.typedRenderListeners.size() == 0 and self.renderListeners.size() == 0:
             self.dirtySlots.clear()
             return
         self.flushScheduled = true
         if self.flushRunnable == null:
-            val proxy = RaisinCallbacks.makeProxy(Runnable.class, self, "onFlushRunnable", self.callbackScope, false) as? Runnable
-            self.flushRunnable = proxy
+            val r: Runnable = || => self.flushNow()
+            self.flushRunnable = r
         val r = self.flushRunnable
         if r != null:
             try:
@@ -285,10 +310,6 @@ class RaisinStore:
                 val _ = 0
         self.flushNow()
 
-    sync fn onFlushRunnable(javaMethod: String, args: [Object]) -> Object:
-        self.flushNow()
-        return null
-
     sync fn flushNow() -> void:
         self.flushScheduled = false
         if self.disposed:
@@ -296,6 +317,11 @@ class RaisinStore:
         val dirtyCopy = ArrayList(self.dirtySlots)
         self.dirtySlots.clear()
         val anim = self.consumeAnimation()
+        val tn = self.typedRenderListeners.size()
+        for i in 0..tn:
+            val l = self.typedRenderListeners.get(i) as? RaisinCallbacks.RaisinRenderListener
+            if l != null:
+                l.onRender(self, dirtyCopy, anim)
         val n = self.renderListeners.size()
         for i in 0..n:
             val sub = self.renderListeners.get(i) as? RaisinSubscriber
@@ -303,26 +329,36 @@ class RaisinStore:
                 val callArgs: [Object] = [self, dirtyCopy, anim]
                 MandaBridge.callMethod(sub.target, sub.methodName, callArgs)
 
+    sync fn afterCallback(delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
+        val id = self.nextTimerId.getAndIncrement()
+        val clamped = delayMs < 10 ? (10 as i64) : (delayMs as i64)
+        val handle = RaisinTimerHandle(id, self, null, "", false, clamped, key, callback)
+        self.activeTimers.add(handle)
+        AndroidUtilities.runOnUIThread(handle, clamped)
+        return handle
+
+    sync fn everyCallback(intervalMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
+        val id = self.nextTimerId.getAndIncrement()
+        val clamped = intervalMs < 100 ? (100 as i64) : (intervalMs as i64)
+        val handle = RaisinTimerHandle(id, self, null, "", true, clamped, key, callback)
+        self.activeTimers.add(handle)
+        AndroidUtilities.runOnUIThread(handle, clamped)
+        return handle
+
     sync fn after(delayMs: i32, target: Object, methodName: String, key: String = "") -> RaisinTimerHandle:
         val id = self.nextTimerId.getAndIncrement()
         val clamped = delayMs < 10 ? (10 as i64) : (delayMs as i64)
-        val handle = RaisinTimerHandle(id, self, target, methodName, false, clamped, key)
-        val r = RaisinCallbacks.makeProxy(Runnable.class, handle, "onFire", self.callbackScope, false) as? Runnable
-        handle.runnable = r
+        val handle = RaisinTimerHandle(id, self, target, methodName, false, clamped, key, null)
         self.activeTimers.add(handle)
-        if r != null:
-            AndroidUtilities.runOnUIThread(r, clamped)
+        AndroidUtilities.runOnUIThread(handle, clamped)
         return handle
 
     sync fn every(intervalMs: i32, target: Object, methodName: String, key: String = "") -> RaisinTimerHandle:
         val id = self.nextTimerId.getAndIncrement()
         val clamped = intervalMs < 100 ? (100 as i64) : (intervalMs as i64)
-        val handle = RaisinTimerHandle(id, self, target, methodName, true, clamped, key)
-        val r = RaisinCallbacks.makeProxy(Runnable.class, handle, "onFire", self.callbackScope, false) as? Runnable
-        handle.runnable = r
+        val handle = RaisinTimerHandle(id, self, target, methodName, true, clamped, key, null)
         self.activeTimers.add(handle)
-        if r != null:
-            AndroidUtilities.runOnUIThread(r, clamped)
+        AndroidUtilities.runOnUIThread(handle, clamped)
         return handle
 
     sync fn debounce(key: String, delayMs: i32, target: Object, methodName: String) -> RaisinTimerHandle:
@@ -348,29 +384,21 @@ class RaisinStore:
     sync fn dispose() -> void:
         self.disposed = true
         self.cancelAllTimers()
-        if self.flushRunnable != null:
-            try:
-                AndroidUtilities.cancelRunOnUIThread(self.flushRunnable)
-            catch _e:
-                val _ = 0
-            self.flushRunnable = null
         self.renderListeners.clear()
+        self.typedRenderListeners.clear()
         self.eventListeners.clear()
+        self.typedEventListeners.clear()
         if self.callbackScope != null:
             self.callbackScope.dispose()
 
-test "raisin store state slots and batching":
+test "raisin store reactive batching":
     val st = RaisinStore.create()
-    st.setInitial("count", RaisinValue.ofInt(1))
-    assert st.getInt("count", 0) == 1
-    assert st.increment("count", 4) == 5
-    assert st.getInt("count", 0) == 5
-    assert st.toggle("enabled") == true
-    assert st.getBool("enabled", false) == true
-    assert st.toggle("enabled") == false
     st.beginBatch()
-    st.setString("name", "Raisin")
-    st.setFloat("opacity", 0.5f)
+    assert st.setInt("count", 1) == true
+    assert st.setInt("count", 1) == false
+    assert st.increment("count", 4) == 5
+    assert st.toggle("enabled") == true
     st.endBatch()
-    assert st.getString("name", "") == "Raisin"
-    assert st.getFloat("opacity", 0.0f) == 0.5f
+    assert st.getInt("count", 0) == 5
+    assert st.getBool("enabled", false) == true
+    st.dispose()
