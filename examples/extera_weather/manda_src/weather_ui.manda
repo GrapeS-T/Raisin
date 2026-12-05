@@ -21,7 +21,7 @@ import org.telegram:
         ActionBar: Theme, Theme$ResourcesProvider as ResourcesProvider
         Components.CubicBezierInterpolator
 from org.grapesnt.raisin import Raisin, RaisinCallbacks.RaisinEventListener, RaisinCallbackScope, RaisinHost.RaisinView, RaisinStore, RaisinSurface.RaisinRenderContext, RaisinTheme, RaisinValue, RaisinValue.RaisinRecord, RaisinWarmup
-from org.grapesnt.weather import WeatherApi, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
+from org.grapesnt.weather import WeatherApi, WeatherUiGen, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
 
 object _WUi:
     static sync fn dp(v: f32) -> i32 = AndroidUtilities.dp(v)
@@ -664,33 +664,13 @@ class _LocationWarmJob implements Runnable:
         self.ctrl.onBackgroundRegionWarmFinished(self.city.idKey(), snap != null)
 
 class WeatherScreenController implements RaisinEventListener:
-    const SLOT_CITY: String = comptime kdlSlot("weather_ui.kdl", "city")
-    const SLOT_CITY_KEY: String = comptime kdlSlot("weather_ui.kdl", "cityKey")
-    const SLOT_HAS_SNAP: String = comptime kdlSlot("weather_ui.kdl", "hasSnap")
-    const SLOT_LOADING: String = comptime kdlSlot("weather_ui.kdl", "loadingState")
-    const SLOT_ICON_TINT: String = comptime kdlSlot("weather_ui.kdl", "iconTint")
-    const SLOT_QUICK_ROW1: String = comptime kdlSlot("weather_ui.kdl", "quickRow1")
-    const SLOT_QUICK_ROW2: String = comptime kdlSlot("weather_ui.kdl", "quickRow2")
-    const SLOT_SEARCH_QUERY: String = comptime kdlSlot("weather_ui.kdl", "searchQuery")
-    const SLOT_SEARCH_STATUS: String = comptime kdlSlot("weather_ui.kdl", "searchStatus")
-    const EV_BACK: String = comptime kdlEvent("weather_ui.kdl", "back")
-    const EV_OPEN_LOCS: String = comptime kdlEvent("weather_ui.kdl", "open_locs")
-    const EV_CLOSE_LOCS: String = comptime kdlEvent("weather_ui.kdl", "close_locs")
-    const EV_OPEN_SEARCH: String = comptime kdlEvent("weather_ui.kdl", "open_search")
-    const EV_CLOSE_SEARCH: String = comptime kdlEvent("weather_ui.kdl", "close_search")
-    const EV_CLEAR_SEARCH: String = comptime kdlEvent("weather_ui.kdl", "clear_search")
-    const EV_SEARCH_CHANGED: String = comptime kdlEvent("weather_ui.kdl", "search_changed")
-    const EV_PICK_CITY: String = comptime kdlEvent("weather_ui.kdl", "pick_city")
-    const EV_DEL_CITY: String = comptime kdlEvent("weather_ui.kdl", "del_city")
-    const EV_ADD_RES: String = comptime kdlEvent("weather_ui.kdl", "add_res")
-    const EV_QUICK: String = comptime kdlEvent("weather_ui.kdl", "quick")
 
     static openCount: i32 = 0
     static lastOpenUs: i64 = 0 as i64
 
     static sync fn prewarm() -> void:
         WeatherConfig.ensureInit()
-        val _doc = comptime compileKdl("weather_ui.kdl")
+        val _doc = WeatherUiGen.buildDocument()
 
     ctx: Context
     appCtx: Context
@@ -867,15 +847,15 @@ class WeatherScreenController implements RaisinEventListener:
         self.store = st
         st.onEvent(self)
 
-        val doc = comptime compileKdl("weather_ui.kdl")
+        val doc = WeatherUiGen.buildDocument()
         val rv = RaisinView.fromKdl(ctx, doc, st, rc)
         self.raisinView = rv
         screen.addView(rv.getView(), FrameLp(-1, -1))
 
         st.beginBatch()
-        st.setString(SLOT_ICON_TINT, self.iconTintHex)
-        st.setList(SLOT_QUICK_ROW1, self._buildQuickRows(1))
-        st.setList(SLOT_QUICK_ROW2, self._buildQuickRows(2))
+        st.setString(WeatherUiGen.SLOT_ICON_TINT, self.iconTintHex)
+        st.setList(WeatherUiGen.SLOT_QUICK_ROW1, self._buildQuickRows(1))
+        st.setList(WeatherUiGen.SLOT_QUICK_ROW2, self._buildQuickRows(2))
         st.endBatch()
         st.flushNow()
 
@@ -1319,10 +1299,10 @@ class WeatherScreenController implements RaisinEventListener:
         self.hasRealSnap = false
         self.lastCityKey = city.idKey()
         self.store.beginBatch()
-        self.store.setString(SLOT_CITY, city.name)
-        self.store.setString(SLOT_CITY_KEY, self.lastCityKey)
-        self.store.setBool(SLOT_HAS_SNAP, false)
-        self.store.setBool(SLOT_LOADING, true)
+        self.store.setString(WeatherUiGen.SLOT_CITY, city.name)
+        self.store.setString(WeatherUiGen.SLOT_CITY_KEY, self.lastCityKey)
+        self.store.setBool(WeatherUiGen.SLOT_HAS_SNAP, false)
+        self.store.setBool(WeatherUiGen.SLOT_LOADING_STATE, true)
         self.store.endBatch()
         self.store.flushNow()
 
@@ -1410,7 +1390,7 @@ class WeatherScreenController implements RaisinEventListener:
 
     sync fn triggerSearchNow(gen: i32, query: String) -> void:
         guard not self.disposed and gen == self.searchGen and self.executor != null and self.store != null else: return
-        self.store.setString(SLOT_SEARCH_STATUS, f"ПОИСК «{query}»...")
+        self.store.setString(WeatherUiGen.SLOT_SEARCH_STATUS, f"ПОИСК «{query}»...")
         self.store.flushNow()
         val r: Runnable = _CitySearchJob(self, query, gen)
         try:
@@ -1508,44 +1488,44 @@ class WeatherScreenController implements RaisinEventListener:
         guard not self.disposed and eventName != null else: return
         val payload = arg0 != null ? arg0.asText() : ""
         when eventName:
-            EV_BACK:
+            WeatherUiGen.EV_BACK:
                 if not self.handleBackPressed() and self.onBackCb != null:
                     self.onBackCb.run()
-            EV_OPEN_LOCS:
+            WeatherUiGen.EV_OPEN_LOCS:
                 self.openLocations()
-            EV_CLOSE_LOCS:
+            WeatherUiGen.EV_CLOSE_LOCS:
                 self.closeLocations()
-            EV_OPEN_SEARCH:
+            WeatherUiGen.EV_OPEN_SEARCH:
                 self.openSearch()
-            EV_CLOSE_SEARCH:
+            WeatherUiGen.EV_CLOSE_SEARCH:
                 self.closeSearch()
-            EV_CLEAR_SEARCH:
+            WeatherUiGen.EV_CLEAR_SEARCH:
                 self.searchGen += 1
                 self.searchResults = ArrayList()
                 if self.store != null:
                     self.store.beginBatch()
-                    self.store.setString(SLOT_SEARCH_QUERY, "")
-                    self.store.setString(SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
+                    self.store.setString(WeatherUiGen.SLOT_SEARCH_QUERY, "")
+                    self.store.setString(WeatherUiGen.SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
                     self.store.endBatch()
                 self._syncSearchResults()
-            EV_SEARCH_CHANGED:
+            WeatherUiGen.EV_SEARCH_CHANGED:
                 val q = payload.trim()
                 self.searchGen += 1
                 if q.length() < 2:
                     self.searchResults = ArrayList()
                     if self.store != null:
-                        self.store.setString(SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
+                        self.store.setString(WeatherUiGen.SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
                     self._syncSearchResults()
                     return
                 val r: Runnable = _UiPostJob(self, 3, self.searchGen, null, null, null, q)
                 if self.mainHandler != null:
                     self.mainHandler.postDelayed(r, 320 as i64)
-            EV_PICK_CITY:
+            WeatherUiGen.EV_PICK_CITY:
                 try:
                     self.selectCityByIndex(java.lang.Integer.parseInt(payload), self.liveMode)
                 catch _e:
                     return
-            EV_DEL_CITY:
+            WeatherUiGen.EV_DEL_CITY:
                 try:
                     val idx = java.lang.Integer.parseInt(payload)
                     if idx >= 0 and idx < self.cities.size() and self.cities.size() > 1:
@@ -1561,14 +1541,14 @@ class WeatherScreenController implements RaisinEventListener:
                         self._syncCityCards()
                 catch _e:
                     return
-            EV_ADD_RES:
+            WeatherUiGen.EV_ADD_RES:
                 try:
                     val idx = java.lang.Integer.parseInt(payload)
                     if self.searchResults != null and idx >= 0 and idx < self.searchResults.size():
                         self.selectSearchResult(self.searchResults.get(idx) as? WeatherCity, self.liveMode, null)
                 catch _e:
                     return
-            EV_QUICK:
+            WeatherUiGen.EV_QUICK:
                 self.selectSearchResult(WeatherConfig.resolveQuickCity(payload), self.liveMode, null)
             else -> val _ = 0
 

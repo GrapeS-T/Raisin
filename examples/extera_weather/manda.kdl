@@ -1,5 +1,5 @@
 project "ExteraWeather" version="1.0.0" {
-    sources "manda_src"
+    sources "manda_src" "gen"
     stubs "../../../stubs/exteragram.mstub"
     output "ExteraWeather/res/dex/classes.dex"
     contracts "guard"

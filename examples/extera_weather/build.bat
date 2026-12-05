@@ -12,10 +12,23 @@ if defined MANDA_BIN (
     set "MANDA=manda"
 )
 
+if defined RAISIN_GEN (
+    set "GEN=%RAISIN_GEN%"
+) else if exist "%ROOT%\..\..\tools\raisin-gen\target\release\raisin-gen.exe" (
+    set "GEN=%ROOT%\..\..\tools\raisin-gen\target\release\raisin-gen.exe"
+) else if exist "%ROOT%\..\..\..\raisin-gen.exe" (
+    set "GEN=%ROOT%\..\..\..\raisin-gen.exe"
+) else (
+    set "GEN=raisin-gen"
+)
+
 pushd "%ROOT%" >nul
 
 if not exist "ExteraWeather\res\dex" mkdir "ExteraWeather\res\dex"
 if not exist "builds" mkdir "builds"
+
+"%GEN%" --config raisin.kdl
+if errorlevel 1 goto :fail
 
 "%MANDA%" verify
 if errorlevel 1 goto :fail

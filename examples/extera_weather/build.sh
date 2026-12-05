@@ -4,9 +4,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MANDA="${MANDA_BIN:-$(command -v manda || echo "$ROOT/../../../manda")}"
 
+GEN="${RAISIN_GEN:-$(command -v raisin-gen || echo "$ROOT/../../tools/raisin-gen/target/release/raisin-gen")}"
+
 cd "$ROOT"
 mkdir -p ExteraWeather/res/dex builds
 
+"$GEN" --config raisin.kdl
 "$MANDA" verify
 "$MANDA" test manda_src/weather_models.manda
 "$MANDA" check

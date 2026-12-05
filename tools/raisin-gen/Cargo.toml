@@ -1,0 +1,13 @@
+[package]
+name = "raisin-gen"
+version = "0.1.0"
+edition = "2024"
+description = "Standalone Raisin .kdl -> typed, zero-runtime-parse .manda codegen"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
