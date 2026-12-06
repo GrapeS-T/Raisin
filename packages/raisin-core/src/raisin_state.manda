@@ -263,7 +263,7 @@ class RaisinStore:
         self.slots.put(comp.name, nextVal)
         return nextVal
 
-    sync fn _markComputedDirty(changedSlot: String, affectedOrder: ArrayList, seen: HashSet, prevMap: HashMap) -> void:
+    sync fn _markComputedDirty(changedSlot: String, postOrder: ArrayList, seen: HashSet, prevMap: HashMap) -> void:
         val dependents = self.depToComputed.get(changedSlot) as? ArrayList
         guard dependents != null and dependents.size() > 0 else: return
         val n = dependents.size()
@@ -278,21 +278,22 @@ class RaisinStore:
             val prevVal = comp.hasValue ? comp.cachedValue : (self.slots.get(depName) as? RaisinValue)
             prevMap.put(depName, prevVal != null ? prevVal : RaisinValue.nullVal())
             comp.dirty = true
-            affectedOrder.add(depName)
-            self._markComputedDirty(depName, affectedOrder, seen, prevMap)
+            self._markComputedDirty(depName, postOrder, seen, prevMap)
+            postOrder.add(depName)
 
     sync fn _propagateComputedInvalidation(changedSlot: String) -> void:
-        // Two-phase diamond-glitch-free invalidation:
-        // Pass 1 marks all transitive dependents dirty before any recomputation,
-        // so Pass 2 pulls fresh parent values via lazy _evalComputed() in exact dependency order.
-        val affectedOrder = ArrayList()
+        // Two-phase topological invalidation (post-order DFS reversed):
+        // Pass 1 marks all transitive dependents dirty and records post-order;
+        // Pass 2 walks in reverse post-order so parents (B, C) always recompute AND fire watch() strictly before children (D).
+        val postOrder = ArrayList()
         val seen = HashSet()
         val prevMap = HashMap()
         seen.add(changedSlot)
-        self._markComputedDirty(changedSlot, affectedOrder, seen, prevMap)
-        val total = affectedOrder.size()
-        for i in 0..total:
-            val depName = affectedOrder.get(i) as? String
+        self._markComputedDirty(changedSlot, postOrder, seen, prevMap)
+        let i = postOrder.size() - 1
+        while i >= 0:
+            val depName = postOrder.get(i) as? String
+            i = i - 1
             if depName == null:
                 continue
             val comp = self.computedSlots.get(depName) as? RaisinComputedSlot

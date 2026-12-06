@@ -224,6 +224,7 @@ class RaisinRouter:
             self._resetViewTransform(v)
 
             if prevView != null:
+                self._resetViewTransform(prevView)
                 if screen.isOverlay:
                     prevView.setVisibility(View.GONE)
                 elif animated:
