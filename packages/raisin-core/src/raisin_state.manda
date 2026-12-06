@@ -73,14 +73,21 @@ class RaisinTimerHandle implements Runnable:
             return
         self.cancelled = true
         _RaisinUiPoster.cancel(self)
+        val st = self.store
+        if st != null:
+            st._unregisterTimer(self)
 
     @override
     sync fn run() -> void:
         if self.cancelled:
             return
-        if self.store != null and self.store.disposed:
+        val st = self.store
+        if st != null and st.disposed:
             self.cancelled = true
+            st._unregisterTimer(self)
             return
+        if not self.repeating and st != null:
+            st._unregisterTimer(self)
         if self.callback != null:
             self.callback.onTimer(self.key)
         if self.repeating and not self.cancelled and self.intervalMs >= (16 as i64):
@@ -137,7 +144,6 @@ class RaisinSlotWatchHandle implements RaisinCallbacks.RaisinDisposable:
 
 class RaisinStore:
     slots: HashMap
-    slotVersions: HashMap
     dirtySlots: ArrayList
     typedRenderListeners: ArrayList
     typedEventListeners: ArrayList
@@ -148,7 +154,6 @@ class RaisinStore:
     readTrackStack: ArrayList
     activeTimers: ArrayList
     debounceMap: HashMap
-    throttleMap: HashMap
     callbackScope: RaisinCallbackScope
     nextTimerId: AtomicInteger
     version: i32
@@ -160,7 +165,6 @@ class RaisinStore:
 
     init():
         self.slots = HashMap()
-        self.slotVersions = HashMap()
         self.dirtySlots = ArrayList()
         self.typedRenderListeners = ArrayList()
         self.typedEventListeners = ArrayList()
@@ -171,7 +175,6 @@ class RaisinStore:
         self.readTrackStack = ArrayList()
         self.activeTimers = ArrayList()
         self.debounceMap = HashMap()
-        self.throttleMap = HashMap()
         self.callbackScope = RaisinCallbackScope()
         self.nextTimerId = AtomicInteger(1)
         self.version = 0
@@ -260,28 +263,49 @@ class RaisinStore:
         self.slots.put(comp.name, nextVal)
         return nextVal
 
-    sync fn _propagateComputedInvalidation(changedSlot: String, visited: HashSet) -> void:
+    sync fn _markComputedDirty(changedSlot: String, affectedOrder: ArrayList, seen: HashSet, prevMap: HashMap) -> void:
         val dependents = self.depToComputed.get(changedSlot) as? ArrayList
         guard dependents != null and dependents.size() > 0 else: return
         val n = dependents.size()
         for i in 0..n:
             val depName = dependents.get(i) as? String
-            if depName == null or visited.contains(depName):
+            if depName == null or seen.contains(depName):
                 continue
-            visited.add(depName)
+            seen.add(depName)
             val comp = self.computedSlots.get(depName) as? RaisinComputedSlot
             if comp == null:
                 continue
             val prevVal = comp.hasValue ? comp.cachedValue : (self.slots.get(depName) as? RaisinValue)
+            prevMap.put(depName, prevVal != null ? prevVal : RaisinValue.nullVal())
             comp.dirty = true
+            affectedOrder.add(depName)
+            self._markComputedDirty(depName, affectedOrder, seen, prevMap)
+
+    sync fn _propagateComputedInvalidation(changedSlot: String) -> void:
+        // Two-phase diamond-glitch-free invalidation:
+        // Pass 1 marks all transitive dependents dirty before any recomputation,
+        // so Pass 2 pulls fresh parent values via lazy _evalComputed() in exact dependency order.
+        val affectedOrder = ArrayList()
+        val seen = HashSet()
+        val prevMap = HashMap()
+        seen.add(changedSlot)
+        self._markComputedDirty(changedSlot, affectedOrder, seen, prevMap)
+        val total = affectedOrder.size()
+        for i in 0..total:
+            val depName = affectedOrder.get(i) as? String
+            if depName == null:
+                continue
+            val comp = self.computedSlots.get(depName) as? RaisinComputedSlot
+            if comp == null:
+                continue
             val nextVal = self._evalComputed(comp)
+            val prevVal = prevMap.get(depName) as? RaisinValue
             val changed = prevVal == null or not prevVal.deepEquals(nextVal)
             if changed:
                 self.version += 1
                 if not self.dirtySlots.contains(depName):
                     self.dirtySlots.add(depName)
                 self._notifyWatchers(depName, nextVal, prevVal != null ? prevVal : RaisinValue.nullVal())
-                self._propagateComputedInvalidation(depName, visited)
 
     sync fn watch(slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinSlotWatchHandle:
         guard slot != null and slot.length() > 0 and watcher != null and not self.disposed else: return null
@@ -387,9 +411,7 @@ class RaisinStore:
             self.dirtySlots.add(name)
         self._notifyWatchers(name, nextVal, prev != null ? prev : RaisinValue.nullVal())
         if self.depToComputed.containsKey(name):
-            val visited = HashSet()
-            visited.add(name)
-            self._propagateComputedInvalidation(name, visited)
+            self._propagateComputedInvalidation(name)
         if self.batchDepth <= 0:
             self.scheduleFlush()
         return true
@@ -531,15 +553,22 @@ class RaisinStore:
             self.debounceMap.put(key, handle)
         return handle
 
+    sync fn _unregisterTimer(handle: RaisinTimerHandle) -> void:
+        guard handle != null else: return
+        self.activeTimers.remove(handle)
+        if handle.key != null and handle.key.length() > 0:
+            if self.debounceMap.get(handle.key) == handle:
+                self.debounceMap.remove(handle.key)
+
     sync fn cancelAllTimers() -> void:
-        val n = self.activeTimers.size()
-        for i in 0..n:
-            val h = self.activeTimers.get(i) as? RaisinTimerHandle
-            if h != null:
-                h.cancel()
+        val snap = ArrayList(self.activeTimers)
         self.activeTimers.clear()
         self.debounceMap.clear()
-        self.throttleMap.clear()
+        val n = snap.size()
+        for i in 0..n:
+            val h = snap.get(i) as? RaisinTimerHandle
+            if h != null:
+                h.cancel()
 
     sync fn dispose() -> void:
         self.disposed = true

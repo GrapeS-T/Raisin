@@ -1,7 +1,7 @@
 module RaisinRouter alias org.grapesnt.raisin
 
 import android:
-    animation: Animator, Animator$AnimatorListener as AnimatorListener, ObjectAnimator, TimeInterpolator
+    animation: Animator, Animator$AnimatorListener as AnimatorListener, AnimatorSet, ObjectAnimator, TimeInterpolator
     content.Context
     view: View, ViewGroup
     view.animation.DecelerateInterpolator
@@ -17,21 +17,49 @@ interface RaisinSheetPresenter:
     sync fn presentSheet(ctx: Context, contentView: View, title: String, onDismiss: Runnable) -> Object
     sync fn dismissSheet(handle: Object) -> void
 
+class _RouterAnimTracker implements AnimatorListener:
+    router: RaisinRouter
+
+    init(router: RaisinRouter):
+        self.router = router
+
+    @override
+    sync fn onAnimationStart(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn onAnimationEnd(anim: Animator) -> void:
+        if self.router != null and anim != null:
+            self.router._untrackAnim(anim)
+
+    @override
+    sync fn onAnimationCancel(anim: Animator) -> void:
+        if self.router != null and anim != null:
+            self.router._untrackAnim(anim)
+
+    @override
+    sync fn onAnimationRepeat(anim: Animator) -> void:
+        val _ = anim
+
 class _RouterPopAnimListener implements AnimatorListener:
+    router: RaisinRouter
     stage: FrameLayout
     removingView: View
     removingScreen: RaisinScreen
     scope: RaisinCallbackScope
     done: bool
 
-    init(stage: FrameLayout, removingView: View, removingScreen: RaisinScreen, scope: RaisinCallbackScope):
+    init(router: RaisinRouter, stage: FrameLayout, removingView: View, removingScreen: RaisinScreen, scope: RaisinCallbackScope):
+        self.router = router
         self.stage = stage
         self.removingView = removingView
         self.removingScreen = removingScreen
         self.scope = scope
         self.done = false
 
-    sync fn finishOnce() -> void:
+    sync fn finishOnce(anim: Animator) -> void:
+        if self.router != null and anim != null:
+            self.router._untrackAnim(anim)
         if self.done:
             return
         self.done = true
@@ -46,13 +74,11 @@ class _RouterPopAnimListener implements AnimatorListener:
 
     @override
     sync fn onAnimationEnd(anim: Animator) -> void:
-        val _ = anim
-        self.finishOnce()
+        self.finishOnce(anim)
 
     @override
     sync fn onAnimationCancel(anim: Animator) -> void:
-        val _ = anim
-        self.finishOnce()
+        self.finishOnce(anim)
 
     @override
     sync fn onAnimationRepeat(anim: Animator) -> void:
@@ -63,11 +89,14 @@ class RaisinRouter:
     stage: FrameLayout
     screens: ArrayList
     views: ArrayList
+    activeAnimators: ArrayList
     activeSheetScreen: RaisinScreen
     activeSheetHandle: Object
     sheetPresenter: RaisinSheetPresenter
     backObserver: RaisinCallbacks.RaisinRouterBackObserver
     scope: RaisinCallbackScope
+    predictiveIntensity: f32
+    lastPredictiveEdge: i32
     resumed: bool
     predictiveActive: bool
     disposed: bool
@@ -77,14 +106,58 @@ class RaisinRouter:
         self.stage = ctx != null ? FrameLayout(ctx) : null
         self.screens = ArrayList()
         self.views = ArrayList()
+        self.activeAnimators = ArrayList()
         self.activeSheetScreen = null
         self.activeSheetHandle = null
         self.sheetPresenter = sheetPresenter
         self.backObserver = null
         self.scope = RaisinCallbackScope()
+        self.predictiveIntensity = 1.0f
+        self.lastPredictiveEdge = 0
         self.resumed = false
         self.predictiveActive = false
         self.disposed = false
+
+    sync fn setPredictiveBackIntensity(intensity: f32) -> void:
+        let clamped = intensity
+        if clamped < 0.0f:
+            clamped = 0.0f
+        elif clamped > 2.0f:
+            clamped = 2.0f
+        self.predictiveIntensity = clamped
+
+    sync fn getPredictiveBackIntensity() -> f32 = self.predictiveIntensity
+
+    sync fn _trackAnim(anim: Animator, attachCleaner: bool = true) -> void:
+        guard anim != null else: return
+        self.activeAnimators.add(anim)
+        if attachCleaner:
+            val cl: AnimatorListener = _RouterAnimTracker(self)
+            anim.addListener(cl)
+
+    sync fn _untrackAnim(anim: Animator) -> void:
+        guard anim != null else: return
+        self.activeAnimators.remove(anim)
+
+    sync fn cancelActiveAnimations() -> void:
+        if self.activeAnimators.size() > 0:
+            val snap = ArrayList(self.activeAnimators)
+            self.activeAnimators.clear()
+            val n = snap.size()
+            for i in 0..n:
+                val a = snap.get(i) as? Animator
+                if a != null:
+                    try:
+                        a.cancel()
+                    catch _e:
+                        val _ = 0
+        val vn = self.views.size()
+        for i in 0..vn:
+            val v = self.views.get(i) as? View
+            if v != null:
+                val va = v.animate()
+                if va != null:
+                    va.cancel()
 
     sync fn getView() -> FrameLayout = self.stage
 
@@ -130,6 +203,7 @@ class RaisinRouter:
 
     sync fn push(screen: RaisinScreen, animated: bool = true) -> void:
         guard not self.disposed and screen != null else: return
+        self.cancelActiveAnimations()
         val prevCount = self.screens.size()
         val prevScreen = prevCount > 0 ? (self.screens.get(prevCount - 1) as? RaisinScreen) : null
         val prevView = prevCount > 0 ? (self.views.get(prevCount - 1) as? View) : null
@@ -160,17 +234,20 @@ class RaisinRouter:
                     val a1 = ObjectAnimator.ofFloat(v, "translationX", valsIn)
                     a1.setDuration(260 as i64)
                     a1.setInterpolator(interp)
+                    self._trackAnim(a1, true)
                     a1.start()
                     val valsPrev: [f32] = [0.0f, -w * 0.22f]
                     val a2 = ObjectAnimator.ofFloat(prevView, "translationX", valsPrev)
                     a2.setDuration(260 as i64)
                     a2.setInterpolator(interp)
+                    self._trackAnim(a2, true)
                     a2.start()
             elif animated and not isFirst:
                 v.setAlpha(0.0f)
                 val valsA: [f32] = [0.0f, 1.0f]
                 val a = ObjectAnimator.ofFloat(v, "alpha", valsA)
                 a.setDuration(200 as i64)
+                self._trackAnim(a, true)
                 a.start()
 
         if self.resumed:
@@ -187,6 +264,7 @@ class RaisinRouter:
         if n <= 1:
             return false
         self.predictiveActive = false
+        self.cancelActiveAnimations()
         val topIdx = n - 1
         val topScreen = self.screens.remove(topIdx) as? RaisinScreen
         val topView = self.views.remove(topIdx) as? View
@@ -209,8 +287,9 @@ class RaisinRouter:
                 val a1 = ObjectAnimator.ofFloat(topView, "translationX", valsOut)
                 a1.setDuration(240 as i64)
                 a1.setInterpolator(interp)
-                val fin: AnimatorListener = _RouterPopAnimListener(self.stage, topView, topScreen, self.scope)
+                val fin: AnimatorListener = _RouterPopAnimListener(self, self.stage, topView, topScreen, self.scope)
                 a1.addListener(fin)
+                self._trackAnim(a1, false)
                 a1.start()
             else:
                 self.stage.removeView(topView)
@@ -296,6 +375,7 @@ class RaisinRouter:
 
     sync fn onPredictiveBackStart() -> void:
         guard not self.disposed and self.screens.size() > 1 else: return
+        self.cancelActiveAnimations()
         self.predictiveActive = true
         val n = self.screens.size()
         val topScreen = self.screens.get(n - 1) as? RaisinScreen
@@ -303,10 +383,9 @@ class RaisinRouter:
         val prevView = self.views.get(n - 2) as? View
         if topScreen != null:
             topScreen.onPredictiveBackStart()
+        if self.predictiveIntensity <= 0.0f:
+            return
         if topView != null:
-            val va = topView.animate()
-            if va != null:
-                va.cancel()
             self._resetViewTransform(topView)
         if prevView != null:
             prevView.setVisibility(View.VISIBLE)
@@ -318,7 +397,11 @@ class RaisinRouter:
         guard not self.disposed and self.screens.size() > 1 else: return
         if not self.predictiveActive:
             self.onPredictiveBackStart()
-        let p = progress
+        self.lastPredictiveEdge = swipeEdge
+        // Apply exteraGram's ExteraConfig.getPredictiveBackIntensity() [0..2] (0 = gesture preview disabled)
+        if self.predictiveIntensity <= 0.0f:
+            return
+        let p = progress * self.predictiveIntensity
         if p < 0.0f:
             p = 0.0f
         elif p > 1.0f:
@@ -332,12 +415,12 @@ class RaisinRouter:
         if topScreen != null:
             topScreen.onPredictiveBackProgress(p, swipeEdge)
         if topView != null:
-            topView.setAlpha(1.0f - ease)
-            val s = 1.0f - (0.06f * ease)
+            topView.setAlpha(1.0f - (0.35f * ease))
+            val s = 1.0f - (0.10f * ease)
             topView.setScaleX(s)
             topView.setScaleY(s)
             val dir = swipeEdge == 1 ? -1.0f : 1.0f
-            topView.setTranslationX(dir * RaisinMetrics.dpf(24.0f) * ease)
+            topView.setTranslationX(dir * RaisinMetrics.dpf(28.0f) * ease)
         if prevView != null:
             prevView.setVisibility(View.VISIBLE)
             prevView.setAlpha(ease)
@@ -356,6 +439,8 @@ class RaisinRouter:
         val prevView = self.views.get(n - 2) as? View
         if topScreen != null:
             topScreen.onPredictiveBackCancel()
+        if self.predictiveIntensity <= 0.0f:
+            return
         if topView != null:
             val va = topView.animate()
             if va != null:
@@ -368,25 +453,88 @@ class RaisinRouter:
                 prevView.setVisibility(View.GONE)
             self._resetViewTransform(prevView)
 
+    sync fn _commitPredictivePop() -> bool:
+        val n = self.screens.size()
+        if n <= 1:
+            return false
+        val topIdx = n - 1
+        val topScreen = self.screens.remove(topIdx) as? RaisinScreen
+        val topView = self.views.remove(topIdx) as? View
+        val prevScreen = self.screens.get(topIdx - 1) as? RaisinScreen
+        val prevView = self.views.get(topIdx - 1) as? View
+
+        if topScreen != null:
+            topScreen._dispatchPause()
+
+        // Smoothly finish from the exact live gesture transform (no flash back to alpha=1/scale=1, no double slide-out)
+        val interp: TimeInterpolator = DecelerateInterpolator(2.2f)
+        if prevView != null:
+            prevView.setVisibility(View.VISIBLE)
+            val pAlpha: [f32] = [prevView.getAlpha(), 1.0f]
+            val pSx: [f32] = [prevView.getScaleX(), 1.0f]
+            val pSy: [f32] = [prevView.getScaleY(), 1.0f]
+            val pTx: [f32] = [prevView.getTranslationX(), 0.0f]
+            val pSet = AnimatorSet()
+            val pa1: Animator = ObjectAnimator.ofFloat(prevView, "alpha", pAlpha)
+            val pa2: Animator = ObjectAnimator.ofFloat(prevView, "scaleX", pSx)
+            val pa3: Animator = ObjectAnimator.ofFloat(prevView, "scaleY", pSy)
+            val pa4: Animator = ObjectAnimator.ofFloat(prevView, "translationX", pTx)
+            val pArr: [Animator] = [pa1, pa2, pa3, pa4]
+            pSet.playTogether(pArr)
+            pSet.setDuration(140 as i64)
+            pSet.setInterpolator(interp)
+            self._trackAnim(pSet, true)
+            pSet.start()
+
+        if self.stage != null and topView != null:
+            val dir = self.lastPredictiveEdge == 1 ? -1.0f : 1.0f
+            val endTx = topView.getTranslationX() + (dir * RaisinMetrics.dpf(48.0f))
+            val tAlpha: [f32] = [topView.getAlpha(), 0.0f]
+            val tSx: [f32] = [topView.getScaleX(), 0.88f]
+            val tSy: [f32] = [topView.getScaleY(), 0.88f]
+            val tTx: [f32] = [topView.getTranslationX(), endTx]
+            val tSet = AnimatorSet()
+            val ta1: Animator = ObjectAnimator.ofFloat(topView, "alpha", tAlpha)
+            val ta2: Animator = ObjectAnimator.ofFloat(topView, "scaleX", tSx)
+            val ta3: Animator = ObjectAnimator.ofFloat(topView, "scaleY", tSy)
+            val ta4: Animator = ObjectAnimator.ofFloat(topView, "translationX", tTx)
+            val tArr: [Animator] = [ta1, ta2, ta3, ta4]
+            tSet.playTogether(tArr)
+            tSet.setDuration(140 as i64)
+            tSet.setInterpolator(interp)
+            val fin: AnimatorListener = _RouterPopAnimListener(self, self.stage, topView, topScreen, self.scope)
+            tSet.addListener(fin)
+            self._trackAnim(tSet, false)
+            tSet.start()
+        elif topScreen != null:
+            topScreen._dispatchDispose()
+
+        if prevScreen != null and self.resumed:
+            prevScreen._dispatchResume()
+        self._notifyBackState()
+        return true
+
     sync fn onPredictiveBackCommit() -> void:
         guard not self.disposed else: return
+        val wasActive = self.predictiveActive
         self.predictiveActive = false
+        if self.activeSheetScreen != null:
+            self.handleBack()
+            return
         val n = self.screens.size()
-        if n > 1:
-            val topScreen = self.screens.get(n - 1) as? RaisinScreen
-            val topView = self.views.get(n - 1) as? View
-            val prevView = self.views.get(n - 2) as? View
-            if topScreen != null:
-                topScreen.onPredictiveBackCommit()
-            if topView != null:
-                val va = topView.animate()
-                if va != null:
-                    va.cancel()
-                self._resetViewTransform(topView)
-            if prevView != null:
-                prevView.setVisibility(View.VISIBLE)
-                self._resetViewTransform(prevView)
-        self.handleBack()
+        if n <= 1:
+            return
+        val topScreen = self.screens.get(n - 1) as? RaisinScreen
+        if topScreen != null:
+            topScreen.onPredictiveBackCommit()
+            if topScreen.onBack():
+                if wasActive and self.predictiveIntensity > 0.0f:
+                    self.onPredictiveBackCancel()
+                return
+        if wasActive and self.predictiveIntensity > 0.0f:
+            self._commitPredictivePop()
+        else:
+            self.pop(true)
 
     sync fn onResume() -> void:
         guard not self.disposed else: return
@@ -417,6 +565,7 @@ class RaisinRouter:
             return
         self.disposed = true
         self.resumed = false
+        self.cancelActiveAnimations()
         self.dismissSheet()
         let i = self.screens.size() - 1
         while i >= 0:

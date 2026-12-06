@@ -115,8 +115,8 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
             val t0 = RaisinDebug.profNowNs()
             val patched = self.subIndex.patchTargeted(dirty, self.rc, self.store, self.scope, isAnim)
             val dt = RaisinDebug.profNowNs() - t0
-            if patched > 0:
-                if RaisinDebug.enabled:
+            if patched >= 0:
+                if patched > 0 and RaisinDebug.enabled:
                     RaisinDebug.d("RaisinPerf", f"Targeted slot patch ({patched} view(s)) in {RaisinDebug.profFormatUs(dt)}")
                 return
         self.renderNow(isAnim, dur)
@@ -138,6 +138,8 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
         if self.subIndex != null:
             self.subIndex.clear()
         val nextRoot = RaisinReconciler.reconcileWithIndex(self.ctx, self.mountedRoot, tree, self.rc, self.store, self.scope, animated, animDurationMs, self.subIndex, false, false, false, false, 0, 0)
+        if self.subIndex != null and self.kdlDocument != null:
+            self.subIndex.markIndexed()
         if nextRoot != null and nextRoot != self.mountedRoot and self.container != null:
             self.container.removeAllViews()
             val lp = self.wrapContent ? FrameLp(-2, -2) : FrameLp(-1, -1)

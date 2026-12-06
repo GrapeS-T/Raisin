@@ -180,6 +180,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "onResume" "()V"
         method "onThemeChanged" "(Lorg/grapesnt/raisin/RaisinTheme;)V"
         method "presentAsSheet" "(Lorg/grapesnt/raisin/RaisinScreen;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinHost$RaisinSheetHost;"
+        method "readPredictiveBackIntensity" "()F" static=#true
         method "scheduleWarmup" "(Ljava/lang/Runnable;Z)Z"
         method "setRenderContext" "(Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)V"
         method "start" "(Lorg/grapesnt/raisin/RaisinScreen;)Landroid/widget/FrameLayout;"

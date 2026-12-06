@@ -51,16 +51,22 @@ class RaisinSubscriptionIndex:
     slotBindings: HashMap
     structuralSlots: HashSet
     hasSubscriptions: bool
+    indexed: bool
 
     init():
         self.slotBindings = HashMap()
         self.structuralSlots = HashSet()
         self.hasSubscriptions = false
+        self.indexed = false
 
     sync fn clear() -> void:
         self.slotBindings.clear()
         self.structuralSlots.clear()
         self.hasSubscriptions = false
+        self.indexed = false
+
+    sync fn markIndexed() -> void:
+        self.indexed = true
 
     sync fn registerStructuralSlots(slots: ArrayList) -> void:
         guard slots != null else: return
@@ -101,7 +107,7 @@ class RaisinSubscriptionIndex:
             self.hasSubscriptions = true
 
     sync fn canPatchTargeted(dirtySlots: ArrayList) -> bool:
-        if not self.hasSubscriptions or dirtySlots == null or dirtySlots.size() == 0:
+        if (not self.indexed and not self.hasSubscriptions) or dirtySlots == null or dirtySlots.size() == 0:
             return false
         val n = dirtySlots.size()
         for i in 0..n:
@@ -110,8 +116,7 @@ class RaisinSubscriptionIndex:
                 continue
             if self.structuralSlots.contains(slot):
                 return false
-            if not self.slotBindings.containsKey(slot):
-                return false
+        // Non-UI slots (not in structuralSlots and not in slotBindings) require 0 view patches and must NOT trigger a full renderNow()
         return true
 
     sync fn patchTargeted(
@@ -147,6 +152,11 @@ class RaisinSubscriptionIndex:
                 if nextNode == null:
                     continue
                 val meta = b.meta
+                // If this view skipped initial mount due to hidden=#true and is now becoming visible, request a single full reconcile to inflate it & its children
+                if meta.neverMounted:
+                    if nextNode.style.hidden:
+                        continue
+                    return -1
                 val prevNode = meta.lastNode
                 if meta.binding != null:
                     vb.updateEventBinding(meta.binding, store, nextNode, rc, scope)
@@ -186,6 +196,7 @@ class RaisinMountedMeta:
     lastSurfaceHash: i64
     lastLpHash: i64
     lastThemeGen: i32
+    neverMounted: bool
 
     init(kind: i32, key: String, id: String, binding: Object):
         self.kind = kind
@@ -197,6 +208,7 @@ class RaisinMountedMeta:
         self.lastSurfaceHash = 0 as i64
         self.lastLpHash = -1 as i64
         self.lastThemeGen = -1
+        self.neverMounted = false
 
 object RaisinReconciler:
     static TAG_MOUNTED: i32 = 0x7E4C4F4D
@@ -290,14 +302,21 @@ object RaisinReconciler:
         if node.id.length() > 0 and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
             rc.registerSlot(node.id, view)
 
-        // First-frame fast-path: skip inflating deep children of hidden subtrees on initial mount
-        if isNew and node.style.hidden and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
+        // First-frame fast-path: skip inflating deep children of hidden subtrees until first shown
+        if (isNew or meta.neverMounted) and node.style.hidden and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
             view.setVisibility(View.GONE)
-            meta.lastNode = node
-            meta.lastThemeGen = rc.themeGeneration
+            meta.neverMounted = true
+            meta.lastNode = null
+            meta.lastThemeGen = -1
             if subIndex != null:
                 subIndex.registerNode(view, meta, node, hasParentLayout, isVertical, isHorizontal, isZStack, childIndex, spacingPx)
             return view
+
+        // First transition out of hidden=#true -> treat as fresh mount so patchView, applyStyle, and children all run
+        if meta.neverMounted:
+            isNew = true
+            prevNode = null
+            meta.neverMounted = false
 
         val themeSame = (meta.lastThemeGen == rc.themeGeneration)
 
@@ -576,11 +595,16 @@ object RaisinReconciler:
                             row.addView(reconciled, c, cellLp)
                         else:
                             row.addView(reconciled, cellLp)
-                elif existingCell == null:
-                    val cellLp = LinearLayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
-                    if c > 0:
-                        cellLp.leftMargin = gapPx
-                    row.addView(View(ctx), cellLp)
+                else:
+                    if existingCell == null or getMeta(existingCell) != null:
+                        val cellLp = LinearLayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                        if c > 0:
+                            cellLp.leftMargin = gapPx
+                        if existingCell != null:
+                            row.removeViewAt(c)
+                            row.addView(View(ctx), c, cellLp)
+                        else:
+                            row.addView(View(ctx), cellLp)
 
     static sync fn buildChildLayoutParams(
         existingLp: ViewGroupLayoutParams,

@@ -112,7 +112,7 @@ object RaisinI18n:
         list.add(formMany != null ? formMany : (formFew != null ? formFew : ""))
         tbl.put(key, list)
 
-    static sync fn _loadNodesInto(targetLocale: String, nodes: ArrayList) -> i32:
+    static sync fn _loadNodesInto(targetLocale: String, nodes: ArrayList, prefix: String = "") -> i32:
         guard nodes != null else: return 0
         let loaded = 0
         val n = nodes.size()
@@ -121,11 +121,12 @@ object RaisinI18n:
             if kn == null:
                 continue
             val tag = kn.name
-            if tag == "locale" or tag == "lang":
+            if (tag == "locale" or tag == "lang") and prefix.length() == 0:
                 val arg0 = kn.argAt(0)
                 val subLoc = arg0 != null ? arg0.asText() : kn.propStr("code", targetLocale)
-                loaded = loaded + _loadNodesInto(subLoc, kn.children)
+                loaded = loaded + _loadNodesInto(subLoc, kn.children, "")
                 continue
+            val fullKey = prefix.length() == 0 ? tag : f"{prefix}.{tag}"
             val argCount = kn.args.size()
             if argCount >= 2:
                 val f0 = kn.argAt(0)
@@ -133,7 +134,7 @@ object RaisinI18n:
                 val f2 = argCount >= 3 ? kn.argAt(2) : f1
                 putPlural(
                     targetLocale,
-                    tag,
+                    fullKey,
                     f0 != null ? f0.asText() : "",
                     f1 != null ? f1.asText() : "",
                     f2 != null ? f2.asText() : ""
@@ -142,25 +143,11 @@ object RaisinI18n:
             elif argCount == 1:
                 val v0 = kn.argAt(0)
                 if v0 != null:
-                    put(targetLocale, tag, v0.asText())
+                    put(targetLocale, fullKey, v0.asText())
                     loaded = loaded + 1
             elif kn.children.size() > 0:
-                // Nested namespace: section { key "val" } -> "section.key"
-                val cn = kn.children.size()
-                for ci in 0..cn:
-                    val ch = kn.children.get(ci) as? KdlNode
-                    if ch != null and ch.args.size() >= 1:
-                        val fullKey = f"{tag}.{ch.name}"
-                        if ch.args.size() >= 2:
-                            val cf0 = ch.argAt(0)
-                            val cf1 = ch.argAt(1)
-                            val cf2 = ch.args.size() >= 3 ? ch.argAt(2) : cf1
-                            putPlural(targetLocale, fullKey, cf0 != null ? cf0.asText() : "", cf1 != null ? cf1.asText() : "", cf2 != null ? cf2.asText() : "")
-                        else:
-                            val cv0 = ch.argAt(0)
-                            if cv0 != null:
-                                put(targetLocale, fullKey, cv0.asText())
-                        loaded = loaded + 1
+                // Recursively resolve arbitrarily nested sections: a { b { c "val" } } -> "a.b.c"
+                loaded = loaded + _loadNodesInto(targetLocale, kn.children, fullKey)
         return loaded
 
     static sync fn loadKdl(defaultLocale: String, kdlSource: String) -> i32:

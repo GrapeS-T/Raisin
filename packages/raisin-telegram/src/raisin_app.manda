@@ -7,6 +7,7 @@ import android:
     view.View
     widget: FrameLayout, FrameLayout$LayoutParams as FrameLp
     window: BackEvent, OnBackAnimationCallback, OnBackInvokedDispatcher
+import com.exteragram.messenger.ExteraConfig
 import java.lang.Runnable
 import org.telegram.messenger.LocaleController
 import org.telegram.ui.ActionBar: BaseFragment, Theme$ResourcesProvider as ResourcesProvider
@@ -46,6 +47,7 @@ class _AppPredictiveBackCb implements OnBackAnimationCallback:
     sync fn onBackStarted(backEvent: BackEvent) -> void:
         val _ = backEvent
         if self.router != null:
+            self.router.setPredictiveBackIntensity(RaisinApp.readPredictiveBackIntensity())
             self.router.onPredictiveBackStart()
 
     @override
@@ -97,6 +99,7 @@ class RaisinApp implements RaisinRouterBackObserver:
         val backdrop = ctx != null ? FrameLayout(ctx) : null
         val presenter: RaisinSheetPresenter = _TelegramSheetPresenter(rp)
         val rtr = RaisinRouter(ctx, presenter)
+        rtr.setPredictiveBackIntensity(readPredictiveBackIntensity())
         rtr.setBackObserver(self)
 
         if root != null:
@@ -112,6 +115,12 @@ class RaisinApp implements RaisinRouterBackObserver:
 
     static sync fn create(ctx: Context, rp: ResourcesProvider = null) -> RaisinApp:
         return RaisinApp(ctx, rp, null)
+
+    static sync fn readPredictiveBackIntensity() -> f32:
+        try:
+            return ExteraConfig.getPredictiveBackIntensity()
+        catch _e:
+            return 1.0f
 
     static sync fn syncTelegramLocale() -> String:
         try:
