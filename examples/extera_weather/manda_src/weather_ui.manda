@@ -21,7 +21,7 @@ import org.telegram:
         ActionBar: BaseFragment, Theme, Theme$ResourcesProvider as ResourcesProvider
         Components.CubicBezierInterpolator
 from org.grapesnt.raisin import Raisin, RaisinApp, RaisinCallbackScope, RaisinCallbacks.RaisinDocumentSource, RaisinRenderContextBase, RaisinRouter, RaisinScreen, RaisinSurface.RaisinRenderContext, RaisinThemeBackend, RaisinValue, RaisinValue.RaisinRecord, RaisinView, RaisinWarmup
-from org.grapesnt.weather import WeatherApi, WeatherLocationsUiActions, WeatherLocationsUiGen, WeatherLocationsUiState, WeatherMainUiActions, WeatherMainUiGen, WeatherMainUiState, WeatherSearchUiActions, WeatherSearchUiGen, WeatherSearchUiState, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
+from org.grapesnt.weather import WeatherApi, WeatherL10n, WeatherLocationsUiActions, WeatherLocationsUiGen, WeatherLocationsUiState, WeatherMainUiActions, WeatherMainUiGen, WeatherMainUiState, WeatherSearchUiActions, WeatherSearchUiGen, WeatherSearchUiState, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
 
 class _CircularRevealRun implements Runnable:
     target: View
@@ -994,6 +994,7 @@ class WeatherScreenController:
     static lastOpenUs: i64 = 0 as i64
 
     static sync fn prewarm() -> void:
+        WeatherL10n.register()
         WeatherConfig.ensureInit()
         val _d1 = WeatherMainUiGen.buildDocument()
         val _d2 = WeatherLocationsUiGen.buildDocument()
@@ -1060,6 +1061,7 @@ class WeatherScreenController:
         self.onTempUpdatedCb = onTempUpdatedCb
         self.executor = Executors.newFixedThreadPool(2)
         self.mainHandler = Handler(Looper.getMainLooper())
+        WeatherL10n.register()
         WeatherConfig.ensureInit()
         self.cities = WeatherStore.loadCities(self.appCtx)
         self.activeIdx = WeatherStore.getActiveIndex(self.appCtx, self.cities.size())

@@ -23,20 +23,20 @@ if not exist "%STUB%" (
     exit /b 1
 )
 
-echo [1/6] Checking Phase 4 purity and zero-Proxy invariants...
-findstr /s /m /c:"org.telegram" /c:"com.exteragram" "%ROOT%\packages\raisin-core\src\*.manda" "%ROOT%\packages\raisin-android\src\*.manda" >nul 2>&1
+echo [1/5] Checking purity and zero-Proxy invariants...
+findstr /s /m /c:"org.telegram" /c:"com.exteragram" "%ROOT%\packages\raisin-core\src\*.manda" >nul 2>&1
 if not errorlevel 1 (
-    echo [FAIL] Forbidden Telegram/exteraGram import found in raisin-core or raisin-android!
+    echo [FAIL] Forbidden Telegram/exteraGram import found in raisin-core!
     exit /b 1
 )
-findstr /s /m /c:"java.lang.reflect.Proxy" /c:"reflect.Proxy" "%ROOT%\packages\raisin-core\src\*.manda" "%ROOT%\packages\raisin-telegram\src\*.manda" "%ROOT%\packages\raisin-android\src\*.manda" >nul 2>&1
+findstr /s /m /c:"java.lang.reflect.Proxy" /c:"reflect.Proxy" "%ROOT%\packages\raisin-core\src\*.manda" "%ROOT%\packages\raisin-telegram\src\*.manda" >nul 2>&1
 if not errorlevel 1 (
     echo [FAIL] Forbidden java.lang.reflect.Proxy found in Raisin sources!
     exit /b 1
 )
 echo [OK] Invariants verified (0 forbidden imports, 0 reflect.Proxy)
 
-echo [2/6] Building and testing grapes-t/raisin-core (pure Android SDK)...
+echo [2/5] Building and testing grapes-t/raisin-core...
 pushd "%ROOT%\packages\raisin-core"
 if not exist ".mstub" mkdir ".mstub"
 if not exist "dist" mkdir "dist"
@@ -50,25 +50,7 @@ if errorlevel 1 (popd & exit /b 1)
 if errorlevel 1 (popd & exit /b 1)
 popd
 
-echo [3/6] Building and testing grapes-t/raisin-android (pure Android SDK)...
-pushd "%ROOT%\packages\raisin-android"
-if not exist ".mstub" mkdir ".mstub"
-if not exist "dist" mkdir "dist"
-"%MANDA%" fetch --offline
-if errorlevel 1 (popd & exit /b 1)
-"%MANDA%" stubs . -o .mstub\abi.kdl
-if errorlevel 1 (popd & exit /b 1)
-"%MANDA%" verify
-if errorlevel 1 (popd & exit /b 1)
-"%MANDA%" check
-if errorlevel 1 (popd & exit /b 1)
-"%MANDA%" test
-if errorlevel 1 (popd & exit /b 1)
-"%MANDA%" build
-if errorlevel 1 (popd & exit /b 1)
-popd
-
-echo [4/6] Building and testing grapes-t/raisin-telegram...
+echo [3/5] Building and testing grapes-t/raisin-telegram...
 pushd "%ROOT%\packages\raisin-telegram"
 if not exist ".mstub" mkdir ".mstub"
 if not exist "dist" mkdir "dist"
@@ -86,7 +68,7 @@ if errorlevel 1 (popd & exit /b 1)
 if errorlevel 1 (popd & exit /b 1)
 popd
 
-echo [5/6] Building umbrella grapes-t/raisin (raisin-core + raisin-telegram)...
+echo [4/5] Building umbrella grapes-t/raisin (raisin-core + raisin-telegram)...
 if not exist "%ROOT%\.mstub" mkdir "%ROOT%\.mstub"
 if not exist "%ROOT%\dist" mkdir "%ROOT%\dist"
 
@@ -110,12 +92,10 @@ if errorlevel 1 exit /b 1
 "%MANDA%" build !SRCS! -s "%STUB%" -o "%ROOT%\dist\raisin.dex" --contracts guard
 if errorlevel 1 exit /b 1
 
-echo [6/6] Running JADX 0-warning audit across all DEX artifacts...
+echo [5/5] Running JADX 0-warning audit across all DEX artifacts...
 where jadx >nul 2>&1
 if not errorlevel 1 (
     call :audit_dex "%ROOT%\packages\raisin-core\dist\raisin-core.dex"
-    if errorlevel 1 exit /b 1
-    call :audit_dex "%ROOT%\packages\raisin-android\dist\raisin-android.dex"
     if errorlevel 1 exit /b 1
     call :audit_dex "%ROOT%\packages\raisin-telegram\dist\raisin-telegram.dex"
     if errorlevel 1 exit /b 1

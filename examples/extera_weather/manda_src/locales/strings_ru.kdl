@@ -1,0 +1,44 @@
+// ExteraWeather Russian localization.
+// Compiled by raisin-gen -> gen/weather_i18n_gen.manda + ExteraWeather/locales/strings_ru.json
+locale "ru" {
+    // Elyx plugin metadata & settings
+    plugin_description "Встроенная Погода с Liquid Glass, живыми видео-фонами, прогнозом Open-Meteo, поиском городов и нативным редактируемым пунктом дравера."
+    loaded "exteraWeather загружен"
+    unloaded "exteraWeather выгружен"
+    drawer_title "Погода"
+    settings_header "exteraWeather"
+    open_weather "Открыть Погоду"
+    open_nav_settings "Настройка пункта в дравере"
+    divider_drawer_hint "Пункт «Погода» нативно встроен в меню exteraGram. В «Настройки exteraGram → Внешний вид → Навигация приложения» его можно перетаскивать, скрывать и возвращать точно так же, как встроенные пункты. Прогноз и качество воздуха загружаются в реальном времени через Open-Meteo."
+
+    // Main Weather UI
+    updating_data "ОБНОВЛЕНИЕ ДАННЫХ"
+    loading_forecast "Загружаем прогноз для {city}…"
+    forecast_7_days "ПРОГНОЗ НА 7 ДНЕЙ"
+    metric_wind "ВЕТЕР"
+    metric_humidity "ВЛАЖНОСТЬ"
+    metric_pressure "ДАВЛЕНИЕ"
+    metric_uv "УФ-ИНДЕКС"
+    precip_hourly "ОСАДКИ ПО ЧАСАМ"
+    air_quality "КАЧЕСТВО ВОЗДУХА"
+    sun_and_horizon "СОЛНЦЕ И ГОРИЗОНТ"
+    sunrise "Восход"
+    sunset "Закат"
+    visibility "ВИДИМОСТЬ"
+    moon_phase "ФАЗА ЛУНЫ"
+
+    // Locations screen
+    locations_title "Локации"
+    saved_cities "Сохранённые города"
+    done "Готово"
+
+    // Search screen
+    search_placeholder "Введите город..."
+    cancel "Отмена"
+    popular_cities "ПОПУЛЯРНЫЕ ГОРОДА"
+    search_results "РЕЗУЛЬТАТЫ ПОИСКА"
+    search_empty_hint "Начните вводить название города для поиска через Open-Meteo Geocoding API."
+
+    // Plurals example (Slavic 3-form rules, 100% compatible with Elyx Strings.pluralize)
+    days_forms "день" "дня" "дней"
+}

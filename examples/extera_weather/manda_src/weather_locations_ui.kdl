@@ -7,11 +7,11 @@ state {
 vstack id="locOverlay" fillWidth=#true fillHeight=#true padL=16 padT="sb+12" padR=16 padB="nav+24" gradient="#5407101E,#240B182C,#66060C18" gradientDir="tb" spacing=0 clickable=#true {
     hstack fillWidth=#true gravity="centerVertical" marB=18 spacing=0 {
         vstack grow=1 spacing=0 {
-            text "${headerTitle}" size=28 bold=#true color="#FFFFFFFF"
-            text "Сохранённые города" size=13.5 color="#B8FFFFFF" marT=3
+            text "${t.locations_title}" size=28 bold=#true color="#FFFFFFFF"
+            text "${t.saved_cities}" size=13.5 color="#B8FFFFFF" marT=3
         }
         glass-pill preset="neutral" radius=20 paddingH=16 paddingV=9 gravity="center" onTap="close_locs" pressScale=0.96 ripple=#true {
-            text "Готово" size=14 bold=#true color="#FFFFFFFF"
+            text "${t.done}" size=14 bold=#true color="#FFFFFFFF"
         }
     }
     scroll fillWidth=#true grow=1 spacing=12 {

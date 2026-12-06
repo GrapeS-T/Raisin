@@ -13,12 +13,14 @@ mod analyze;
 mod components;
 mod direct;
 mod emit;
+mod i18n;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use emit::{Mode, Spec};
+use i18n::LocaleJob;
 
 const DEFAULT_RAISIN_PKG: &str = "org.grapesnt.raisin";
 
@@ -145,11 +147,16 @@ fn run_job(job: &Job, check: bool, quiet: bool) -> Result<bool, String> {
     Ok(true)
 }
 
+enum Task {
+    Ui(Job),
+    Locales(LocaleJob),
+}
+
 fn jobs_from_config(
     path: &Path,
     raisin_pkg_override: Option<&str>,
     cli_direct: bool,
-) -> Result<Vec<Job>, String> {
+) -> Result<Vec<Task>, String> {
     let text = fs::read_to_string(path)
         .map_err(|e| format!("cannot read '{}': {}", path.display(), e))?;
     let doc = kdl::KdlDocument::parse(&text).map_err(|e| format!("{}: {}", path.display(), e))?;
@@ -163,7 +170,46 @@ fn jobs_from_config(
         .map(str::to_string)
         .or_else(|| root.prop_str("raisin-package").map(str::to_string))
         .unwrap_or_else(|| DEFAULT_RAISIN_PKG.to_string());
-    let mut jobs = Vec::new();
+    let mut tasks = Vec::new();
+    for l in root.children_named("locales") {
+        let input = l.arg_str(0).ok_or("`locales` needs an input directory or file path")?;
+        let out = l
+            .prop_str("out")
+            .ok_or_else(|| format!("locales \"{}\": missing out=", input))?;
+        let package = l
+            .prop_str("package")
+            .map(str::to_string)
+            .or_else(|| top_pkg.clone())
+            .ok_or_else(|| {
+                format!(
+                    "locales \"{}\": missing package (set on `raisin-gen` or on `locales`)",
+                    input
+                )
+            })?;
+        let elyx_out = l
+            .prop_str("elyx-out")
+            .or_else(|| l.prop_str("elyx_out"))
+            .map(|p| base.join(p));
+        tasks.push(Task::Locales(LocaleJob {
+            input: base.join(input),
+            out: base.join(out),
+            module: l
+                .prop_str("module")
+                .map(str::to_string)
+                .unwrap_or_else(|| "AppL10n".to_string()),
+            package,
+            raisin_package: l
+                .prop_str("raisin-package")
+                .map(str::to_string)
+                .unwrap_or_else(|| top_rp.clone()),
+            fallback: l
+                .prop_str("fallback")
+                .or_else(|| l.prop_str("default"))
+                .unwrap_or("en")
+                .to_string(),
+            elyx_out,
+        }));
+    }
     for g in root.children_named("gen") {
         let input = g.arg_str(0).ok_or("`gen` needs an input path argument")?;
         let out = g
@@ -185,7 +231,7 @@ fn jobs_from_config(
             None => (default_mode(&input_p), false),
         };
         let direct = mode_direct || g.prop_bool("direct").unwrap_or(top_direct);
-        jobs.push(Job {
+        tasks.push(Task::Ui(Job {
             module: g
                 .prop_str("module")
                 .map(str::to_string)
@@ -200,12 +246,12 @@ fn jobs_from_config(
                 .unwrap_or_else(|| top_rp.clone()),
             mode,
             direct,
-        });
+        }));
     }
-    if jobs.is_empty() {
-        return Err(format!("{}: no `gen` entries", path.display()));
+    if tasks.is_empty() {
+        return Err(format!("{}: no `gen` or `locales` entries", path.display()));
     }
-    Ok(jobs)
+    Ok(tasks)
 }
 
 fn main() -> ExitCode {
@@ -213,6 +259,7 @@ fn main() -> ExitCode {
     let (mut input, mut out, mut module, mut base_name, mut package) =
         (None, None, None, None, None);
     let (mut mode, mut config, mut dir, mut out_dir, mut rpkg) = (None, None, None, None, None);
+    let (mut locales_in, mut elyx_out, mut fallback) = (None, None, None);
     let (mut check, mut quiet, mut direct) = (false, false, false);
     while let Some(a) = args.next() {
         let mut val = |name: &str| -> Result<String, String> {
@@ -225,6 +272,9 @@ fn main() -> ExitCode {
                     std::process::exit(0);
                 }
                 "--input" | "-i" => input = Some(val("--input")?),
+                "--locales" => locales_in = Some(val("--locales")?),
+                "--elyx-out" => elyx_out = Some(val("--elyx-out")?),
+                "--fallback" => fallback = Some(val("--fallback")?),
                 "--out" | "-o" => out = Some(val("--out")?),
                 "--module" | "-m" => module = Some(val("--module")?),
                 "--base" => base_name = Some(val("--base")?),
@@ -247,7 +297,7 @@ fn main() -> ExitCode {
         }
     }
 
-    let built: Result<Vec<Job>, String> = (|| {
+    let built: Result<Vec<Task>, String> = (|| {
         if let Some(cfg) = &config {
             return jobs_from_config(Path::new(cfg), rpkg.as_deref(), direct);
         }
@@ -259,6 +309,18 @@ fn main() -> ExitCode {
         let raisin_package = rpkg
             .clone()
             .unwrap_or_else(|| DEFAULT_RAISIN_PKG.to_string());
+        if let Some(loc_path) = &locales_in {
+            let pkg = package_or("--locales")?;
+            return Ok(vec![Task::Locales(LocaleJob {
+                input: PathBuf::from(loc_path),
+                out: PathBuf::from(out.clone().ok_or("--out is required for --locales")?),
+                module: module.clone().unwrap_or_else(|| "AppL10n".to_string()),
+                package: pkg,
+                raisin_package,
+                fallback: fallback.clone().unwrap_or_else(|| "en".to_string()),
+                elyx_out: elyx_out.clone().map(PathBuf::from),
+            })]);
+        }
         if let Some(d) = &dir {
             let pkg = package_or("--dir")?;
             let od = PathBuf::from(out_dir.clone().ok_or("--out-dir is required with --dir")?);
@@ -289,7 +351,7 @@ fn main() -> ExitCode {
                         Some(Ok(pair)) => pair,
                         _ => (default_mode(&f), false),
                     };
-                    Job {
+                    Task::Ui(Job {
                         out: od.join(format!("{}_gen.manda", stem)),
                         module: default_module(&f),
                         base_name: None,
@@ -298,20 +360,20 @@ fn main() -> ExitCode {
                         input: f,
                         package: pkg.clone(),
                         raisin_package: raisin_package.clone(),
-                    }
+                    })
                 })
                 .collect());
         }
         let input = PathBuf::from(
             input
                 .clone()
-                .ok_or("--input (or --config / --dir) is required")?,
+                .ok_or("--input (or --config / --dir / --locales) is required")?,
         );
         let (m, md) = match &mode {
             Some(ms) => Mode::parse(ms)?,
             None => (default_mode(&input), false),
         };
-        Ok(vec![Job {
+        Ok(vec![Task::Ui(Job {
             out: PathBuf::from(out.clone().ok_or("--out is required")?),
             module: module
                 .clone()
@@ -322,10 +384,10 @@ fn main() -> ExitCode {
             mode: m,
             direct: direct || md,
             input,
-        }])
+        })])
     })();
 
-    let jobs = match built {
+    let tasks = match built {
         Ok(j) => j,
         Err(e) => {
             eprintln!("[raisin-gen] error: {}", e);
@@ -334,8 +396,12 @@ fn main() -> ExitCode {
     };
 
     let mut ok = true;
-    for j in &jobs {
-        match run_job(j, check, quiet) {
+    for t in &tasks {
+        let res = match t {
+            Task::Ui(j) => run_job(j, check, quiet),
+            Task::Locales(lj) => i18n::run_locale_job(lj, check, quiet),
+        };
+        match res {
             Ok(fresh) => ok &= fresh,
             Err(e) => {
                 eprintln!("[raisin-gen] error: {}", e);

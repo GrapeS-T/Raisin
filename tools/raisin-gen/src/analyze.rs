@@ -486,6 +486,10 @@ fn is_slot_ident(s: &str) -> bool {
 }
 
 fn slot_ref(expr: &str, cx: &mut Ctx, hint: Option<SlotType>) -> Result<(), String> {
+    if expr.starts_with("t.") && expr.len() > 2 && !cx.locals.iter().any(|l| l == "t") {
+        // Built-in RaisinI18n localization lookup (`${t.key}` / `@t.key`)
+        return Ok(());
+    }
     let root = expr.split('.').next().unwrap_or(expr);
     if cx.locals.iter().any(|l| l == root) {
         return Ok(());

@@ -37,7 +37,7 @@ zstack fillWidth=#true fillHeight=#true {
     scroll id="mainScroll" fillWidth=#true fillHeight=#true clipToPadding=#false padL=14 padT="sb+70" padR=14 padB="nav+36" spacing=0 {
         if "loadingState" {
             vstack align="center" padT=32 padB=28 spacing=0 transition="fadeSlide" spring="quint" animDuration=320 {
-                text "ОБНОВЛЕНИЕ ДАННЫХ" size=11.5 bold=#true color="#B8FFFFFF"
+                text "${t.updating_data}" size=11.5 bold=#true color="#B8FFFFFF"
                 text "—°" size=78 weight="light" color="#E6FFFFFF" marT=6
                 text "Загружаем прогноз для ${city}…" size=15.5 color="#CCFFFFFF" marT=6
             }
@@ -71,24 +71,24 @@ zstack fillWidth=#true fillHeight=#true {
             }
 
             section-glass-card cardKey="daily-${cityKey}" stagger=1 padB=12 {
-                text "ПРОГНОЗ НА 7 ДНЕЙ" size=11.5 bold=#true color="#B0FFFFFF" marB=8 fillWidth=#true
+                text "${t.forecast_7_days}" size=11.5 bold=#true color="#B0FFFFFF" marB=8 fillWidth=#true
                 each "daily" as="dp" {
                     daily-forecast-row rowKey="dy-${cityKey}-${index}" day="${dp.day}" icon="@dp.icon" isToday="@dp.isToday" minStr="${dp.minStr}" maxStr="${dp.maxStr}" hasLead="@dp.hasLead" barStart="@dp.barStart" barWidth="@dp.barWidth" hasTrail="@dp.hasTrail" barEnd="@dp.barEnd" grad="@dp.grad" stagger="@dp.stagger" hasSep="@dp.hasSep"
                 }
             }
 
             hstack fillWidth=#true spacing=12 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=2 {
-                metric-card cardKey="m-wind-${cityKey}" icon="msg_location_solar" title="ВЕТЕР" valText="${windVal}" subText="${windSub}"
-                metric-card cardKey="m-hum-${cityKey}" icon="menu_night_mode_24_solar" title="ВЛАЖНОСТЬ" valText="${humidityVal}" subText="${humiditySub}"
+                metric-card cardKey="m-wind-${cityKey}" icon="msg_location_solar" title="${t.metric_wind}" valText="${windVal}" subText="${windSub}"
+                metric-card cardKey="m-hum-${cityKey}" icon="menu_night_mode_24_solar" title="${t.metric_humidity}" valText="${humidityVal}" subText="${humiditySub}"
             }
 
             hstack fillWidth=#true spacing=12 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=3 {
-                metric-card cardKey="m-press-${cityKey}" icon="extera_outline_solar" title="ДАВЛЕНИЕ" valText="${pressureVal}" subText="${pressureSub}"
+                metric-card cardKey="m-press-${cityKey}" icon="extera_outline_solar" title="${t.metric_pressure}" valText="${pressureVal}" subText="${pressureSub}"
                 metric-card cardKey="m-extra-${cityKey}" icon="menu_day_mode_solar" title="${metric4Title}" valText="${metric4Val}" subText="${metric4Sub}"
             }
 
             section-glass-card cardKey="precip-${cityKey}" stagger=4 {
-                text "ОСАДКИ ПО ЧАСАМ" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
+                text "${t.precip_hourly}" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
                 text "${precipDesc}" size=13 color="#CCFFFFFF" fillWidth=#true marT=4
                 hstack fillWidth=#true gravity="bottom" spacing=0 marT=14 {
                     each "precipBars" as="bp" {
@@ -98,7 +98,7 @@ zstack fillWidth=#true fillHeight=#true {
             }
 
             section-glass-card cardKey="aqi-${cityKey}" stagger=5 padB=18 {
-                text "КАЧЕСТВО ВОЗДУХА" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
+                text "${t.air_quality}" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
                 text "${aqiTitle}" size=22 bold=#true color="#FFFFFFFF" fillWidth=#true marT=6
                 text "${aqiDesc}" size=13 color="#CCFFFFFF" fillWidth=#true marB=12
                 zstack fillWidth=#true height=14 {
@@ -113,28 +113,28 @@ zstack fillWidth=#true fillHeight=#true {
 
             section-glass-card cardKey="sun-${cityKey}" stagger=6 marB=0 padB=18 {
                 hstack fillWidth=#true gravity="centerVertical" marB=8 spacing=0 {
-                    text "СОЛНЦЕ И ГОРИЗОНТ" size=11.5 bold=#true color="#B0FFFFFF" grow=1
+                    text "${t.sun_and_horizon}" size=11.5 bold=#true color="#B0FFFFFF" grow=1
                     text "${daylightStr}" size=11.5 color="#B8FFFFFF"
                 }
                 image bitmap="@sunArcBmp" fillWidth=#true height=84 scaleType="fitXY"
                 hstack fillWidth=#true marT=4 spacing=0 {
                     vstack grow=1 spacing=0 {
-                        text "Восход" size=11.5 color="#A8FFFFFF"
+                        text "${t.sunrise}" size=11.5 color="#A8FFFFFF"
                         text "${sunriseStr}" size=17 bold=#true color="#FFFFFFFF" marT=2
                     }
                     vstack grow=1 align="end" spacing=0 {
-                        text "Закат" size=11.5 color="#A8FFFFFF"
+                        text "${t.sunset}" size=11.5 color="#A8FFFFFF"
                         text "${sunsetStr}" size=17 bold=#true color="#FFFFFFFF" marT=2
                     }
                 }
                 rect bg="#22FFFFFF" height=1 fillWidth=#true marT=14 marB=12
                 hstack fillWidth=#true spacing=0 {
                     vstack grow=1 spacing=0 {
-                        text "ВИДИМОСТЬ" size=10.5 bold=#true color="#A8FFFFFF"
+                        text "${t.visibility}" size=10.5 bold=#true color="#A8FFFFFF"
                         text "${visibilityStr}" size=14.5 bold=#true color="#FFFFFFFF" marT=3
                     }
                     vstack grow=1 align="end" spacing=0 {
-                        text "ФАЗА ЛУНЫ" size=10.5 bold=#true color="#A8FFFFFF"
+                        text "${t.moon_phase}" size=10.5 bold=#true color="#A8FFFFFF"
                         text "${moonPhaseStr}" size=14.5 bold=#true color="#FFFFFFFF" marT=3
                     }
                 }

@@ -1,0 +1,44 @@
+// ExteraWeather English localization (fallback locale).
+// Compiled by raisin-gen -> gen/weather_i18n_gen.manda + ExteraWeather/locales/strings_en.json
+locale "en" {
+    // Elyx plugin metadata & settings
+    plugin_description "Built-in Liquid Glass Weather with live video backdrops, Open-Meteo forecasts, city search, and a native editable drawer item."
+    loaded "exteraWeather loaded"
+    unloaded "exteraWeather unloaded"
+    drawer_title "Weather"
+    settings_header "exteraWeather"
+    open_weather "Open Weather"
+    open_nav_settings "Drawer Placement Settings"
+    divider_drawer_hint "Weather is natively integrated into exteraGram Navigation. Open exteraGram Preferences → Appearance → App Navigation to drag, hide, or re-add it just like built-in menu items. Forecast & Air Quality data is powered by Open-Meteo."
+
+    // Main Weather UI
+    updating_data "UPDATING DATA"
+    loading_forecast "Loading forecast for {city}…"
+    forecast_7_days "7-DAY FORECAST"
+    metric_wind "WIND"
+    metric_humidity "HUMIDITY"
+    metric_pressure "PRESSURE"
+    metric_uv "UV INDEX"
+    precip_hourly "HOURLY PRECIPITATION"
+    air_quality "AIR QUALITY"
+    sun_and_horizon "SUN & HORIZON"
+    sunrise "Sunrise"
+    sunset "Sunset"
+    visibility "VISIBILITY"
+    moon_phase "MOON PHASE"
+
+    // Locations screen
+    locations_title "Locations"
+    saved_cities "Saved cities"
+    done "Done"
+
+    // Search screen
+    search_placeholder "Enter a city..."
+    cancel "Cancel"
+    popular_cities "POPULAR CITIES"
+    search_results "SEARCH RESULTS"
+    search_empty_hint "Start typing a city name to search via Open-Meteo Geocoding API."
+
+    // Plurals example (Elyx-compatible)
+    days_forms "day" "days" "days"
+}

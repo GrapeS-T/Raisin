@@ -12,7 +12,7 @@ vstack id="searchOverlay" fillWidth=#true fillHeight=#true padL=16 padT="sb+12" 
         glass-card preset="neutral" radius=18 paddingH=12 paddingV=6 grow=1 width=0 spacing=0 {
             hstack fillWidth=#true gravity="centerVertical" spacing=0 {
                 image icon="msg_search_solar" size=18 tint="#FFFFFFFF" marR=8
-                input id="searchInput" key="search-input" placeholder="Введите город..." bind="searchQuery" onChange="search_changed" size=16 color="#FFFFFFFF" hintColor="#AAFFFFFF" grow=1
+                input id="searchInput" key="search-input" placeholder="@t.search_placeholder" bind="searchQuery" onChange="search_changed" size=16 color="#FFFFFFFF" hintColor="#AAFFFFFF" grow=1
                 if "searchQuery" {
                     zstack key="search-clear" width=24 height=24 radius=12 bg="#28FFFFFF" marL=6 onTap="clear_search" pressScale=0.90 {
                         text "×" size=15 bold=#true color="#E6FFFFFF" alignSelf="center"
@@ -21,11 +21,11 @@ vstack id="searchOverlay" fillWidth=#true fillHeight=#true padL=16 padT="sb+12" 
             }
         }
         glass-pill preset="neutral" radius=18 paddingH=14 paddingV=11 gravity="center" onTap="close_search" pressScale=0.96 ripple=#true {
-            text "Отмена" size=14.5 bold=#true color="#FFFFFFFF"
+            text "${t.cancel}" size=14.5 bold=#true color="#FFFFFFFF"
         }
     }
 
-    text "ПОПУЛЯРНЫЕ ГОРОДА" size=11.5 bold=#true color="#99FFFFFF" marB=10 fillWidth=#true
+    text "${t.popular_cities}" size=11.5 bold=#true color="#99FFFFFF" marB=10 fillWidth=#true
     hscroll fillWidth=#true spacing=8 marB=8 {
         each "quickRow1" as="q1" {
             quick-city-chip chipKey="q1-${index}" name="${q1.name}" tapEvent="quick"
@@ -41,7 +41,7 @@ vstack id="searchOverlay" fillWidth=#true fillHeight=#true padL=16 padT="sb+12" 
     scroll fillWidth=#true grow=1 spacing=10 {
         unless "hasSearchResults" {
             glass-card key="search-empty" preset="neutral" radius=18 paddingH=18 paddingV=20 {
-                text "${searchEmptyMsg}" size=14 color="#B8FFFFFF" fillWidth=#true
+                text "${t.search_empty_hint}" size=14 color="#B8FFFFFF" fillWidth=#true
             }
         }
         if "hasSearchResults" {

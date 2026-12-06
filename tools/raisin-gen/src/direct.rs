@@ -19,6 +19,7 @@ pub struct DirectNeeds {
     pub style: bool,
     pub action: bool,
     pub value: bool,
+    pub i18n: bool,
 }
 
 pub struct DirectOutput {
@@ -63,6 +64,13 @@ impl Emitter {
                     cur = format!("{}.getField({})", cur, manda_str(seg)?);
                 }
                 return Ok(cur);
+            }
+        }
+        if let Some(i18n_key) = trimmed.strip_prefix("t.") {
+            if !i18n_key.is_empty() && !locals.iter().any(|(k, _)| k == "t") {
+                self.needs.i18n = true;
+                self.needs.value = true;
+                return Ok(format!("RaisinValue.ofString(RaisinI18n.t({}))", manda_str(i18n_key)?));
             }
         }
         Ok(format!("store.get({})", manda_str(trimmed)?))

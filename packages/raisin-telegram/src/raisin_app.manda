@@ -8,8 +8,9 @@ import android:
     widget: FrameLayout, FrameLayout$LayoutParams as FrameLp
     window: BackEvent, OnBackAnimationCallback, OnBackInvokedDispatcher
 import java.lang.Runnable
+import org.telegram.messenger.LocaleController
 import org.telegram.ui.ActionBar: BaseFragment, Theme$ResourcesProvider as ResourcesProvider
-from org.grapesnt.raisin import RaisinCallbackScope, RaisinCallbacks.RaisinDisposable, RaisinCallbacks.RaisinRouterBackObserver, RaisinEffectScope, RaisinMetrics, RaisinRouter, RaisinRouter.RaisinSheetPresenter, RaisinScreen
+from org.grapesnt.raisin import RaisinCallbackScope, RaisinCallbacks.RaisinDisposable, RaisinCallbacks.RaisinRouterBackObserver, RaisinEffectScope, RaisinI18n, RaisinMetrics, RaisinRouter, RaisinRouter.RaisinSheetPresenter, RaisinScreen
 import .RaisinHost
 import .RaisinSurface
 import .RaisinTelegramBackend
@@ -90,6 +91,7 @@ class RaisinApp implements RaisinRouterBackObserver:
 
         if ctx != null:
             RaisinMetrics.syncFromContext(ctx)
+        syncTelegramLocale()
 
         val root = ctx != null ? FrameLayout(ctx) : null
         val backdrop = ctx != null ? FrameLayout(ctx) : null
@@ -110,6 +112,16 @@ class RaisinApp implements RaisinRouterBackObserver:
 
     static sync fn create(ctx: Context, rp: ResourcesProvider = null) -> RaisinApp:
         return RaisinApp(ctx, rp, null)
+
+    static sync fn syncTelegramLocale() -> String:
+        try:
+            val tgLang = LocaleController.getLocaleStringIso639()
+            if tgLang != null and tgLang.length() > 0:
+                RaisinI18n.syncDetectedLocale(tgLang)
+                return RaisinI18n.getLocale()
+        catch _e:
+            val _ = 0
+        return RaisinI18n.getLocale()
 
     sync fn getView() -> FrameLayout = self.rootContainer
     sync fn getBackdropLayer() -> FrameLayout = self.backdropLayer

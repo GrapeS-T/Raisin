@@ -342,6 +342,9 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
             if dout.needs.value {
                 raisin_imports.insert("RaisinValue");
             }
+            if dout.needs.i18n {
+                raisin_imports.insert("RaisinI18n");
+            }
         } else {
             raisin_imports.insert("KdlNode");
             raisin_imports.insert("RaisinKdl.KdlCompiledDocument");

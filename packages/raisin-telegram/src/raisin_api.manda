@@ -10,7 +10,7 @@ import org.telegram.ui:
     ActionBar: ActionBar, AlertDialog, BaseFragment, Theme$ResourcesProvider as ResourcesProvider
     ChatActivity
     Components: Bulletin, blur3.drawable.BlurredBackgroundDrawable
-from org.grapesnt.raisin import RaisinCallbackScope, RaisinCallbacks, RaisinCallbacks.RaisinDocumentSource, RaisinCallbacks.RaisinTreeBuilder, RaisinDebug, RaisinEffectScope, RaisinKdl, RaisinKdl.KdlCompiledDocument, RaisinNode, RaisinRenderContextBase, RaisinRouter, RaisinStore, RaisinView
+from org.grapesnt.raisin import RaisinCallbackScope, RaisinCallbacks, RaisinCallbacks.RaisinDocumentSource, RaisinCallbacks.RaisinTreeBuilder, RaisinDebug, RaisinEffectScope, RaisinI18n, RaisinKdl, RaisinKdl.KdlCompiledDocument, RaisinNode, RaisinRenderContextBase, RaisinRouter, RaisinStore, RaisinView
 import .RaisinAnimations
 import .RaisinApp
 import .RaisinHost
@@ -544,3 +544,15 @@ object Raisin:
 
     static sync fn pickOne(ctx: Context, rp: ResourcesProvider, title: String, items: [CharSequence], selectedIdx: i32, store: RaisinStore, eventName: String) -> void:
         RaisinOverlays.showRadioPicker(ctx, rp, title, items, selectedIdx, store, eventName, "")
+
+    // --- Localization (RaisinI18n + Telegram LocaleController / Elyx) ---
+    static sync fn syncLocale() -> String = RaisinApp.syncTelegramLocale()
+    static sync fn setLocale(code: String) -> void = RaisinI18n.setLocaleOverride(code)
+    static sync fn getLocale() -> String = RaisinI18n.getLocale()
+    static sync fn loadLocaleKdl(localeCode: String, kdlSource: String) -> i32 = RaisinI18n.loadKdl(localeCode, kdlSource)
+    static sync fn loadLocaleFile(path: String) -> i32 = RaisinI18n.loadKdlFile(path)
+    static sync fn loadLocaleDir(dirPath: String) -> i32 = RaisinI18n.loadKdlDir(dirPath)
+    static sync fn t(key: String) -> String = RaisinI18n.t(key)
+    static sync fn tOr(key: String, defaultVal: String) -> String = RaisinI18n.tOr(key, defaultVal)
+    static sync fn tFor(key: String, localeCode: String) -> String = RaisinI18n.tFor(key, localeCode)
+    static sync fn pluralize(count: i32, key: String) -> String = RaisinI18n.pluralize(count, key)

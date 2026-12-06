@@ -6,6 +6,7 @@ import java.util: ArrayList, HashMap
 import .KdlNode
 import .RaisinCallbacks
 import .RaisinDebug
+import .RaisinI18n
 import .RaisinMetrics
 import .RaisinNode
 import .RaisinStore
@@ -600,6 +601,9 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                         break
                     pos = nextDot + 1
                 return cur != null ? cur : RaisinValue.nullVal()
+        if name.startsWith("t.") and name.length() > 2:
+            if locals == null or not locals.containsKey("t"):
+                return RaisinValue.ofString(RaisinI18n.t(name.substring(2)))
         return store != null ? store.get(name) : RaisinValue.nullVal()
 
     static sync fn interpolate(raw: String, store: RaisinStore, locals: HashMap = null) -> String:

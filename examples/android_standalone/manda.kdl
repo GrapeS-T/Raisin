@@ -1,9 +1,0 @@
-project "RaisinAndroidDemo" version="1.0.0" {
-    // Pure Android standalone app using grapes-t/raisin-core + grapes-t/raisin-android
-    // with ZERO Telegram/exteraGram stubs.
-    // (External consumers pull `dep "grapes-t/raisin-android" url="..." rev="..."`;
-    // in-repo example references local package sources directly so DCE spans the full app.)
-    sources "src" "gen" "../../packages/raisin-core/src" "../../packages/raisin-android/src"
-    output "dist/android_standalone.dex"
-    contracts "guard"
-}

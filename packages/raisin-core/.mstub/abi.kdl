@@ -197,6 +197,42 @@ manda-stub version=3 package="grapes-t/raisin-core" {
         method "showBulletin" "(Landroid/content/Context;Ljava/lang/String;Z)V"
         method "showPopupMenu" "(Landroid/content/Context;Landroid/view/View;Ljava/util/ArrayList;Lorg/grapesnt/raisin/RaisinIntCallback;)V"
     }
+    class "org/grapesnt/raisin/RaisinI18n" super="java/lang/Object" {
+        field "activeLocale" "Ljava/lang/String;" static=#true
+        field "fallbackLocale" "Ljava/lang/String;" static=#true
+        field "initialized" "Z" static=#true
+        field "localeLocked" "Z" static=#true
+        field "locales" "Ljava/util/HashMap;" static=#true
+        field "plurals" "Ljava/util/HashMap;" static=#true
+        method "clear" "()V" static=#true
+        method "detectSystemLocale" "()Ljava/lang/String;" static=#true
+        method "ensureInit" "()V" static=#true
+        method "fmt1" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "fmt2" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "fmt3" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "fmtMap" "(Ljava/lang/String;Ljava/util/HashMap;)Ljava/lang/String;" static=#true
+        method "getFallbackLocale" "()Ljava/lang/String;" static=#true
+        method "getLocale" "()Ljava/lang/String;" static=#true
+        method "hasKey" "(Ljava/lang/String;)Z" static=#true
+        method "loadKdl" "(Ljava/lang/String;Ljava/lang/String;)I" static=#true
+        method "loadKdlDir" "(Ljava/lang/String;)I" static=#true
+        method "loadKdlFile" "(Ljava/lang/String;)I" static=#true
+        method "localeFromFilename" "(Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "normalizeLocale" "(Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "pluralIndex" "(ILjava/lang/String;)I" static=#true
+        method "pluralWord" "(ILjava/lang/String;)Ljava/lang/String;" static=#true
+        method "pluralize" "(ILjava/lang/String;)Ljava/lang/String;" static=#true
+        method "put" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V" static=#true
+        method "putPlural" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V" static=#true
+        method "replacePlaceholder" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "setFallbackLocale" "(Ljava/lang/String;)V" static=#true
+        method "setLocale" "(Ljava/lang/String;)V" static=#true
+        method "setLocaleOverride" "(Ljava/lang/String;)V" static=#true
+        method "syncDetectedLocale" "(Ljava/lang/String;)V" static=#true
+        method "t" "(Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "tFor" "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "tOr" "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+    }
     class "org/grapesnt/raisin/RaisinIntCallback" super="java/lang/Object" {
         method "onInt" "(I)V"
     }

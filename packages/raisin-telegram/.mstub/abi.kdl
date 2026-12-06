@@ -22,6 +22,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "effectScope" "()Lorg/grapesnt/raisin/RaisinEffectScope;" static=#true
         method "emptyState" "(Ljava/lang/String;Ljava/lang/String;Z)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "fromFragmentGlass" "(Lorg/telegram/ui/ActionBar/BaseFragment;)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
+        method "getLocale" "()Ljava/lang/String;" static=#true
         method "glassCard" "(FF)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "glassPill" "(FZ)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "graySection" "(Ljava/lang/String;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
@@ -31,6 +32,9 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "hstack" "(F)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "image" "(IF)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "liveGlassContext" "(Lorg/grapesnt/raisin/RaisinTheme;Landroid/view/ViewGroup;Landroid/view/View;FZLorg/grapesnt/raisin/RaisinCallbackScope;)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
+        method "loadLocaleDir" "(Ljava/lang/String;)I" static=#true
+        method "loadLocaleFile" "(Ljava/lang/String;)I" static=#true
+        method "loadLocaleKdl" "(Ljava/lang/String;Ljava/lang/String;)I" static=#true
         method "lottie" "(II)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "menu" "(Lorg/telegram/ui/ActionBar/BaseFragment;Landroid/view/View;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinOverlays$RaisinMenu;" static=#true
         method "menuIn" "(Landroid/view/ViewGroup;Landroid/view/View;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Lorg/grapesnt/raisin/RaisinStore;)Lorg/grapesnt/raisin/RaisinOverlays$RaisinMenu;" static=#true
@@ -42,6 +46,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "parseKdl" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinKdl/KdlCompiledDocument;" static=#true
         method "perfSummary" "()Ljava/lang/String;" static=#true
         method "pickOne" "(Landroid/content/Context;Lorg/telegram/ui/ActionBar/Theme$ResourcesProvider;Ljava/lang/String;[Ljava/lang/CharSequence;ILorg/grapesnt/raisin/RaisinStore;Ljava/lang/String;)V" static=#true
+        method "pluralize" "(ILjava/lang/String;)Ljava/lang/String;" static=#true
         method "popIn" "(Landroid/view/View;FFFFJLorg/grapesnt/raisin/RaisinCallbackScope;)V" static=#true
         method "popOut" "(Landroid/view/View;FFJLjava/lang/Runnable;Lorg/grapesnt/raisin/RaisinCallbackScope;)V" static=#true
         method "progress" "(FZ)Lorg/grapesnt/raisin/RaisinNode;" static=#true
@@ -55,6 +60,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "section" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinNode;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "segments" "(Ljava/util/ArrayList;ILjava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "setDebug" "(Z)V" static=#true
+        method "setLocale" "(Ljava/lang/String;)V" static=#true
         method "settingCell" "(Ljava/lang/String;IIILjava/lang/String;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "shakeError" "(Landroid/view/View;F)V" static=#true
         method "shimmer" "(I)Lorg/grapesnt/raisin/RaisinNode;" static=#true
@@ -70,6 +76,10 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "springY" "(Landroid/view/View;FLjava/lang/String;)V" static=#true
         method "stepSlider" "(Ljava/util/ArrayList;ILjava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "store" "()Lorg/grapesnt/raisin/RaisinStore;" static=#true
+        method "syncLocale" "()Ljava/lang/String;" static=#true
+        method "t" "(Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "tFor" "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
+        method "tOr" "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;" static=#true
         method "text" "(Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "textField" "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lorg/grapesnt/raisin/RaisinNode;" static=#true
         method "tgBanner" "(Ljava/lang/String;Ljava/lang/String;I)Lorg/grapesnt/raisin/RaisinNode;" static=#true
@@ -173,6 +183,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "scheduleWarmup" "(Ljava/lang/Runnable;Z)Z"
         method "setRenderContext" "(Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;)V"
         method "start" "(Lorg/grapesnt/raisin/RaisinScreen;)Landroid/widget/FrameLayout;"
+        method "syncTelegramLocale" "()Ljava/lang/String;" static=#true
     }
     class "org/grapesnt/raisin/RaisinHost$RaisinAnchoredPopup" super="java/lang/Object" {
         field "bubbleWrap" "Landroid/widget/FrameLayout;"
