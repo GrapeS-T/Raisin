@@ -870,7 +870,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                 node = RaisinNode(RaisinNode.KIND_VSTACK)
                 val rad = propDynFloat(kn, "radius", store, locals, 20.0f)
                 val preset = propDynStr(kn, "preset", store, locals, "sheet")
-                val gPad = propDynFloat(kn, "glassPadding", store, locals, (preset == "neutral" or preset == "neutralActive") ? 0.0f : 6.0f)
+                val gPad = propDynFloat(kn, "glassPadding", store, locals, (preset == "neutral" or preset == "neutralActive" or preset == "headerNeutral" or preset == "headerNeutralActive") ? 0.0f : 6.0f)
                 node.spacing(propDynFloat(kn, "spacing", store, locals, 10.0f)).padding(propDynFloat(kn, "padding", store, locals, 16.0f)).glass(rad, preset, gPad, true)
                 if not kn.hasProp("fillWidth") and not kn.hasProp("width"):
                     node.fillWidth()
@@ -878,7 +878,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                 node = RaisinNode(RaisinNode.KIND_HSTACK)
                 val rad = propDynFloat(kn, "radius", store, locals, 999.0f)
                 val preset = propDynStr(kn, "preset", store, locals, "pill")
-                val gPad = propDynFloat(kn, "glassPadding", store, locals, (preset == "neutral" or preset == "neutralActive") ? 0.0f : 6.0f)
+                val gPad = propDynFloat(kn, "glassPadding", store, locals, (preset == "neutral" or preset == "neutralActive" or preset == "headerNeutral" or preset == "headerNeutralActive") ? 0.0f : 6.0f)
                 node.spacing(propDynFloat(kn, "spacing", store, locals, 10.0f)).alignCenter().paddingEdges(14.0f, 10.0f, 14.0f, 10.0f).glass(rad, preset, gPad, true).pressScale(0.97f)
             "text":
                 node = RaisinNode(RaisinNode.KIND_TEXT)

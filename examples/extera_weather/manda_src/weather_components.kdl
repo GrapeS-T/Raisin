@@ -1,13 +1,13 @@
 // Reusable declarative UI components for ExteraWeather (compiled at codegen time by raisin-gen).
 
 component "HeaderIconButton" props="btnId:String=\"\", icon:String, iconSize:f32=22, tapEvent:String" {
-    glass-pill id="@btnId" preset="neutral" width=44 height=44 radius=22 padding=0 gravity="center" onTap="@tapEvent" pressScale=0.92 ripple=#true {
+    glass-pill id="@btnId" preset="headerNeutral" width=44 height=44 radius=22 padding=0 gravity="center" onTap="@tapEvent" pressScale=0.92 ripple=#true {
         image icon="@icon" size=@iconSize tint="#FFFFFFFF"
     }
 }
 
 component "HeaderCityPill" props="cityText:String, tapEvent:String" {
-    glass-pill id="cityPill" preset="neutral" height=44 radius=22 padL=16 padT=9 padR=14 padB=9 gravity="center" spacing=5 onTap="@tapEvent" pressScale=0.97 ripple=#true {
+    glass-pill id="cityPill" preset="headerNeutral" height=44 radius=22 padL=16 padT=9 padR=14 padB=9 gravity="center" spacing=5 onTap="@tapEvent" pressScale=0.97 ripple=#true {
         image icon="msg_location_solar" size=16 tint="#FFFFFFFF" marR=1
         text "${cityText}" id="cityTitle" size=16 bold=#true color="#FFFFFFFF" lines=1
         image icon="arrow_more_solar" size=16 tint="#FFFFFFFF"
@@ -15,13 +15,13 @@ component "HeaderCityPill" props="cityText:String, tapEvent:String" {
 }
 
 component "SectionGlassCard" props="cardKey:String, stagger:i32=0, animDuration:i32=430, marB:f32=12, padB:f32=16" {
-    glass-card key="${cardKey}" preset="neutralFrosted" radius=22 padL=18 padT=16 padR=18 padB=@padB spacing=0 marB=@marB transition="fadeSlide" spring="quint" animDuration=@animDuration stagger=@stagger {
+    glass-card key="${cardKey}" preset="neutral" radius=22 padL=18 padT=16 padR=18 padB=@padB spacing=0 marB=@marB transition="fadeSlide" spring="quint" animDuration=@animDuration stagger=@stagger {
         slot
     }
 }
 
 component "MetricCard" props="cardKey:String, icon:String, title:String, valText:String, subText:String" {
-    glass-card key="${cardKey}" preset="neutralFrosted" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
+    glass-card key="${cardKey}" preset="neutral" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
         hstack fillWidth=#true gravity="centerVertical" spacing=6 {
             image icon="@icon" size=16 tint="#FFFFFFFF"
             text "${title}" size=11.5 bold=#true color="#B8FFFFFF" lines=1
@@ -117,7 +117,7 @@ component "QuickCityChip" props="chipKey:String, name:String, tapEvent:String" {
 }
 
 component "SearchResultCard" props="cardKey:String, name:String, coordLine:String, actionText:String, actionBg:String, idx:String, tapEvent:String, stagger:i32" {
-    glass-card key="${cardKey}" preset="neutralFrosted" radius=18 paddingH=16 paddingV=14 onTap="@tapEvent" payload="${idx}" pressScale=0.97 ripple=#true transition="fadeSlide" spring="quint" stagger=@stagger animDuration=320 {
+    glass-card key="${cardKey}" preset="neutral" radius=18 paddingH=16 paddingV=14 onTap="@tapEvent" payload="${idx}" pressScale=0.97 ripple=#true transition="fadeSlide" spring="quint" stagger=@stagger animDuration=320 {
         hstack fillWidth=#true gravity="centerVertical" spacing=0 {
             zstack width=36 height=36 radius=18 bg="#22FFFFFF" marR=12 {
                 image icon="msg_location_solar" size=18 tint="#FFFFFFFF" alignSelf="center"

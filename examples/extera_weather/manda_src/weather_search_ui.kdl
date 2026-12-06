@@ -40,7 +40,7 @@ vstack id="searchOverlay" fillWidth=#true fillHeight=#true padL=16 padT="sb+12" 
     text "${searchStatus}" size=11.5 bold=#true color="#99FFFFFF" marB=10 fillWidth=#true
     scroll fillWidth=#true grow=1 spacing=10 {
         unless "hasSearchResults" {
-            glass-card key="search-empty" preset="neutralFrosted" radius=18 paddingH=18 paddingV=20 {
+            glass-card key="search-empty" preset="neutral" radius=18 paddingH=18 paddingV=20 {
                 text "${searchEmptyMsg}" size=14 color="#B8FFFFFF" fillWidth=#true
             }
         }

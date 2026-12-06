@@ -1374,7 +1374,7 @@ class WeatherScreenController:
 
             val sub = city.subtitle()
             val subText = isActive ? (sub.length() > 0 ? f"Текущий · {sub}" : "Текущий") : sub
-            val rec = RaisinRecord.create().putString("key", city.idKey()).putString("preset", isActive ? "neutralActive" : "neutralFrosted").putString("name", city.name).putBool("isActive", isActive).putBool("hasSub", subText.length() > 0).putString("sub", subText).putString("subColor", isActive ? "#E6FFFFFF" : "#A8FFFFFF").putString("condIcon", isRainy ? "menu_night_mode_24_solar" : "menu_day_mode_solar").putString("cond", condStr).putString("temp", tempStr).putString("hiLo", hiLoStr).putBool("canDelete", count > 1 and not isActive)
+            val rec = RaisinRecord.create().putString("key", city.idKey()).putString("preset", isActive ? "neutralActive" : "neutral").putString("name", city.name).putBool("isActive", isActive).putBool("hasSub", subText.length() > 0).putString("sub", subText).putString("subColor", isActive ? "#E6FFFFFF" : "#A8FFFFFF").putString("condIcon", isRainy ? "menu_night_mode_24_solar" : "menu_day_mode_solar").putString("cond", condStr).putString("temp", tempStr).putString("hiLo", hiLoStr).putBool("canDelete", count > 1 and not isActive)
             list.add(RaisinValue.ofRecord(rec))
         return list
 

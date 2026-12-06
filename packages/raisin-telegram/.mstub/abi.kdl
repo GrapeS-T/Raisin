@@ -308,6 +308,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "dpf" "(F)F" static=#true
         method "invalidateTree" "(Landroid/view/View;)V" static=#true
         method "isFrostedOnlyPreset" "(Ljava/lang/String;)Z" static=#true
+        method "isHeaderGlassPreset" "(Ljava/lang/String;)Z" static=#true
         method "parseGradientColors" "(Ljava/lang/String;Lorg/grapesnt/raisin/RaisinTheme;)[I" static=#true
         method "playEnterTransition" "(Landroid/view/View;Ljava/lang/String;JLjava/lang/String;I)V" static=#true
         method "resolveCornerRadiusDp" "(Lorg/grapesnt/raisin/RaisinStyle;Lorg/grapesnt/raisin/RaisinTheme;)F" static=#true
@@ -351,6 +352,10 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         field "disposed" "Z"
         field "fadeDrawable" "Lorg/telegram/utils/glass/fade/GlassFadeBlurredDrawable;"
         field "headerCapture" "Lorg/telegram/utils/glass/GlassCaptureSourceCanvas;"
+        field "headerFrostedSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
+        field "headerGlassFactory" "Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
+        field "headerGlassSource" "Lorg/telegram/utils/glass/source/GlassSourceRenderNode;"
+        field "headerOverlayViews" "Ljava/util/ArrayList;"
         field "headerPositions" "Lorg/telegram/utils/glass/positions/GlassPositionsArray;"
         field "headerView" "Landroid/view/View;"
         field "lastContentVis" "I"
@@ -359,12 +364,15 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         field "lastScrollY" "I"
         field "lastW" "I"
         field "overlayCol" "Lorg/telegram/utils/glass/source/GlassSourceColor;"
-        method "<init>" "(Landroid/view/View;Landroid/view/View;Landroid/view/View;I)V"
+        field "rootContainer" "Landroid/view/ViewGroup;"
+        method "<init>" "(Landroid/view/View;Landroid/view/View;Landroid/view/View;ILandroid/view/ViewGroup;Lorg/telegram/ui/Components/chat/ViewPositionWatcher;Lorg/telegram/utils/glass/source/GlassSourceBitmap;Z)V"
         method "dispose" "()V"
         method "invalidateHeader" "()V"
+        method "invalidateOverlayViews" "()V"
         method "markScrollDirty" "()V"
         method "needsScrollSync" "()Z"
         method "record" "(IZ)V"
+        method "trackOverlayView" "(Landroid/view/View;)V"
         method "updateRefs" "(Landroid/view/View;Landroid/view/View;)V"
     }
     class "org/grapesnt/raisin/RaisinSurface$RaisinRenderContext" super="java/lang/Object" {
@@ -385,6 +393,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         field "positionWatcher" "Lorg/telegram/ui/Components/chat/ViewPositionWatcher;"
         field "preDrawListener" "Landroid/view/ViewTreeObserver$OnPreDrawListener;"
         field "recorder" "Lorg/grapesnt/raisin/RaisinSurface$RaisinGlassPreDrawRecorder;"
+        field "saturationBoost" "Z"
         field "theme" "Lorg/grapesnt/raisin/RaisinTheme;"
         method "<init>" "(Lorg/grapesnt/raisin/RaisinTheme;Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;Lorg/telegram/ui/Components/blur3/drawable/color/BlurredBackgroundColorProvider;)V"
         method "attachHeaderFade" "(Landroid/view/View;Landroid/view/View;I)V"
@@ -394,6 +403,7 @@ manda-stub version=3 package="grapes-t/raisin-telegram" {
         method "fromFragment" "(Lorg/telegram/ui/ActionBar/BaseFragment;)Lorg/grapesnt/raisin/RaisinSurface$RaisinRenderContext;" static=#true
         method "getOrCreateFrostedGlassFactory" "()Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
         method "getOrCreateGlassFactory" "()Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
+        method "getOrCreateHeaderGlassFactory" "()Lorg/telegram/ui/Components/blur3/BlurredBackgroundDrawableViewFactory;"
         method "markBackdropDirty" "()V"
         method "onScrollSync" "()V"
         method "recaptureSnapshot" "(Landroid/view/View;)V"
