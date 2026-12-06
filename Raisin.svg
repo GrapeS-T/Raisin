@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    
+    <linearGradient id="uiGrad" x1="10%" y1="90%" x2="90%" y2="10%">
+      <stop offset="0%" stop-color="#584366" />
+      <stop offset="50%" stop-color="#7B4B7A" />
+      <stop offset="100%" stop-color="#A6537C" />
+    </linearGradient>
+
+    
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A8557E" />
+      <stop offset="100%" stop-color="#7F436E" />
+    </linearGradient>
+
+    
+    <mask id="barCutout">
+      <rect width="400" height="400" fill="#ffffff" />
+      <circle cx="94" cy="88" r="12" fill="#000000" />
+      <rect x="122" y="78" width="88" height="20" rx="10" fill="#000000" />
+    </mask>
+  </defs>
+
+  <g fill="url(#uiGrad)">
+    
+    <rect x="50" y="50" width="300" height="76" rx="38" mask="url(#barCutout)" />
+
+    
+    <rect x="50" y="150" width="138" height="106" rx="30" />
+
+    
+    <rect x="50" y="280" width="138" height="70" rx="30" fill="#634870" />
+
+    
+    <rect x="212" y="150" width="138" height="200" rx="30" fill="url(#accentGrad)" />
+  </g>
+</svg>

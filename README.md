@@ -1,95 +1,190 @@
-# Raisin
+<p align="center">
+  <img src="./Raisin.svg" width="128" height="128" alt="Raisin Logo" />
+</p>
 
-Декларативный UI-движок, написанный на **GrapeLang** для проектов на GrapeLang, работающих в среде **exteraGram**.
+<h1 align="center">Raisin</h1>
 
-Пакет: `grapes-t/raisin` · Пространство имён: `org.grapesnt.raisin` · Сборка: Dalvik DEX (`manda.kdl` + `.mstub/abi.kdl`)
+<p align="center">
+  <b>Декларативный микро-UI-фреймворк на GrapeLang (MandaLang) для плагинов exteraGram и standalone Android APK.</b><br/>
+  KDL 2.0 компоненты · Типизированный кодоген (<code>raisin-gen</code>) · <code>RaisinScreen</code> / <code>RaisinRouter</code> IoC · Гранулярная реактивность · 5×/10× Liquid Glass &amp; Blur3 · 0% <code>reflect.Proxy</code>
+</p>
 
-## Быстрый старт (новый плагин с GitHub)
+---
 
-1. Создай `manda.kdl` в корне плагина (укажи путь к `exteragram.mstub`):
+## Архитектура пакетов
+
+Raisin разделён на независимые пакеты (Dalvik DEX + `.mstub/abi.kdl`), полностью изолированные от компилятора GrapeLang:
+
+| Пакет / каталог | Назначение |
+|---|---|
+| `packages/raisin-core` (`grapes-t/raisin-core`) | Платформо-независимое ядро (чистый Android SDK, 0 импортов Telegram): `RaisinNode`, `RaisinStyle`, `RaisinValue`, `RaisinStore` (слоты, `computed`, батчинг), `RaisinReconciler` (targeted slot patching + keyed `O(N)` diff), `RaisinScreen`, `RaisinEffectScope`, `RaisinRouter`, `RaisinView`, `RaisinKdl` |
+| `packages/raisin-telegram` (`grapes-t/raisin-telegram`) | Бэкенд для **exteraGram / Telegram**: `RaisinSurface` (5×/10× `GlassCaptureSourceCanvas` Blur3 / Liquid Glass, `RaisinHeaderFade` + `headerGlassFactory`), `RaisinTelegramViews`, `RaisinUniversalList`, `RaisinTheme`, `RaisinOverlays`, `RaisinHost`, `RaisinApp`, `RaisinWarmup`, `RaisinAnimations` |
+| `packages/raisin-android` (`grapes-t/raisin-android`) | Бэкенд для **standalone Android APK** (без Telegram-стабов): `LinearLayout`/`FrameLayout`/`TextView`/`EditText`/`RecyclerView`, `RenderEffect` blur (API 31+ с фолбэком), `Activity`/`Dialog` хост |
+| `grapes-t/raisin` (корень репо) | Umbrella-пакет (`raisin-core` + `raisin-telegram`) для быстрого подключения в плагинах exteraGram |
+| `tools/raisin-gen` | Standalone-компилятор `.kdl` → `.manda`: раскрывает `component`, генерирует `<Module>State`, нативный DEX-интерфейс `<Module>Actions` и (опционально) прямое построение `RaisinNode` без `RaisinKdl` в DEX |
+| `python/raisin_loader.py` | Загрузчик `RaisinDexRuntime` на `InMemoryDexClassLoader` для Elyx/Python-мостов |
+
+---
+
+## Как разрабатывать на Raisin (Dev Workflow)
+
+### 1. Подключи пакет в `manda.kdl`
+
+Для плагина **exteraGram**:
 
 ```kdl
 project "MyPlugin" version="0.1.0" {
-    sources "src"
+    sources "src" "gen"
     stubs "E:/MandaLang/stubs/exteragram.mstub"
     output "dist/plugin.dex"
     contracts "guard"
 }
 ```
 
-2. Подключи `Raisin` с GitHub (тег `v0.2.2`):
-
 ```cmd
-manda add github.com/GrapeS-T/Raisin#v0.2.2
+manda add github.com/GrapeS-T/Raisin#main
 ```
 
-Либо локально (если репозиторий клонирован рядом):
+Для **standalone Android APK** (без Telegram): подключи `packages/raisin-core` + `packages/raisin-android` (см. [`examples/android_standalone`](./examples/android_standalone)).
 
-```cmd
-manda add --path ../Raisin
+### 2. Настрой `raisin.kdl` для типизированной кодогенерации
+
+```kdl
+codegen {
+    // Общие компоненты (include "components.kdl") + экраны
+    screen "src/main_ui.kdl" out="gen/main_ui_gen.manda" module="MainUiGen" alias="org.example.app"
+    // Опционально: direct=#true вырезает парсер/интерпретатор KDL из итогового DEX через DCE
+    screen "src/counter_ui.kdl" out="gen/counter_ui_gen.manda" module="CounterUiGen" alias="org.example.app" direct=#true
+}
 ```
 
-3. Напиши модуль плагина в `src/plugin.manda` без Java-импортов через `$`:
+Запуск кодогенератора (вызывается в `build.bat` перед `manda build`, пишет файлы только при изменении):
+
+```cmd
+raisin-gen raisin.kdl
+```
+
+### 3. Опиши переиспользуемые компоненты и экран на KDL 2.0
+
+`src/components.kdl`:
+```kdl
+component "ActionButton" props="title:String, tapEvent:String, accent:bool=false" {
+    glass-pill preset="headerNeutral" radius=22 paddingH=16 paddingV=10 onTap="@tapEvent" pressScale=0.96 ripple=#true {
+        text "${title}" size=15 bold=#true color="#FFFFFFFF"
+    }
+}
+```
+
+`src/main_ui.kdl`:
+```kdl
+include "components.kdl"
+
+state {
+    title "Привет, Raisin"
+    count 0
+}
+
+zstack fillWidth=#true fillHeight=#true {
+    scroll id="mainScroll" fillWidth=#true fillHeight=#true padT="sb+76" spacing=12 {
+        glass-card preset="neutral" radius=22 padding=18 {
+            text "${title}" size=20 bold=#true color="#FFFFFFFF"
+            text "Кликов: ${count}" size=15 color="#CCFFFFFF" marT=6
+        }
+    }
+
+    // 5x downsampled фейд шапки + источник живого Liquid Glass для кнопок поверх контента
+    header-fade id="headerFade" target="mainScroll" height="sb+94" overlayAlpha=52 layoutGravity="top"
+
+    hstack fillWidth=#true padL=14 padT="sb+10" padR=14 layoutGravity="top" {
+        action-button title="Назад" tapEvent="nav_back"
+        spacer
+        action-button title="+1" tapEvent="add_one"
+    }
+}
+```
+
+### 4. Напиши экран как `RaisinScreen` со строгими типами
+
+`raisin-gen` сам создаёт `MainUiState` (типизированные `setTitle`/`setCount`/`batch`) и нативный DEX-интерфейс `MainUiActions` (`onNavBack()`, `onAddOne()` — никаких `if event == "..."` и `reflect.Proxy`):
 
 ```manda
-module MyPluginBridge alias org.grapesnt.myplugin
+module MainScreen alias org.example.app
 
 import android.content.Context
-from org.grapesnt.raisin import Raisin, RaisinKdl, RaisinStore, KdlNode
+import android.view.View
+from org.grapesnt.raisin import RaisinApp, RaisinCallbacks.RaisinDocumentSource, RaisinRenderContextBase, RaisinScreen, RaisinView
+import .MainUiGen
+import .MainUiGen.MainUiActions
+import .MainUiGen.MainUiState
 
-object MyPluginBridge:
-    const CFG: String = "plugin title=\"My Raisin Plugin\""
+class MainScreen extends RaisinScreen implements MainUiActions:
+    ui: MainUiState = null
+    rv: RaisinView = null
+    rc: RaisinRenderContextBase
 
-    static sync fn openSheet(ctx: Context) -> Object:
-        val nodes = RaisinKdl.parse(CFG)
-        val first = (nodes != null and nodes.size() > 0) ? (nodes.get(0) as? KdlNode) : null
-        val title = first != null ? first.propStr("title", "Raisin") : "Raisin"
+    init(rc: RaisinRenderContextBase):
+        super("Главная", false)
+        self.rc = rc
 
-        val store: RaisinStore = Raisin.store()
-        store.setBool("glass", true)
-        store.setInt("count", 1)
+    @override
+    sync fn onMount(ctx: Context) -> View:
+        self.ui = MainUiGen.state(self.store)
+        val doc: RaisinDocumentSource = MainUiGen.buildDocument()
+        val view = RaisinView.fromKdl(ctx, doc, self.store, self.rc)
+        view.ownsRenderContext = false
+        self.rv = view
+        MainUiGen.bindActions(view, self)
+        // Авто-очищаемая подписка на слот + вычисляемые значения
+        self.effectScope.watch(self.store, "count", |v| => {
+            val _n = v.asInt(0)
+        })
+        return view.getView()
 
-        val kdl = "vstack spacing=12 padding=16 { glass-card radius=20 preset=\"sheet\" { text \"Raisin Blur3\" size=18 bold=#true }; section \"Настройки\" { tg-switch-row \"Liquid Glass\" bind=\"glass\" divider=#true; tg-setting-row \"Кликов\" \"${count}\" divider=#false onTap=\"inc:count\" }; button \"Добавить\" filled=#true badge=\"@count\" onTap=\"inc:count\" }"
-        val view = Raisin.mountKdl(ctx, kdl, null, store, true)
-        return Raisin.showSheet(ctx, view, null, title)
+    @override
+    sync fn onNavBack() -> void:
+        self.routerPop()
+
+    @override
+    sync fn onAddOne() -> void:
+        self.ui.setCount(self.ui.getCount() + 1)
+
+    @override
+    sync fn onDispose() -> void:
+        if self.rv != null:
+            self.rv.dispose()
+            self.rv = null
 ```
 
-4. Проверь и собери `.dex`:
+`RaisinApp` + `RaisinRouter` автоматически управляют стеком экранов (`push`, `pop`, `replace`, `presentSheet`), системной кнопкой Назад / Predictive Back, сменой темы (`onThemeChanged`) и отменой всех таймеров/анимаций/слушателей через `RaisinEffectScope` при закрытии экрана.
+
+### 5. Проверь и собери `.dex`
 
 ```cmd
-manda verify
+manda fetch --offline
+manda test
 manda check
 manda build
 ```
 
-Для загрузки собранного `.dex` из Python/Elyx-плагина используй [raisin_loader.py](./python/raisin_loader.py) (`InMemoryDexClassLoader`, без MVEL2).
+---
 
-## Состав фреймворка (`src/`)
+## Liquid Glass & Blur3 пресеты (`raisin-telegram`)
 
-| Модуль | Назначение |
-|---|---|
-| `raisin_api.manda` | Фасад `Raisin` (контейнеры, нативные виджеты, KDL 2.0, Blur3, анимации, micro-warmup) |
-| `raisin_host.manda` | `RaisinView`, `RaisinNavigator`, `RaisinSheetHost`, `RaisinChatOverlayHost`, `RaisinAnchoredPopup`, `RaisinNativeHeader` |
-| `raisin_surface.manda` | 3-уровневый Liquid Glass / Frosted Blur на базе `Components.blur3` и `GlassFadeBlurredDrawable` (deferred frame-2 capture) |
-| `raisin_universal_list.manda` | Декларативный `UniversalRecyclerView` (`RaisinUniversalBuilder` + `DividerStyle`) |
-| `raisin_telegram_views.manda` | Фабрика и in-place патчер нативных виджетов Telegram / exteraGram |
-| `raisin_reconciler.manda` | Keyed-диффинг `O(N)` (`IdentityHashMap` + reuse `LayoutParams`) и `updateColors()` без повторного layout |
-| `raisin_animations.manda` | `RaisinAnim` (`SpringAnimation` + `Material3Tokens` + hardware-layer `popIn`/`popOut`) |
-| `raisin_callbacks.manda` / `raisin_callback_scope.manda` | Нативные DEX-интерфейсы (`RaisinEventListener`, `RaisinRenderListener`, `RaisinAnimatorEndListener`) и `RaisinCallbackScope` (0% `java.lang.reflect.Proxy`) |
-| `raisin_kdl.manda` / `raisin_kdl_node.manda` | Compile-time & runtime KDL 2.0 (`RaisinKdl`, `KdlCompiledDocument`, `KdlNode`) |
-| `raisin_warmup.manda` | `RaisinWarmup`: инкрементальный `IdleHandler` микро-прогрев (<= 2–3 ms/тик, LiteMode/BatterySaver-aware) |
-| `raisin_state.manda` | Реактивное хранилище `RaisinStore` (слоты, батчинг, таймеры, события) |
-| `raisin_theme.manda` | `RaisinTheme` резолвер токенов `Theme.getColor` / `ExteraConfig` |
-| `raisin_overlays.manda` | `ItemOptions`, `BulletinFactory`, `AlertDialog`, `PopupUtils` |
-| `raisin_node.manda` / `raisin_style.manda` / `raisin_value.manda` / `raisin_debug.manda` | Дерево узлов, стили, динамические значения и профайлер `RaisinDebug` |
-| `python/raisin_loader.py` | Загрузчик `RaisinDexRuntime` на `InMemoryDexClassLoader` |
+- `preset="neutral"` / `"neutralActive"` / `"liquid"` / `"pill"` / `"sheet"` — полноценный 5×-downsampled Liquid Glass (автоматически деградирует в 10× frosted blur или цветную подложку согласно настройкам exteraGram `LiteMode`).
+- `preset="headerNeutral"` / `"headerNeutralActive"` / `"header"` / `"headerLiquid"` — кнопки и пилюли в шапке поверх `header-fade`: делят один 5×-downsampled `headerCapture` с фейдом шапки и в реальном времени преломляют прокручиваемый контент под собой.
+- `preset="frosted"` / `"neutralFrosted"` — принудительно 10× frosted blur без линзового эффекта.
 
-## Шоукейс и примеры
+---
 
-- [`showcase/`](./showcase) — **ExteraWeather Live GPU Showcase** (скриншоты и GIF с Android 17 GPU).
-- [`examples/extera_weather`](./examples/extera_weather) — Исходники, конфиг `weather_config.kdl`, декларативный экран [`weather_ui.kdl`](./examples/extera_weather/manda_src/weather_ui.kdl) (KDL 2.0: `glass-card`, `glass-pill`, `header-fade`, `each`, `gradient`, `input`, `image`) и сборка `.elyx` плагина **ExteraWeather**.
+## Примеры и шоукейс
 
-## Сборка фреймворка
+- [`examples/extera_weather`](./examples/extera_weather) — полноценный плагин **ExteraWeather** (3 экрана `WeatherMainScreen` / `WeatherLocationsScreen` / `WeatherSearchScreen`, переиспользуемые компоненты в `weather_components.kdl`, живой H.264 видео-фон, 5×/10× Liquid Glass + живая шапка `headerNeutral`, Circular Reveal и hardware Ripple).
+- [`examples/android_standalone`](./examples/android_standalone) — минимальное standalone Android-приложение на `raisin-core` + `raisin-android` + `direct=#true` без зависимостей от Telegram.
+- [`showcase/`](./showcase) — GPU-шоукейс ExteraWeather на Android 17.
+
+---
+
+## Сборка всего репозитория
 
 При необходимости задай путь к стабу через `RAISIN_STUB` (по умолчанию `../stubs/exteragram.mstub`) и к компилятору через `MANDA_BIN`.
 
@@ -102,3 +197,5 @@ Linux / macOS:
 ```bash
 ./build.sh
 ```
+
+Сборка прогоняет проверки инвариантов (0 запрещённых импортов в `raisin-core`/`raisin-android`, 0 `reflect.Proxy`), все unit-тесты, сборку всех 4 DEX-пакетов и аудит JADX на **0 предупреждений**.
