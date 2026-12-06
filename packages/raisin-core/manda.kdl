@@ -1,0 +1,7 @@
+package "grapes-t/raisin-core" version="0.4.0" {
+    sources "src"
+    abi ".mstub/abi.kdl"
+    exports "org.grapesnt.raisin"
+    output "dist/raisin-core.dex"
+    contracts "guard"
+}

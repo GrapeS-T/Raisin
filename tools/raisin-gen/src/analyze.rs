@@ -1,8 +1,10 @@
-//! Raisin KDL 2.0 UI analysis: tag validation (+ typo hints), `state {}` / `each` scoping,
-//! slot + event extraction. Moved out of the GrapeLang compiler (formerly `kdl_comptime.rs`).
+//! Raisin KDL 2.0 UI analysis: component resolution & expansion, tag validation (+ typo hints),
+//! `state {}` / `each` scoping, typed slot inference, and event payload extraction.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::Path;
 
+use crate::components::{self, ExpandCtx, PropType};
 use crate::kdl::{KdlDocument, KdlNode, KdlValue};
 
 /// Exhaustive set of known Raisin KDL 2.0 UI and control tags (lowercase).
@@ -87,7 +89,40 @@ pub const KNOWN_RAISIN_UI_TAGS: &[&str] = &[
     "segments",
 ];
 
-const EVENT_PROPS: &[&str] = &["onTap", "emit", "onChange", "onLongTap", "onSlide", "onTab"];
+const EVENT_PROPS: &[&str] = &["onTap", "emit", "onChange", "onLongTap", "onLongPress", "onSlide", "onTab"];
+const VALUE_EVENT_PROPS: &[&str] = &["onChange", "onSlide", "onTab"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SlotType {
+    String,
+    Bool,
+    Int,
+    Float,
+    List,
+    Record,
+    Object,
+    Value,
+}
+
+impl SlotType {
+    pub fn from_prop_type(p: PropType) -> Self {
+        match p {
+            PropType::String => SlotType::String,
+            PropType::Bool => SlotType::Bool,
+            PropType::Int => SlotType::Int,
+            PropType::Float => SlotType::Float,
+            PropType::List => SlotType::List,
+            PropType::Record => SlotType::Record,
+            PropType::Object => SlotType::Object,
+            PropType::Any => SlotType::Value,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct EventInfo {
+    pub has_payload: bool,
+}
 
 #[derive(Clone, Debug)]
 pub struct Info {
@@ -98,8 +133,13 @@ pub struct Info {
     pub each_slots: BTreeSet<String>,
     /// Slots referenced via `@slot`, `${interp}`, `bind=`, `inc:`/`toggle:` and if/when/unless.
     pub ref_slots: BTreeSet<String>,
-    pub events: BTreeSet<String>,
+    /// Sorted slot types for typed `<Module>State` generation.
+    pub slot_types: BTreeMap<String, SlotType>,
+    /// Sorted unique events with payload metadata for `<Module>Actions` generation.
+    pub events: BTreeMap<String, EventInfo>,
     pub root_nodes: Vec<KdlNode>,
+    /// Deterministic list of `(rel_path, content)` for any `include`/`import`ed files.
+    pub included_sources: Vec<(String, String)>,
 }
 
 impl Info {
@@ -120,63 +160,149 @@ struct Ctx<'a> {
     state_slots: BTreeSet<String>,
     each_slots: BTreeSet<String>,
     ref_slots: BTreeSet<String>,
-    events: BTreeSet<String>,
+    slot_types: BTreeMap<String, SlotType>,
+    explicit_slot_types: HashSet<String>,
+    events: BTreeMap<String, EventInfo>,
     locals: Vec<String>,
 }
 
+impl<'a> Ctx<'a> {
+    fn refine_slot_type(&mut self, slot: &str, ty: SlotType) {
+        if self.explicit_slot_types.contains(slot) {
+            return;
+        }
+        match self.slot_types.get(slot).copied() {
+            None | Some(SlotType::Value) => {
+                self.slot_types.insert(slot.to_string(), ty);
+            }
+            Some(existing) if existing == ty => {}
+            Some(SlotType::Int) if ty == SlotType::Float => {
+                self.slot_types.insert(slot.to_string(), SlotType::Float);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[allow(dead_code)]
 pub fn analyze(src: &str, label: &str, validate_ui: bool) -> Result<Info, String> {
+    analyze_with_dir(src, label, None, validate_ui)
+}
+
+pub fn analyze_with_dir(
+    src: &str,
+    label: &str,
+    base_dir: Option<&Path>,
+    validate_ui: bool,
+) -> Result<Info, String> {
     let doc = KdlDocument::parse(src).map_err(|e| format!("KDL parse error in '{}': {}", label, e))?;
+
+    if !validate_ui {
+        return Ok(Info {
+            root_nodes: doc.nodes.clone(),
+            doc,
+            state_entries: Vec::new(),
+            state_slots: BTreeSet::new(),
+            each_slots: BTreeSet::new(),
+            ref_slots: BTreeSet::new(),
+            slot_types: BTreeMap::new(),
+            events: BTreeMap::new(),
+            included_sources: Vec::new(),
+        });
+    }
+
+    let bundle = components::load_with_includes(&doc, base_dir, label)?;
 
     let mut has_state_block = false;
     let mut state_order: Vec<String> = Vec::new();
     let mut state_map: HashMap<String, KdlValue> = HashMap::new();
-    let mut root_nodes: Vec<KdlNode> = Vec::new();
+    let mut state_prop_types: HashMap<String, PropType> = HashMap::new();
+    let mut explicit_slot_types: HashSet<String> = HashSet::new();
+    let mut raw_root_nodes: Vec<KdlNode> = Vec::new();
 
-    let put = |k: String, v: KdlValue, order: &mut Vec<String>, map: &mut HashMap<String, KdlValue>| {
-        if !map.contains_key(&k) {
-            order.push(k.clone());
-        }
-        map.insert(k, v);
-    };
-
-    for node in &doc.nodes {
+    for node in &bundle.nodes {
         if node.name.eq_ignore_ascii_case("state") {
             has_state_block = true;
-            if node.args.len() >= 2 {
-                put(text(&node.args[0]), node.args[1].clone(), &mut state_order, &mut state_map);
-            }
-            for (pk, pv) in &node.props {
-                put(pk.clone(), pv.clone(), &mut state_order, &mut state_map);
-            }
-            for child in &node.children {
-                if let Some(v) = child.args.first() {
-                    put(child.name.clone(), v.clone(), &mut state_order, &mut state_map);
+            let mut extracted = Vec::new();
+            components::extract_state_node(node, &mut extracted, label)?;
+            for (k, v, explicit_ty) in extracted {
+                if !state_map.contains_key(&k) {
+                    state_order.push(k.clone());
                 }
+                let ty = explicit_ty.unwrap_or_else(|| components::infer_literal_type(&v));
+                if explicit_ty.is_some() {
+                    explicit_slot_types.insert(k.clone());
+                }
+                state_prop_types.insert(k.clone(), ty);
+                state_map.insert(k, v);
             }
         } else {
-            root_nodes.push(node.clone());
+            raw_root_nodes.push(node.clone());
         }
     }
 
-    let state_entries: Vec<(String, KdlValue)> = state_order
+    let mut state_entries: Vec<(String, KdlValue)> = state_order
         .iter()
         .filter_map(|k| state_map.get(k).map(|v| (k.clone(), v.clone())))
         .collect();
+    let mut state_order_seen: HashSet<String> = state_order.iter().cloned().collect();
+
+    // Expand custom components at compile time (validating props, types, scoping local state)
+    let root_nodes = if !bundle.components.is_empty() {
+        let mut exp_ctx = ExpandCtx {
+            label,
+            components: &bundle.components,
+            state_types: &mut state_prop_types,
+            state_entries: &mut state_entries,
+            state_order_seen: &mut state_order_seen,
+            instance_counters: HashMap::new(),
+            active_stack: Vec::new(),
+        };
+        components::expand_nodes(&raw_root_nodes, &mut exp_ctx)?
+    } else {
+        raw_root_nodes
+    };
+
+    let state_slots: BTreeSet<String> = state_entries.iter().map(|(k, _)| k.clone()).collect();
+    let mut slot_types: BTreeMap<String, SlotType> = BTreeMap::new();
+    for (k, v) in &state_entries {
+        let ty = match state_prop_types.get(k).copied() {
+            Some(PropType::Any) => match v {
+                KdlValue::Null => SlotType::Value,
+                _ => SlotType::from_prop_type(components::infer_literal_type(v)),
+            },
+            Some(pt) => SlotType::from_prop_type(pt),
+            None => SlotType::from_prop_type(components::infer_literal_type(v)),
+        };
+        slot_types.insert(k.clone(), ty);
+    }
 
     let mut cx = Ctx {
         label,
         has_state_block,
-        state_slots: state_order.into_iter().collect(),
+        state_slots,
         each_slots: BTreeSet::new(),
         ref_slots: BTreeSet::new(),
-        events: BTreeSet::new(),
+        slot_types,
+        explicit_slot_types,
+        events: BTreeMap::new(),
         locals: Vec::new(),
     };
 
-    if validate_ui {
-        for node in &root_nodes {
-            validate_node(node, &mut cx)?;
-        }
+    for node in &root_nodes {
+        validate_node(node, &mut cx)?;
+    }
+
+    // Ensure every slot in all_slots has a concrete SlotType (defaulting unresolved Value -> String or Object)
+    let all: BTreeSet<String> = cx
+        .state_slots
+        .iter()
+        .chain(cx.each_slots.iter())
+        .chain(cx.ref_slots.iter())
+        .cloned()
+        .collect();
+    for s in all {
+        cx.slot_types.entry(s).or_insert(SlotType::String);
     }
 
     Ok(Info {
@@ -185,8 +311,10 @@ pub fn analyze(src: &str, label: &str, validate_ui: bool) -> Result<Info, String
         state_slots: cx.state_slots,
         each_slots: cx.each_slots,
         ref_slots: cx.ref_slots,
+        slot_types: cx.slot_types,
         events: cx.events,
         root_nodes,
+        included_sources: bundle.included_sources,
     })
 }
 
@@ -217,6 +345,11 @@ fn validate_node(node: &KdlNode, cx: &mut Ctx) -> Result<(), String> {
         let root = list_key.split('.').next().unwrap_or(&list_key);
         if !cx.locals.iter().any(|l| l == root) {
             cx.each_slots.insert(list_key.clone());
+            if !list_key.contains('.') {
+                cx.refine_slot_type(&list_key, SlotType::List);
+            } else {
+                cx.refine_slot_type(root, SlotType::Record);
+            }
         }
         let alias = node.prop_str("as").unwrap_or("item").to_string();
         let saved = cx.locals.len();
@@ -240,7 +373,7 @@ fn validate_node(node: &KdlNode, cx: &mut Ctx) -> Result<(), String> {
         if slot.is_empty() {
             return Err(tag_error(cx.label, format!("'{}' node requires a condition slot name", node.name)));
         }
-        slot_ref(&slot, cx)?;
+        slot_ref(&slot, cx, Some(SlotType::Bool))?;
     }
 
     for (idx, arg) in node.args.iter().enumerate() {
@@ -248,15 +381,26 @@ fn validate_node(node: &KdlNode, cx: &mut Ctx) -> Result<(), String> {
             continue;
         }
         if let KdlValue::String(s) = arg {
-            string_refs(s, cx)?;
+            string_refs(s, cx, None)?;
         }
     }
+
+    let node_has_payload = node.props.iter().any(|(k, _)| k == "payload");
 
     for (pk, pv) in &node.props {
         if pk == "bind" {
             if let KdlValue::String(b) = pv {
                 if !b.is_empty() {
-                    slot_ref(b, cx)?;
+                    let hint_ty = match tag.as_str() {
+                        "tg-switch" | "tg-switch-row" | "tgswitchrow" => Some(SlotType::Bool),
+                        "slider" | "progress" | "wavy-seekbar" | "player-seekbar" | "wavyseekbar" => {
+                            Some(SlotType::Float)
+                        }
+                        "tabs" | "segments" => Some(SlotType::Int),
+                        "text-field" | "textfield" | "input" => Some(SlotType::String),
+                        _ => None,
+                    };
+                    slot_ref(b, cx, hint_ty)?;
                 }
             }
             continue;
@@ -264,19 +408,36 @@ fn validate_node(node: &KdlNode, cx: &mut Ctx) -> Result<(), String> {
         if EVENT_PROPS.contains(&pk.as_str()) {
             if let KdlValue::String(ev) = pv {
                 if let Some(t) = ev.strip_prefix("inc:") {
-                    slot_ref(t, cx)?;
+                    slot_ref(t, cx, Some(SlotType::Int))?;
                 } else if let Some(t) = ev.strip_prefix("toggle:") {
-                    slot_ref(t, cx)?;
+                    slot_ref(t, cx, Some(SlotType::Bool))?;
                 } else if !ev.is_empty() && !ev.starts_with('@') && !ev.contains("${") {
-                    cx.events.insert(ev.clone());
+                    let has_payload = node_has_payload || VALUE_EVENT_PROPS.contains(&pk.as_str());
+                    let entry = cx.events.entry(ev.clone()).or_default();
+                    if has_payload {
+                        entry.has_payload = true;
+                    }
                 } else {
-                    string_refs(ev, cx)?;
+                    string_refs(ev, cx, None)?;
                 }
             }
             continue;
         }
         if let KdlValue::String(s) = pv {
-            string_refs(s, cx)?;
+            let hint = match pk.as_str() {
+                "bitmap" => Some(SlotType::Object),
+                "visible" | "hidden" | "bold" | "loading" | "checked" | "playing" | "clickable" => {
+                    Some(SlotType::Bool)
+                }
+                "stagger" | "lines" | "badge" | "selected" | "columns" | "animDuration" => {
+                    Some(SlotType::Int)
+                }
+                "grow" | "width" | "height" | "opacity" | "radius" | "spacing" | "size" => {
+                    Some(SlotType::Float)
+                }
+                _ => None,
+            };
+            string_refs(s, cx, hint)?;
         }
     }
 
@@ -286,10 +447,10 @@ fn validate_node(node: &KdlNode, cx: &mut Ctx) -> Result<(), String> {
     Ok(())
 }
 
-fn string_refs(s: &str, cx: &mut Ctx) -> Result<(), String> {
+fn string_refs(s: &str, cx: &mut Ctx, direct_hint: Option<SlotType>) -> Result<(), String> {
     if let Some(rest) = s.strip_prefix('@') {
         if !rest.is_empty() {
-            slot_ref(rest, cx)?;
+            slot_ref(rest, cx, direct_hint)?;
         }
         return Ok(());
     }
@@ -300,7 +461,7 @@ fn string_refs(s: &str, cx: &mut Ctx) -> Result<(), String> {
             if let Some(rel) = s[i + 2..].find('}') {
                 let expr = s[i + 2..i + 2 + rel].trim().to_string();
                 if !expr.is_empty() {
-                    slot_ref(&expr, cx)?;
+                    slot_ref(&expr, cx, Some(SlotType::String))?;
                 }
                 i += 2 + rel + 1;
                 continue;
@@ -309,7 +470,7 @@ fn string_refs(s: &str, cx: &mut Ctx) -> Result<(), String> {
             if let Some(rel) = s[i + 2..].find(')') {
                 let expr = s[i + 2..i + 2 + rel].trim().to_string();
                 if !expr.is_empty() {
-                    slot_ref(&expr, cx)?;
+                    slot_ref(&expr, cx, Some(SlotType::String))?;
                 }
                 i += 2 + rel + 1;
                 continue;
@@ -324,7 +485,7 @@ fn is_slot_ident(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-')
 }
 
-fn slot_ref(expr: &str, cx: &mut Ctx) -> Result<(), String> {
+fn slot_ref(expr: &str, cx: &mut Ctx, hint: Option<SlotType>) -> Result<(), String> {
     let root = expr.split('.').next().unwrap_or(expr);
     if cx.locals.iter().any(|l| l == root) {
         return Ok(());
@@ -339,12 +500,17 @@ fn slot_ref(expr: &str, cx: &mut Ctx) -> Result<(), String> {
             .chain(cx.locals.iter())
             .map(|s| s.as_str())
             .collect();
-        let hint = fuzzy(expr, &cands);
-        return Err(tag_error(cx.label, format!("unknown state slot '{}'{}", expr, hint)));
+        let hint_msg = fuzzy(expr, &cands);
+        return Err(tag_error(cx.label, format!("unknown state slot '{}'{}", expr, hint_msg)));
     }
     let record = if known_full { expr } else { root };
     if is_slot_ident(record) || (known_full && record.split('.').all(is_slot_ident)) {
         cx.ref_slots.insert(record.to_string());
+        if expr.contains('.') && !known_full {
+            cx.refine_slot_type(root, SlotType::Record);
+        } else if let Some(h) = hint {
+            cx.refine_slot_type(record, h);
+        }
     }
     Ok(())
 }
@@ -415,7 +581,7 @@ vstack spacing=8 {
     text "Hello ${city}" onTap="open_locs"
     if "enabled" {
         each "items" as="it" {
-            text "${it.label} #${index}" bold=@it.hot
+            text "${it.label} #${index}" bold=@it.hot onTap="pick_item" payload="${index}"
         }
     }
     button "Plus" onTap="inc:count"
@@ -423,13 +589,75 @@ vstack spacing=8 {
 "#;
 
     #[test]
-    fn collects_slots_and_events() {
+    fn collects_slots_types_and_events() {
         let i = analyze(UI, "t.kdl", true).unwrap();
         assert!(i.state_slots.contains("city"));
         assert!(i.each_slots.contains("items"));
-        assert!(i.events.contains("open_locs"));
+        assert_eq!(i.slot_types.get("city"), Some(&SlotType::String));
+        assert_eq!(i.slot_types.get("enabled"), Some(&SlotType::Bool));
+        assert_eq!(i.slot_types.get("count"), Some(&SlotType::Int));
+        assert_eq!(i.slot_types.get("items"), Some(&SlotType::List));
+        assert_eq!(i.events.get("open_locs"), Some(&EventInfo { has_payload: false }));
+        assert_eq!(i.events.get("pick_item"), Some(&EventInfo { has_payload: true }));
         let all = i.all_slots();
         assert!(all.contains("count") && all.contains("enabled") && !all.contains("it"));
+    }
+
+    #[test]
+    fn component_expansion_props_slots_and_local_state() {
+        let src = r#"
+state {
+    titleText "Weather"
+    showExtra #true
+}
+component "InfoCard" props="heading:String, highlight:bool=false, onClick:String=\"\"" {
+    state {
+        expanded #false
+    }
+    glass-card onTap="@onClick" {
+        text "${heading}" bold=@highlight onTap="toggle:expanded"
+        if "expanded" {
+            slot {
+                text "Default fallback"
+            }
+        }
+    }
+}
+vstack {
+    info-card heading="@titleText" highlight=#true onClick="open_card" {
+        text "Child content"
+    }
+    info-card heading="Second" scope="cardB"
+}
+"#;
+        let info = analyze(src, "comp.kdl", true).unwrap();
+        assert!(info.state_slots.contains("__info_card_0__expanded"));
+        assert!(info.state_slots.contains("cardB__expanded"));
+        assert_eq!(info.events.get("open_card"), Some(&EventInfo { has_payload: false }));
+        // Ensure children slot got substituted
+        assert_eq!(info.root_nodes.len(), 1);
+        assert_eq!(info.root_nodes[0].children.len(), 2);
+    }
+
+    #[test]
+    fn component_validates_missing_prop_and_type_mismatch() {
+        let missing = r#"
+component "Badge" props="label:String, count:i32" {
+    text "${label}: ${count}"
+}
+vstack { badge label="Hi" }
+"#;
+        let e = analyze(missing, "m.kdl", true).unwrap_err();
+        assert!(e.contains("missing required prop 'count'"), "{e}");
+
+        let bad_ty = r#"
+component "Badge" props="label:String, hot:bool=false" {
+    text "${label}" bold=@hot
+}
+vstack { badge label="Hi" hot=42 }
+"#;
+        let e2 = analyze(bad_ty, "t.kdl", true).unwrap_err();
+        assert!(e2.contains("expects bool, got i32"), "{e2}");
     }
 
     #[test]

@@ -1,0 +1,103 @@
+manda-stub version=3 package="grapes-t/raisin-android" {
+    class "org/grapesnt/raisin/android/RaisinAndroidApp" super="java/lang/Object" {
+        field "ctx" "Landroid/content/Context;"
+        field "disposed" "Z"
+        field "effectScope" "Lorg/grapesnt/raisin/RaisinEffectScope;"
+        field "host" "Lorg/grapesnt/raisin/android/RaisinAndroidHostBackend;"
+        field "rc" "Lorg/grapesnt/raisin/RaisinRenderContextBase;"
+        field "rootContainer" "Landroid/widget/FrameLayout;"
+        field "router" "Lorg/grapesnt/raisin/RaisinRouter;"
+        field "theme" "Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;"
+        method "<init>" "(Landroid/content/Context;Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;)V"
+        method "attachToActivity" "(Landroid/app/Activity;Lorg/grapesnt/raisin/RaisinScreen;)Landroid/widget/FrameLayout;"
+        method "dispose" "()V"
+        method "getEffectScope" "()Lorg/grapesnt/raisin/RaisinEffectScope;"
+        method "getRenderContext" "()Lorg/grapesnt/raisin/RaisinRenderContextBase;"
+        method "getRouter" "()Lorg/grapesnt/raisin/RaisinRouter;"
+        method "getTheme" "()Lorg/grapesnt/raisin/RaisinThemeBackend;"
+        method "getView" "()Landroid/widget/FrameLayout;"
+        method "onBackPressed" "()Z"
+        method "onPause" "()V"
+        method "onResume" "()V"
+        method "onThemeChanged" "()V"
+    }
+    class "org/grapesnt/raisin/android/RaisinAndroidBackend" super="java/lang/Object" {
+        field "surfaceInst" "Lorg/grapesnt/raisin/android/RaisinAndroidSurfaceBackend;" static=#true
+        field "viewInst" "Lorg/grapesnt/raisin/android/RaisinAndroidViewBackend;" static=#true
+        method "createRenderContext" "(Landroid/content/Context;Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;)Lorg/grapesnt/raisin/RaisinRenderContextBase;" static=#true
+        method "install" "(Landroid/content/Context;)Lorg/grapesnt/raisin/RaisinRenderContextBase;" static=#true
+        method "surface" "()Lorg/grapesnt/raisin/android/RaisinAndroidSurfaceBackend;" static=#true
+        method "views" "()Lorg/grapesnt/raisin/android/RaisinAndroidViewBackend;" static=#true
+    }
+    class "org/grapesnt/raisin/android/RaisinAndroidEventBinding" super="java/lang/Object" {
+        field "node" "Lorg/grapesnt/raisin/RaisinNode;"
+        field "rc" "Lorg/grapesnt/raisin/RaisinRenderContextBase;"
+        field "scope" "Lorg/grapesnt/raisin/RaisinCallbackScope;"
+        field "store" "Lorg/grapesnt/raisin/RaisinStore;"
+        field "suppressFeedback" "Z"
+        method "<init>" "(Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinRenderContextBase;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "afterTextChanged" "(Landroid/text/Editable;)V"
+        method "beforeTextChanged" "(Ljava/lang/CharSequence;III)V"
+        method "isDisposed" "()Z"
+        method "onCheckedChanged" "(Landroid/widget/CompoundButton;Z)V"
+        method "onClick" "(Landroid/view/View;)V"
+        method "onLongClick" "(Landroid/view/View;)Z"
+        method "onProgressChanged" "(Landroid/widget/SeekBar;IZ)V"
+        method "onStartTrackingTouch" "(Landroid/widget/SeekBar;)V"
+        method "onStopTrackingTouch" "(Landroid/widget/SeekBar;)V"
+        method "onTextChanged" "(Ljava/lang/CharSequence;III)V"
+        method "runAction" "(Lorg/grapesnt/raisin/RaisinNode/RaisinAction;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinValue;)V" static=#true
+    }
+    class "org/grapesnt/raisin/android/RaisinAndroidHostBackend" super="java/lang/Object" {
+        field "theme" "Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;"
+        method "<init>" "(Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;)V"
+        method "dismissSheet" "(Ljava/lang/Object;)V"
+        method "presentRoot" "(Landroid/content/Context;Landroid/view/View;)V"
+        method "presentSheet" "(Landroid/content/Context;Landroid/view/View;Ljava/lang/String;Ljava/lang/Runnable;)Ljava/lang/Object;"
+        method "showAlert" "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Runnable;)Ljava/lang/Object;"
+        method "showBulletin" "(Landroid/content/Context;Ljava/lang/String;Z)V"
+        method "showPopupMenu" "(Landroid/content/Context;Landroid/view/View;Ljava/util/ArrayList;Lorg/grapesnt/raisin/RaisinIntCallback;)V"
+    }
+    class "org/grapesnt/raisin/android/RaisinAndroidSurfaceBackend" super="java/lang/Object" {
+        method "<init>" "()V"
+        method "applyBackdropBlur" "(Landroid/view/View;F)Z" static=#true
+        method "applyStyle" "(Landroid/view/View;Lorg/grapesnt/raisin/RaisinStyle;Lorg/grapesnt/raisin/RaisinRenderContextBase;Ljava/lang/Object;ZZ)Ljava/lang/Object;"
+        method "disposeSurface" "(Lorg/grapesnt/raisin/RaisinRenderContextBase;)V"
+        method "onScrollSync" "(Lorg/grapesnt/raisin/RaisinRenderContextBase;)V"
+        method "playEnterTransition" "(Landroid/view/View;Ljava/lang/String;JLjava/lang/String;I)V"
+    }
+    class "org/grapesnt/raisin/android/RaisinAndroidThemeBackend" super="java/lang/Object" {
+        field "accentColor" "I"
+        field "ctx" "Landroid/content/Context;"
+        field "forceDark" "I"
+        field "listeners" "Ljava/util/ArrayList;"
+        field "sectionRadius" "F"
+        method "<init>" "(Landroid/content/Context;II)V"
+        method "adjustBrightness" "(IF)I" static=#true
+        method "dark" "()Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;" static=#true
+        method "fromContext" "(Landroid/content/Context;)Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;" static=#true
+        method "isDark" "()Z"
+        method "light" "()Lorg/grapesnt/raisin/android/RaisinAndroidThemeBackend;" static=#true
+        method "multAlpha" "(IF)I" static=#true
+        method "notifyThemeChanged" "()V"
+        method "parseHexColor" "(Ljava/lang/String;I)I" static=#true
+        method "resolveColor" "(Ljava/lang/String;I)I"
+        method "resolveColorKey" "(II)I"
+        method "resolveFontSizeDp" "(Ljava/lang/String;)F"
+        method "resolveToken" "(Ljava/lang/String;I)I"
+        method "resolveTypeface" "(Ljava/lang/String;Ljava/lang/String;Z)Landroid/graphics/Typeface;"
+        method "sectionRadiusDp" "()F"
+        method "subscribeThemeChanges" "(Ljava/lang/Runnable;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+        method "unsubscribe" "(Ljava/lang/Runnable;)V"
+    }
+    class "org/grapesnt/raisin/android/RaisinAndroidViewBackend" super="java/lang/Object" {
+        method "<init>" "()V"
+        method "createEventBinding" "(Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinRenderContextBase;Lorg/grapesnt/raisin/RaisinCallbackScope;)Ljava/lang/Object;"
+        method "createView" "(Landroid/content/Context;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinRenderContextBase;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinCallbackScope;)Landroid/view/View;"
+        method "defaultHeightPx" "(Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinRenderContextBase;)I"
+        method "ownsBackground" "(I)Z"
+        method "patchView" "(Landroid/view/View;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinRenderContextBase;Lorg/grapesnt/raisin/RaisinStore;Ljava/lang/Object;Lorg/grapesnt/raisin/RaisinCallbackScope;ZZ)V"
+        method "resolveGravity" "(IZ)I"
+        method "updateEventBinding" "(Ljava/lang/Object;Lorg/grapesnt/raisin/RaisinStore;Lorg/grapesnt/raisin/RaisinNode;Lorg/grapesnt/raisin/RaisinRenderContextBase;Lorg/grapesnt/raisin/RaisinCallbackScope;)V"
+    }
+}

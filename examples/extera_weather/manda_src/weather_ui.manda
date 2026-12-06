@@ -8,7 +8,7 @@ import android:
     media: MediaPlayer, MediaPlayer$OnPreparedListener as OnPreparedListener
     os: Handler, Looper, SystemClock
     util.Log
-    view: Surface, TextureView, TextureView$SurfaceTextureListener as SurfaceTextureListener, View
+    view: Surface, TextureView, TextureView$SurfaceTextureListener as SurfaceTextureListener, View, ViewAnimationUtils
     view.inputmethod.InputMethodManager
     widget: EditText, FrameLayout, FrameLayout$LayoutParams as FrameLp, ImageView, ImageView$ScaleType as ScaleType, ScrollView, TextView
 import java.io: File, FileInputStream
@@ -18,10 +18,50 @@ import java.util.concurrent: ExecutorService, Executors
 import org.telegram:
     messenger.AndroidUtilities
     ui:
-        ActionBar: Theme, Theme$ResourcesProvider as ResourcesProvider
+        ActionBar: BaseFragment, Theme, Theme$ResourcesProvider as ResourcesProvider
         Components.CubicBezierInterpolator
-from org.grapesnt.raisin import Raisin, RaisinCallbacks.RaisinEventListener, RaisinCallbackScope, RaisinHost.RaisinView, RaisinStore, RaisinSurface.RaisinRenderContext, RaisinTheme, RaisinValue, RaisinValue.RaisinRecord, RaisinWarmup
-from org.grapesnt.weather import WeatherApi, WeatherUiGen, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
+from org.grapesnt.raisin import Raisin, RaisinApp, RaisinCallbackScope, RaisinCallbacks.RaisinDocumentSource, RaisinRenderContextBase, RaisinRouter, RaisinScreen, RaisinSurface.RaisinRenderContext, RaisinThemeBackend, RaisinValue, RaisinValue.RaisinRecord, RaisinView, RaisinWarmup
+from org.grapesnt.weather import WeatherApi, WeatherLocationsUiActions, WeatherLocationsUiGen, WeatherLocationsUiState, WeatherMainUiActions, WeatherMainUiGen, WeatherMainUiState, WeatherSearchUiActions, WeatherSearchUiGen, WeatherSearchUiState, WeatherModels.DailyPoint, WeatherModels.HourlyPoint, WeatherModels.PrecipBarPoint, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherSnapshot, WeatherModels.WeatherStore
+
+class _CircularRevealRun implements Runnable:
+    target: View
+    cx: i32
+    cy: i32
+    startR: f32
+    durationMs: i64
+
+    init(target: View, cx: i32, cy: i32, startR: f32, durationMs: i64):
+        self.target = target
+        self.cx = cx
+        self.cy = cy
+        self.startR = startR
+        self.durationMs = durationMs
+
+    @override
+    sync fn run() -> void:
+        val t = self.target
+        guard t != null and t.isAttachedToWindow() else: return
+        try:
+            val w = t.getWidth()
+            val h = t.getHeight()
+            if w <= 0 or h <= 0:
+                return
+            val rx = self.cx >= 0 ? self.cx : (w / 2)
+            val ry = self.cy >= 0 ? self.cy : (_WUi.sbHeight() + _WUi.dp(32.0f))
+            val dx1 = rx as f64
+            val dx2 = (w - rx) as f64
+            val dy1 = ry as f64
+            val dy2 = (h - ry) as f64
+            val maxDx = dx1 > dx2 ? dx1 : dx2
+            val maxDy = dy1 > dy2 ? dy1 : dy2
+            val endR = JMath.hypot(maxDx, maxDy) as f32
+            val anim = ViewAnimationUtils.createCircularReveal(t, rx, ry, self.startR, endR)
+            anim.setDuration(self.durationMs)
+            val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
+            anim.setInterpolator(interp)
+            anim.start()
+        catch _e:
+            return
 
 object _WUi:
     static sync fn dp(v: f32) -> i32 = AndroidUtilities.dp(v)
@@ -59,6 +99,11 @@ object _WUi:
         catch _e:
             return "#FF2AABEE"
         return "#FF2AABEE"
+
+    static sync fn playCircularReveal(target: View, cx: i32, cy: i32, startRadiusPx: f32, durationMs: i64 = 360) -> void:
+        guard target != null else: return
+        val run: Runnable = _CircularRevealRun(target, cx, cy, startRadiusPx, durationMs)
+        target.post(run)
 
     static sync fn decodePosterFast(path: String) -> Bitmap:
         guard path != null and path.length() > 0 else: return null
@@ -484,7 +529,7 @@ class _VideoPlayerController implements AnimatorUpdateListener, Runnable:
         if self.awaitingDissolve and slot == self.incomingSlot and slot.playFrames >= 2:
             self._startDissolve()
         val now = SystemClock.uptimeMillis()
-        val interval = self.dissolveAnim != null ? (32 as i64) : (80 as i64)
+        val interval = self.dissolveAnim != null ? (33 as i64) : (100 as i64)
         if (now - self.lastInvalidMs) >= interval:
             self.lastInvalidMs = now
             if self.raisinRc != null:
@@ -663,25 +708,309 @@ class _LocationWarmJob implements Runnable:
         val snap = WeatherApi.fetchWeatherSync(self.ctrl.appCtx, self.city)
         self.ctrl.onBackgroundRegionWarmFinished(self.city.idKey(), snap != null)
 
-class WeatherScreenController implements RaisinEventListener:
+class WeatherMainScreen extends RaisinScreen implements WeatherMainUiActions:
+    ctrl: WeatherScreenController
+    uiState: WeatherMainUiState = null
+    raisinView: RaisinView = null
+
+    init(ctrl: WeatherScreenController):
+        super("Погода", false)
+        self.ctrl = ctrl
+
+    @override
+    sync fn onMount(ctx: Context) -> View:
+        val ui = WeatherMainUiGen.state(self.store)
+        self.uiState = ui
+        val doc: RaisinDocumentSource = WeatherMainUiGen.buildDocument()
+        val rcBase: RaisinRenderContextBase = self.ctrl.raisinRc
+        val rv = RaisinView.fromKdl(ctx, doc, self.store, rcBase)
+        rv.ownsRenderContext = false
+        self.raisinView = rv
+        WeatherMainUiGen.bindActions(rv, self)
+        ui.setIconTint(self.ctrl.iconTintHex)
+        ui.flushNow()
+        return rv.getView()
+
+    @override
+    sync fn onThemeChanged() -> void:
+        if self.raisinView != null and self.ctrl != null and self.ctrl.raisinRc != null:
+            val th: RaisinThemeBackend = self.ctrl.raisinRc.theme
+            self.raisinView.updateColors(th)
+
+    @override
+    sync fn onBack() -> bool:
+        if self.ctrl != null and self.ctrl.onBackCb != null:
+            self.ctrl.onBackCb.run()
+            return true
+        return false
+
+    @override
+    sync fn onDispose() -> void:
+        if self.raisinView != null:
+            self.raisinView.dispose()
+            self.raisinView = null
+        self.uiState = null
+        self.ctrl = null
+
+    sync fn scrollToTop() -> void:
+        val sv = self.raisinView != null ? (self.raisinView.findById("mainScroll") as? ScrollView) : null
+        if sv != null:
+            sv.scrollTo(0, 0)
+
+    sync fn findHeroTemp() -> TextView:
+        return self.raisinView != null ? (self.raisinView.findById("heroTemp") as? TextView) : null
+
+    sync fn findMainScroll() -> ScrollView:
+        return self.raisinView != null ? (self.raisinView.findById("mainScroll") as? ScrollView) : null
+
+    @override
+    sync fn onNavBack() -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        if not self.ctrl.handleBackPressed() and self.ctrl.onBackCb != null:
+            self.ctrl.onBackCb.run()
+
+    @override
+    sync fn onOpenLocs() -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        self.ctrl.openLocations()
+
+    @override
+    sync fn onOpenSearch() -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        self.ctrl.openSearch()
+
+class WeatherLocationsScreen extends RaisinScreen implements WeatherLocationsUiActions:
+    ctrl: WeatherScreenController
+    uiState: WeatherLocationsUiState = null
+    raisinView: RaisinView = null
+
+    init(ctrl: WeatherScreenController):
+        super("Локации", true)
+        self.ctrl = ctrl
+
+    @override
+    sync fn onMount(ctx: Context) -> View:
+        val ui = WeatherLocationsUiGen.state(self.store)
+        self.uiState = ui
+        val doc: RaisinDocumentSource = WeatherLocationsUiGen.buildDocument()
+        val rcBase: RaisinRenderContextBase = self.ctrl.raisinRc
+        val rv = RaisinView.fromKdl(ctx, doc, self.store, rcBase)
+        rv.ownsRenderContext = false
+        self.raisinView = rv
+        WeatherLocationsUiGen.bindActions(rv, self)
+        self.refreshCards()
+        return rv.getView()
+
+    @override
+    sync fn onResume() -> void:
+        self.refreshCards()
+        if self.ctrl != null:
+            self.ctrl._warmSavedRegionsInBackground()
+
+    @override
+    sync fn onThemeChanged() -> void:
+        if self.raisinView != null and self.ctrl != null and self.ctrl.raisinRc != null:
+            val th: RaisinThemeBackend = self.ctrl.raisinRc.theme
+            self.raisinView.updateColors(th)
+
+    @override
+    sync fn onDispose() -> void:
+        if self.ctrl != null and self.ctrl.locationsScreen == self:
+            self.ctrl.locationsScreen = null
+        if self.raisinView != null:
+            self.raisinView.dispose()
+            self.raisinView = null
+        self.uiState = null
+        self.ctrl = null
+
+    sync fn refreshCards() -> void:
+        guard not self.isDisposed() and self.uiState != null and self.ctrl != null else: return
+        self.uiState.setCityCards(self.ctrl.buildCityCardsList())
+        self.uiState.flushNow()
+
+    @override
+    sync fn onCloseLocs() -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        self.ctrl.closeLocations()
+
+    @override
+    sync fn onPickCity(payload: String) -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        try:
+            self.ctrl.selectCityByIndex(java.lang.Integer.parseInt(payload), self.ctrl.liveMode)
+        catch _e:
+            return
+
+    @override
+    sync fn onDelCity(payload: String) -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        try:
+            self.ctrl.deleteCityAt(java.lang.Integer.parseInt(payload))
+        catch _e:
+            return
+
+class WeatherSearchScreen extends RaisinScreen implements WeatherSearchUiActions:
+    ctrl: WeatherScreenController
+    uiState: WeatherSearchUiState = null
+    raisinView: RaisinView = null
+    ctxRef: Context = null
+
+    init(ctrl: WeatherScreenController):
+        super("Поиск", true)
+        self.ctrl = ctrl
+
+    @override
+    sync fn onMount(ctx: Context) -> View:
+        self.ctxRef = ctx
+        val ui = WeatherSearchUiGen.state(self.store)
+        self.uiState = ui
+        val doc: RaisinDocumentSource = WeatherSearchUiGen.buildDocument()
+        val rcBase: RaisinRenderContextBase = self.ctrl.raisinRc
+        val rv = RaisinView.fromKdl(ctx, doc, self.store, rcBase)
+        rv.ownsRenderContext = false
+        self.raisinView = rv
+        WeatherSearchUiGen.bindActions(rv, self)
+        val q1 = self.ctrl._buildQuickRows(1)
+        val q2 = self.ctrl._buildQuickRows(2)
+        ui.batchAndFlush(|| => {
+            ui.setQuickRow1(q1)
+            ui.setQuickRow2(q2)
+        })
+        self.syncResults()
+        return rv.getView()
+
+    @override
+    sync fn onPause() -> void:
+        self.hideKeyboard()
+
+    @override
+    sync fn onPredictiveBackStart() -> void:
+        self.hideKeyboard()
+
+    @override
+    sync fn onThemeChanged() -> void:
+        if self.raisinView != null and self.ctrl != null and self.ctrl.raisinRc != null:
+            val th: RaisinThemeBackend = self.ctrl.raisinRc.theme
+            self.raisinView.updateColors(th)
+
+    @override
+    sync fn onDispose() -> void:
+        self.hideKeyboard()
+        if self.ctrl != null and self.ctrl.searchScreen == self:
+            self.ctrl.searchScreen = null
+        if self.raisinView != null:
+            self.raisinView.dispose()
+            self.raisinView = null
+        self.uiState = null
+        self.ctxRef = null
+        self.ctrl = null
+
+    sync fn hideKeyboard() -> void:
+        guard self.raisinView != null and self.ctxRef != null else: return
+        val ed = self.raisinView.findById("searchInput") as? EditText
+        guard ed != null else: return
+        try:
+            val imm = self.ctxRef.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            if imm != null:
+                imm.hideSoftInputFromWindow(ed.getWindowToken(), 0)
+        catch _e:
+            return
+
+    sync fn syncResults() -> void:
+        guard not self.isDisposed() and self.uiState != null and self.ctrl != null else: return
+        val results = self.ctrl.searchResults
+        val hasRes = results != null and results.size() > 0
+        val out = ArrayList()
+        if hasRes:
+            for i in 0..results.size():
+                val res = results.get(i) as? WeatherCity
+                if res == null:
+                    continue
+                val alreadySaved = self.ctrl._findCityIndex(res) >= 0
+                val sub = res.subtitle()
+                val coords = f"{WeatherStore.formatCoord(res.lat)}, {WeatherStore.formatCoord(res.lon)}"
+                val coordLine = sub.length() > 0 ? f"{sub} · {coords}" : coords
+                val rec = RaisinRecord.create().putString("name", res.name).putString("coordLine", coordLine).putString("actionText", alreadySaved ? "Открыть" : "+ Добавить").putString("actionBg", alreadySaved ? "#28FFFFFF" : self.ctrl.accentHex)
+                out.add(RaisinValue.ofRecord(rec))
+        val q = self.uiState.getSearchQuery("").trim()
+        val emptyMsg = q.length() < 2 ? "Начните вводить название города для поиска через Open-Meteo Geocoding API." : f"По запросу «{q}» ничего не найдено."
+        val ui = self.uiState
+        ui.batchAndFlush(|| => {
+            ui.setHasSearchResults(hasRes)
+            ui.setSearchEmptyMsg(emptyMsg)
+            ui.setSearchResults(out)
+        })
+
+    @override
+    sync fn onCloseSearch() -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        self.ctrl.closeSearch()
+
+    @override
+    sync fn onClearSearch() -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        self.ctrl.searchGen += 1
+        self.ctrl.searchResults = ArrayList()
+        if self.uiState != null:
+            val ui = self.uiState
+            ui.batch(|| => {
+                ui.setSearchQuery("")
+                ui.setSearchStatus("РЕЗУЛЬТАТЫ ПОИСКА")
+            })
+        self.syncResults()
+
+    @override
+    sync fn onSearchChanged(payload: String) -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        val q = payload != null ? payload.trim() : ""
+        self.ctrl.searchGen += 1
+        if q.length() < 2:
+            self.ctrl.searchResults = ArrayList()
+            if self.uiState != null:
+                self.uiState.setSearchStatus("РЕЗУЛЬТАТЫ ПОИСКА")
+            self.syncResults()
+            return
+        val r: Runnable = _UiPostJob(self.ctrl, 3, self.ctrl.searchGen, null, null, null, q)
+        self.effectScope.postDelayed(320 as i64, r)
+
+    @override
+    sync fn onAddRes(payload: String) -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        try:
+            val idx = java.lang.Integer.parseInt(payload)
+            if self.ctrl.searchResults != null and idx >= 0 and idx < self.ctrl.searchResults.size():
+                self.ctrl.selectSearchResult(self.ctrl.searchResults.get(idx) as? WeatherCity, self.ctrl.liveMode, null)
+        catch _e:
+            return
+
+    @override
+    sync fn onQuick(payload: String) -> void:
+        guard not self.isDisposed() and self.ctrl != null else: return
+        self.ctrl.selectSearchResult(WeatherConfig.resolveQuickCity(payload), self.ctrl.liveMode, null)
+
+class WeatherScreenController:
 
     static openCount: i32 = 0
     static lastOpenUs: i64 = 0 as i64
 
     static sync fn prewarm() -> void:
         WeatherConfig.ensureInit()
-        val _doc = WeatherUiGen.buildDocument()
+        val _d1 = WeatherMainUiGen.buildDocument()
+        val _d2 = WeatherLocationsUiGen.buildDocument()
+        val _d3 = WeatherSearchUiGen.buildDocument()
 
     ctx: Context
     appCtx: Context
     rp: ResourcesProvider
+    app: RaisinApp = null
     scope: RaisinCallbackScope
     root: FrameLayout = null
     posterIv: ImageView = null
     veilView: View = null
-    raisinView: RaisinView = null
     raisinRc: RaisinRenderContext = null
-    store: RaisinStore = null
+    mainScreen: WeatherMainScreen = null
+    locationsScreen: WeatherLocationsScreen = null
+    searchScreen: WeatherSearchScreen = null
     videoCtrl: _VideoPlayerController = null
     tempAnim: _TempCountAnimator
     mediaDir: String
@@ -690,8 +1019,6 @@ class WeatherScreenController implements RaisinEventListener:
     regionWarmedRun: Runnable = null
     onBackCb: Runnable
     onTempUpdatedCb: Runnable
-    onOverlayChangedCb: Runnable = null
-    predictiveActive: bool = false
     executor: ExecutorService
     mainHandler: Handler
 
@@ -717,10 +1044,7 @@ class WeatherScreenController implements RaisinEventListener:
     warmingKeys: HashSet
     hasRealSnap: bool = false
 
-    locVisible: bool = false
     searchResults: ArrayList
-    searchVisible: bool = false
-    returnToLocsAfterSearch: bool = false
     scrollAnim: AnimatorSet = null
 
     init(ctx: Context, rp: ResourcesProvider, mediaDir: String, liveMode: bool, onBackCb: Runnable, onTempUpdatedCb: Runnable):
@@ -728,7 +1052,6 @@ class WeatherScreenController implements RaisinEventListener:
         val ac = ctx != null ? ctx.getApplicationContext() : null
         self.appCtx = ac != null ? ac : ctx
         self.rp = rp
-        self.scope = RaisinCallbackScope()
         self.mediaDir = mediaDir != null ? mediaDir : ""
         self.iconTintHex = _WUi.themeIconHex(rp)
         self.accentHex = _WUi.themeAccentHex(rp)
@@ -753,23 +1076,29 @@ class WeatherScreenController implements RaisinEventListener:
         RaisinWarmup.markScreenOpened()
         Log.i("ExteraWeather", f"WeatherScreenController {modeTag} #{openCount} built in {openUs}us ({RaisinWarmup.stats()})")
 
+    sync fn attachToFragment(frag: BaseFragment) -> void:
+        if self.app != null and frag != null:
+            self.app.bindFragment(frag)
+
     sync fn onPause() -> void:
         guard not self.disposed else: return
         if self.videoCtrl != null:
             self.videoCtrl.pause()
-        if self.raisinRc != null:
-            self.raisinRc.setPaused(true)
+        if self.app != null:
+            self.app.onPause()
 
     sync fn onResume() -> void:
         guard not self.disposed else: return
-        if self.raisinRc != null:
-            self.raisinRc.setPaused(false)
+        if self.app != null:
+            self.app.onResume()
         if self.videoCtrl != null:
             self.videoCtrl.resume()
         if self.root != null:
             self.root.invalidate()
 
     sync fn getView() -> FrameLayout = self.root
+
+    sync fn getRouter() -> RaisinRouter = self.app != null ? self.app.getRouter() : null
 
     sync fn _resolveInitialSceneKey() -> String:
         guard self.cities != null and self.activeIdx >= 0 and self.activeIdx < self.cities.size() else: return "cloudy"
@@ -798,7 +1127,13 @@ class WeatherScreenController implements RaisinEventListener:
 
     sync fn _buildViewTree() -> void:
         val ctx = self.ctx
-        val screen = FrameLayout(ctx)
+        val app = RaisinApp.create(ctx, self.rp)
+        self.app = app
+        self.scope = app.getEffectScope().getCallbackScope()
+        app.getEffectScope().trackExecutor(self.executor)
+        app.getEffectScope().trackHandler(self.mainHandler)
+
+        val screen = app.getView()
         screen.setBackgroundColor(0xFF0E1622 as i32)
         screen.setClickable(true)
         self.root = screen
@@ -808,11 +1143,9 @@ class WeatherScreenController implements RaisinEventListener:
         let dispH = dm.heightPixels > 0 ? dm.heightPixels : 2400
         if AndroidUtilities.displaySize != null and AndroidUtilities.displaySize.y > dispH:
             dispH = AndroidUtilities.displaySize.y
-        val overscanY = _WUi.dp(WeatherConfig.glassFloat("overscan-dp", 0.0f))
-        val fullBackdropH = dispH + _WUi.sbHeight() + _WUi.navHeight() + (overscanY * 2)
         val initScene = self._resolveInitialSceneKey()
 
-        val wrap = FrameLayout(ctx)
+        val wrap = app.getBackdropLayer()
         wrap.setClipChildren(true)
 
         val posterIv = ImageView(ctx)
@@ -838,26 +1171,13 @@ class WeatherScreenController implements RaisinEventListener:
         self.veilView = veil
         wrap.addView(veil, FrameLp(-1, -1))
 
-        screen.addView(wrap, FrameLp(-1, -1))
-
-        val rc = Raisin.liveGlassContext(RaisinTheme.current(self.rp), screen, wrap, WeatherConfig.glassFloat("blur-dp", 11.0f), false, self.scope)
+        val rc = Raisin.liveGlassContext(app.getTheme(), screen, wrap, WeatherConfig.glassFloat("blur-dp", 11.0f), false, self.scope)
         self.raisinRc = rc
+        app.setRenderContext(rc)
 
-        val st = Raisin.store()
-        self.store = st
-        st.onEvent(self)
-
-        val doc = WeatherUiGen.buildDocument()
-        val rv = RaisinView.fromKdl(ctx, doc, st, rc)
-        self.raisinView = rv
-        screen.addView(rv.getView(), FrameLp(-1, -1))
-
-        st.beginBatch()
-        st.setString(WeatherUiGen.SLOT_ICON_TINT, self.iconTintHex)
-        st.setList(WeatherUiGen.SLOT_QUICK_ROW1, self._buildQuickRows(1))
-        st.setList(WeatherUiGen.SLOT_QUICK_ROW2, self._buildQuickRows(2))
-        st.endBatch()
-        st.flushNow()
+        val mainSc = WeatherMainScreen(self)
+        self.mainScreen = mainSc
+        app.start(mainSc)
 
         val vCtrl = _VideoPlayerController(self._resolveMediaPath(initScene, true), tvA, tvB, veil, rc, dispW, dispH)
         self.videoCtrl = vCtrl
@@ -870,7 +1190,7 @@ class WeatherScreenController implements RaisinEventListener:
         return File(exact).exists() ? exact : f"{self.mediaDir}/weather_cloudy{ext}"
 
     sync fn applySnapshot(s: WeatherSnapshot) -> void:
-        guard s != null and not self.disposed and self.store != null else: return
+        guard s != null and not self.disposed and self.mainScreen != null and self.mainScreen.uiState != null else: return
         val newKey = WeatherCity(s.cityName != null ? s.cityName : "", "", "", s.lat, s.lon).idKey()
         val isLoading = s.hourly == null or s.hourly.size() == 0
         val isCityChange = self.lastCityKey.length() > 0 and not self.lastCityKey.equals(newKey)
@@ -972,49 +1292,49 @@ class WeatherScreenController implements RaisinEventListener:
         val rawAqi = (s.aqiValue as f32) / 100.0f
         val aqiFrac = rawAqi < 0.04f ? 0.04f : (rawAqi > 0.94f ? 0.94f : rawAqi)
 
-        val st = self.store
-        st.beginBatch()
-        st.setBool("loadingState", false)
-        st.setBool("hasSnap", true)
-        st.setString("city", s.cityName)
-        st.setString("cityKey", newKey)
-        st.setString("stormWarning", s.weatherCode >= 82 ? "ШТОРМОВОЕ ПРЕДУПРЕЖДЕНИЕ" : "")
-        st.setString("tempStr", WeatherFormat.formatTemp(s.tempC))
-        st.setString("condition", s.conditionText)
-        st.setString("hiLoSummary", f"Макс. {WeatherFormat.formatTemp(s.maxC)} · Мин. {WeatherFormat.formatTemp(s.minC)} · Ощущается {WeatherFormat.formatTemp(s.feelsLikeC)}")
-        st.setString("summaryText", s.summaryText)
-        st.setString("windVal", f"{WeatherFormat.format1Dec(s.windMs)} м/с")
-        st.setString("windSub", f"{s.windDirText} · порывы до {JMath.round(s.windGustsMs as f64) as i32} м/с")
-        st.setString("humidityVal", f"{s.humidityPct}%")
-        st.setString("humiditySub", f"Точка росы {WeatherFormat.formatTemp(s.dewPointC)}")
-        st.setString("pressureVal", f"{s.pressureMmHg} мм")
-        st.setString("pressureSub", s.pressureSub)
-        st.setString("metric4Title", rainy ? "ОСАДКИ" : "УФ-ИНДЕКС")
-        st.setString("metric4Val", rainy ? f"{WeatherFormat.format1Dec(s.precipMm)} мм" : f"{JMath.round(s.uvIndex as f64) as i32} · {s.uvLabel}")
-        st.setString("metric4Sub", rainy ? "За ближайшие 3 часа" : "Максимум за день")
-        st.setString("precipDesc", s.precipDesc)
-        st.setString("aqiTitle", s.aqiTitle)
-        st.setString("aqiDesc", s.aqiDesc)
-        st.setFloat("aqiStart", aqiFrac)
-        st.setFloat("aqiEnd", 1.0f - aqiFrac)
-        st.setString("daylightStr", s.daylightStr)
-        st.setString("sunriseStr", s.sunriseStr)
-        st.setString("sunsetStr", s.sunsetStr)
-        st.setString("visibilityStr", s.visibilityStr)
-        st.setString("moonPhaseStr", s.moonPhaseStr)
-        st.setObject("sunArcBmp", self.sunArcBmp)
-        st.setList("heroChips", chipsList)
-        st.setList("hourly", hourlyList)
-        st.setList("daily", dailyList)
-        st.setList("precipBars", precipList)
-        st.endBatch()
-        st.flushNow()
+        val ui = self.mainScreen.uiState
+        ui.beginBatch()
+        ui.setLoadingState(false)
+        ui.setHasSnap(true)
+        ui.setCity(s.cityName)
+        ui.setCityKey(newKey)
+        ui.setStormWarning(s.weatherCode >= 82 ? "ШТОРМОВОЕ ПРЕДУПРЕЖДЕНИЕ" : "")
+        ui.setTempStr(WeatherFormat.formatTemp(s.tempC))
+        ui.setCondition(s.conditionText)
+        ui.setHiLoSummary(f"Макс. {WeatherFormat.formatTemp(s.maxC)} · Мин. {WeatherFormat.formatTemp(s.minC)} · Ощущается {WeatherFormat.formatTemp(s.feelsLikeC)}")
+        ui.setSummaryText(s.summaryText)
+        ui.setWindVal(f"{WeatherFormat.format1Dec(s.windMs)} м/с")
+        ui.setWindSub(f"{s.windDirText} · порывы до {JMath.round(s.windGustsMs as f64) as i32} м/с")
+        ui.setHumidityVal(f"{s.humidityPct}%")
+        ui.setHumiditySub(f"Точка росы {WeatherFormat.formatTemp(s.dewPointC)}")
+        ui.setPressureVal(f"{s.pressureMmHg} мм")
+        ui.setPressureSub(s.pressureSub)
+        ui.setMetric4Title(rainy ? "ОСАДКИ" : "УФ-ИНДЕКС")
+        ui.setMetric4Val(rainy ? f"{WeatherFormat.format1Dec(s.precipMm)} мм" : f"{JMath.round(s.uvIndex as f64) as i32} · {s.uvLabel}")
+        ui.setMetric4Sub(rainy ? "За ближайшие 3 часа" : "Максимум за день")
+        ui.setPrecipDesc(s.precipDesc)
+        ui.setAqiTitle(s.aqiTitle)
+        ui.setAqiDesc(s.aqiDesc)
+        ui.setAqiStart(aqiFrac)
+        ui.setAqiEnd(1.0f - aqiFrac)
+        ui.setDaylightStr(s.daylightStr)
+        ui.setSunriseStr(s.sunriseStr)
+        ui.setSunsetStr(s.sunsetStr)
+        ui.setVisibilityStr(s.visibilityStr)
+        ui.setMoonPhaseStr(s.moonPhaseStr)
+        ui.setSunArcBmp(self.sunArcBmp)
+        ui.setHeroChips(chipsList)
+        ui.setHourly(hourlyList)
+        ui.setDaily(dailyList)
+        ui.setPrecipBars(precipList)
+        ui.endBatch()
+        ui.flushNow()
 
-        if (isCityChange or isFirstReal) and prevTemp != s.tempC and self.tempAnim != null and self.raisinView != null:
-            val tempTv = self.raisinView.findById("heroTemp") as? TextView
+        if (isCityChange or isFirstReal) and prevTemp != s.tempC and self.tempAnim != null:
+            val tempTv = self.mainScreen.findHeroTemp()
             self.tempAnim.start(tempTv, prevTemp, s.tempC, self.scope)
-        if self.locVisible:
-            self._syncCityCards()
+        if self.locationsScreen != null:
+            self.locationsScreen.refreshCards()
 
     sync fn buildCityCardsList() -> ArrayList:
         val list = ArrayList()
@@ -1069,221 +1389,70 @@ class WeatherScreenController implements RaisinEventListener:
             self.activeIdx -= 1
         WeatherStore.saveCities(self.appCtx, self.cities)
         WeatherStore.setActiveIndex(self.appCtx, self.activeIdx)
-        self._syncCityCards()
+        if self.locationsScreen != null:
+            self.locationsScreen.refreshCards()
 
-    sync fn _syncCityCards() -> void:
-        if self.store != null:
-            self.store.setList("cityCards", self.buildCityCardsList())
-            self.store.flushNow()
+    sync fn hasOpenOverlay() -> bool:
+        return self.app != null and self.app.canGoBack()
 
-    sync fn _syncSearchResults() -> void:
-        guard self.store != null else: return
-        val hasRes = self.searchResults != null and self.searchResults.size() > 0
-        val out = ArrayList()
-        if hasRes:
-            for i in 0..self.searchResults.size():
-                val res = self.searchResults.get(i) as? WeatherCity
-                if res == null:
-                    continue
-                val alreadySaved = self._findCityIndex(res) >= 0
-                val sub = res.subtitle()
-                val coords = f"{WeatherStore.formatCoord(res.lat)}, {WeatherStore.formatCoord(res.lon)}"
-                val coordLine = sub.length() > 0 ? f"{sub} · {coords}" : coords
-                val rec = RaisinRecord.create().putString("name", res.name).putString("coordLine", coordLine).putString("actionText", alreadySaved ? "Открыть" : "+ Добавить").putString("actionBg", alreadySaved ? "#28FFFFFF" : self.accentHex)
-                out.add(RaisinValue.ofRecord(rec))
-        val q = self.store.getString("searchQuery", "").trim()
-        val emptyMsg = q.length() < 2 ? "Начните вводить название города для поиска через Open-Meteo Geocoding API." : f"По запросу «{q}» ничего не найдено."
-        self.store.beginBatch()
-        self.store.setBool("hasSearchResults", hasRes)
-        self.store.setString("searchEmptyMsg", emptyMsg)
-        self.store.setList("searchResults", out)
-        self.store.endBatch()
-        self.store.flushNow()
-
-    sync fn hasOpenOverlay() -> bool = self.searchVisible or self.locVisible
-
-    sync fn _notifyOverlayChanged() -> void:
-        if self.onOverlayChangedCb != null:
-            try:
-                self.onOverlayChangedCb.run()
-            catch _e:
-                return
-
-    sync fn _activeOverlayView() -> View:
-        guard self.raisinView != null else: return null
-        if self.searchVisible:
-            return self.raisinView.findById("searchOverlay")
-        if self.locVisible:
-            return self.raisinView.findById("locOverlay")
-        return null
-
-    sync fn _setMainUiTransform(vis: i32, alpha: f32, scale: f32) -> void:
-        guard self.raisinView != null else: return
-        val ids: [String] = ["mainScroll", "headerFade", "topBar"]
-        for i in 0..ids.length:
-            val v = self.raisinView.findById(ids[i])
-            if v != null:
-                v.setVisibility(vis)
-                v.setAlpha(alpha)
-                v.setScaleX(scale)
-                v.setScaleY(scale)
-
-    sync fn _resetOverlayTransform(v: View) -> void:
-        guard v != null else: return
-        v.setAlpha(1.0f)
-        v.setScaleX(1.0f)
-        v.setScaleY(1.0f)
-        v.setTranslationX(0.0f)
-
-    sync fn onPredictiveBackStart() -> void:
-        guard not self.disposed and self.hasOpenOverlay() else: return
-        self._hideKeyboard()
-        self.predictiveActive = true
-        val ov = self._activeOverlayView()
-        if ov != null:
-            val va = ov.animate()
-            if va != null:
-                va.cancel()
-            self._resetOverlayTransform(ov)
-        self._setMainUiTransform(View.VISIBLE, 0.0f, 0.95f)
-
-    sync fn onPredictiveBackProgress(progress: f32, swipeEdge: i32) -> void:
-        guard not self.disposed and self.hasOpenOverlay() else: return
-        if not self.predictiveActive:
-            self.onPredictiveBackStart()
-        let p = progress
-        if p < 0.0f:
-            p = 0.0f
-        elif p > 1.0f:
-            p = 1.0f
-        val inv = 1.0f - p
-        val ease = 1.0f - (inv * inv)
-        val ov = self._activeOverlayView()
-        if ov != null:
-            ov.setAlpha(1.0f - ease)
-            val s = 1.0f - (0.06f * ease)
-            ov.setScaleX(s)
-            ov.setScaleY(s)
-            val dir = swipeEdge == 1 ? -1.0f : 1.0f
-            ov.setTranslationX(dir * (_WUi.dp(24.0f) as f32) * ease)
-        self._setMainUiTransform(View.VISIBLE, ease, 0.95f + (0.05f * ease))
-
-    sync fn onPredictiveBackCancel() -> void:
-        guard not self.disposed else: return
-        self.predictiveActive = false
-        val ov = self._activeOverlayView()
-        val interp: TimeInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT
-        if ov != null:
-            val va = ov.animate()
-            if va != null:
-                va.alpha(1.0f).scaleX(1.0f).scaleY(1.0f).translationX(0.0f).setDuration(180 as i64).setInterpolator(interp).start()
-        self._setMainUiTransform(View.GONE, 1.0f, 1.0f)
-
-    sync fn onPredictiveBackCommit() -> void:
-        guard not self.disposed else: return
-        self.predictiveActive = false
-        val ov = self._activeOverlayView()
-        if ov != null:
-            val va = ov.animate()
-            if va != null:
-                va.cancel()
-            self._resetOverlayTransform(ov)
-        self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
-        self.handleBackPressed()
+    sync fn _findAnchorCenter(nodeId: String, fallbackX: i32, fallbackY: i32) -> [i32]:
+        let cx = fallbackX
+        let cy = fallbackY
+        if self.mainScreen != null and self.mainScreen.raisinView != null and self.root != null:
+            val anchor = self.mainScreen.raisinView.findById(nodeId)
+            if anchor != null and anchor.getWidth() > 0 and anchor.getHeight() > 0:
+                val aLoc: [i32] = [0, 0]
+                val rLoc: [i32] = [0, 0]
+                anchor.getLocationInWindow(aLoc)
+                self.root.getLocationInWindow(rLoc)
+                cx = (aLoc[0] - rLoc[0]) + (anchor.getWidth() / 2)
+                cy = (aLoc[1] - rLoc[1]) + (anchor.getHeight() / 2)
+        val out: [i32] = [cx, cy]
+        return out
 
     sync fn openLocations() -> void:
-        guard self.store != null else: return
-        self._hideKeyboard()
-        self.predictiveActive = false
-        self.searchVisible = false
-        self.locVisible = true
-        self.store.beginBatch()
-        self.store.setBool("searchVisible", false)
-        self.store.setBool("locVisible", true)
-        self.store.setBool("showMainUi", false)
-        self.store.endBatch()
-        self._syncCityCards()
-        self._warmSavedRegionsInBackground()
-        self._notifyOverlayChanged()
+        val rtr = self.getRouter()
+        guard rtr != null and not self.disposed else: return
+        if self.locationsScreen != null and not self.locationsScreen.isDisposed():
+            return
+        val rw = self.root != null and self.root.getWidth() > 0 ? self.root.getWidth() : 1080
+        val pt = self._findAnchorCenter("cityPill", rw / 2, _WUi.sbHeight() + _WUi.dp(32.0f))
+        val locSc = WeatherLocationsScreen(self)
+        self.locationsScreen = locSc
+        rtr.presentOverlay(locSc, false)
+        if locSc.raisinView != null:
+            _WUi.playCircularReveal(locSc.raisinView.getView(), pt[0], pt[1], _WUi.dpf(24.0f), 360 as i64)
 
     sync fn closeLocations() -> void:
-        guard self.store != null else: return
-        self.predictiveActive = false
-        self.locVisible = false
-        self.store.beginBatch()
-        self.store.setBool("locVisible", false)
-        self.store.setBool("showMainUi", not self.searchVisible)
-        self.store.endBatch()
-        self.store.flushNow()
-        self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
-        self._notifyOverlayChanged()
+        val rtr = self.getRouter()
+        guard rtr != null else: return
+        rtr.pop(true)
 
     sync fn openSearch() -> void:
-        guard self.store != null else: return
-        self.predictiveActive = false
-        self.returnToLocsAfterSearch = self.locVisible
-        self.locVisible = false
-        self.searchVisible = true
-        self.store.beginBatch()
-        self.store.setBool("locVisible", false)
-        self.store.setBool("searchVisible", true)
-        self.store.setBool("showMainUi", false)
-        self.store.endBatch()
-        self._syncSearchResults()
-        self._notifyOverlayChanged()
+        val rtr = self.getRouter()
+        guard rtr != null and not self.disposed else: return
+        if self.searchScreen != null and not self.searchScreen.isDisposed():
+            return
+        val rw = self.root != null and self.root.getWidth() > 0 ? self.root.getWidth() : 1080
+        val pt = self._findAnchorCenter("searchBtn", rw - _WUi.dp(36.0f), _WUi.sbHeight() + _WUi.dp(32.0f))
+        val srchSc = WeatherSearchScreen(self)
+        self.searchScreen = srchSc
+        rtr.presentOverlay(srchSc, false)
+        if srchSc.raisinView != null:
+            _WUi.playCircularReveal(srchSc.raisinView.getView(), pt[0], pt[1], _WUi.dpf(22.0f), 340 as i64)
 
     sync fn closeSearch() -> void:
-        guard self.store != null else: return
-        self._hideKeyboard()
-        self.predictiveActive = false
-        self.searchVisible = false
-        if self.returnToLocsAfterSearch:
-            self.returnToLocsAfterSearch = false
-            self.openLocations()
-        else:
-            self.store.beginBatch()
-            self.store.setBool("searchVisible", false)
-            self.store.setBool("showMainUi", true)
-            self.store.endBatch()
-            self.store.flushNow()
-            self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
-            self._notifyOverlayChanged()
+        val rtr = self.getRouter()
+        guard rtr != null else: return
+        rtr.pop(true)
 
     sync fn _dismissOverlaysToWeather() -> void:
-        self.returnToLocsAfterSearch = false
-        self.predictiveActive = false
-        self.searchVisible = false
-        self.locVisible = false
-        self._hideKeyboard()
-        guard self.store != null else: return
-        self.store.beginBatch()
-        self.store.setBool("searchVisible", false)
-        self.store.setBool("locVisible", false)
-        self.store.setBool("showMainUi", true)
-        self.store.endBatch()
-        self.store.flushNow()
-        self._setMainUiTransform(View.VISIBLE, 1.0f, 1.0f)
-        self._notifyOverlayChanged()
-
-    sync fn _hideKeyboard() -> void:
-        guard self.raisinView != null and self.ctx != null else: return
-        val ed = self.raisinView.findById("searchInput") as? EditText
-        guard ed != null else: return
-        try:
-            val imm = self.ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            if imm != null:
-                imm.hideSoftInputFromWindow(ed.getWindowToken(), 0)
-        catch _e:
-            return
+        val rtr = self.getRouter()
+        if rtr != null:
+            rtr.popToRoot(false)
 
     sync fn handleBackPressed() -> bool:
-        if self.searchVisible:
-            self.closeSearch()
-            return true
-        if self.locVisible:
-            self.closeLocations()
-            return true
-        return false
+        return self.app != null and self.app.onBackPressed()
 
     sync fn _findCityIndex(city: WeatherCity) -> i32:
         guard city != null and self.cities != null else: return -1
@@ -1295,16 +1464,18 @@ class WeatherScreenController implements RaisinEventListener:
         return -1
 
     sync fn _showLoadingState(city: WeatherCity) -> void:
-        guard city != null and self.store != null else: return
+        guard city != null and self.mainScreen != null and self.mainScreen.uiState != null else: return
         self.hasRealSnap = false
-        self.lastCityKey = city.idKey()
-        self.store.beginBatch()
-        self.store.setString(WeatherUiGen.SLOT_CITY, city.name)
-        self.store.setString(WeatherUiGen.SLOT_CITY_KEY, self.lastCityKey)
-        self.store.setBool(WeatherUiGen.SLOT_HAS_SNAP, false)
-        self.store.setBool(WeatherUiGen.SLOT_LOADING_STATE, true)
-        self.store.endBatch()
-        self.store.flushNow()
+        val key = city.idKey()
+        self.lastCityKey = key
+        val name = city.name
+        val ui = self.mainScreen.uiState
+        ui.batchAndFlush(|| => {
+            ui.setCity(name)
+            ui.setCityKey(key)
+            ui.setHasSnap(false)
+            ui.setLoadingState(true)
+        })
 
     sync fn _warmSavedRegionsInBackground() -> void:
         guard not self.disposed and self.liveMode and self.executor != null and self.cities != null else: return
@@ -1338,8 +1509,8 @@ class WeatherScreenController implements RaisinEventListener:
             self.mainHandler.post(self.regionWarmedRun)
 
     sync fn onBackgroundRegionWarmed() -> void:
-        if not self.disposed and self.locVisible:
-            self._syncCityCards()
+        if not self.disposed and self.locationsScreen != null:
+            self.locationsScreen.refreshCards()
 
     sync fn loadActiveCity(fetchLive: bool) -> void:
         if self.cities == null or self.cities.size() == 0:
@@ -1380,8 +1551,8 @@ class WeatherScreenController implements RaisinEventListener:
 
     sync fn applyFetchResultOnUi(gen: i32, city: WeatherCity, snap: WeatherSnapshot) -> void:
         guard not self.disposed else: return
-        if self.locVisible:
-            self._syncCityCards()
+        if self.locationsScreen != null:
+            self.locationsScreen.refreshCards()
         guard gen == self.fetchGen and city != null else: return
         val activeCity = (self.cities != null and self.activeIdx >= 0 and self.activeIdx < self.cities.size()) ? (self.cities.get(self.activeIdx) as? WeatherCity) : null
         guard activeCity != null and activeCity.idKey().equals(city.idKey()) else: return
@@ -1389,9 +1560,10 @@ class WeatherScreenController implements RaisinEventListener:
             self.applySnapshot(snap)
 
     sync fn triggerSearchNow(gen: i32, query: String) -> void:
-        guard not self.disposed and gen == self.searchGen and self.executor != null and self.store != null else: return
-        self.store.setString(WeatherUiGen.SLOT_SEARCH_STATUS, f"ПОИСК «{query}»...")
-        self.store.flushNow()
+        guard not self.disposed and gen == self.searchGen and self.executor != null else: return
+        if self.searchScreen != null and self.searchScreen.uiState != null:
+            self.searchScreen.uiState.setSearchStatus(f"ПОИСК «{query}»...")
+            self.searchScreen.uiState.flushNow()
         val r: Runnable = _CitySearchJob(self, query, gen)
         try:
             self.executor.execute(r)
@@ -1404,20 +1576,21 @@ class WeatherScreenController implements RaisinEventListener:
         self.mainHandler.post(r)
 
     sync fn applySearchResultsOnUi(gen: i32, query: String, results: ArrayList) -> void:
-        guard not self.disposed and gen == self.searchGen and self.store != null else: return
+        guard not self.disposed and gen == self.searchGen else: return
         self.searchResults = results != null ? results : ArrayList()
-        self.store.setString("searchStatus", f"НАЙДЕНО: {self.searchResults.size()}")
-        self._syncSearchResults()
+        if self.searchScreen != null and self.searchScreen.uiState != null:
+            self.searchScreen.uiState.setSearchStatus(f"НАЙДЕНО: {self.searchResults.size()}")
+            self.searchScreen.syncResults()
 
     sync fn setSearchQueryDemo(query: String, demoResults: ArrayList) -> void:
-        guard self.store != null else: return
-        self.store.setString("searchQuery", query)
+        guard self.searchScreen != null and self.searchScreen.uiState != null else: return
+        self.searchScreen.uiState.setSearchQuery(query)
         if demoResults != null:
             self.searchResults = demoResults
-            self.store.setString("searchStatus", f"НАЙДЕНО: {demoResults.size()}")
-            self._syncSearchResults()
+            self.searchScreen.uiState.setSearchStatus(f"НАЙДЕНО: {demoResults.size()}")
+            self.searchScreen.syncResults()
         elif query.length() >= 2:
-            self.store.flushNow()
+            self.searchScreen.uiState.flushNow()
             self.searchGen += 1
             self.triggerSearchNow(self.searchGen, query)
 
@@ -1432,9 +1605,8 @@ class WeatherScreenController implements RaisinEventListener:
             if fetchLive and city != null and WeatherStore.getCachedForecastAgeMs(self.appCtx, city) >= ((2 * 60 * 1000) as i64):
                 self._startFetchWeather(city)
             return
-        val sv = self.raisinView != null ? (self.raisinView.findById("mainScroll") as? ScrollView) : null
-        if sv != null:
-            sv.scrollTo(0, 0)
+        if self.mainScreen != null:
+            self.mainScreen.scrollToTop()
         self.loadActiveCity(fetchLive)
 
     sync fn selectSearchResult(city: WeatherCity, fetchLive: bool, demoSnap: WeatherSnapshot = null) -> void:
@@ -1447,16 +1619,15 @@ class WeatherScreenController implements RaisinEventListener:
         self.activeIdx = idx
         WeatherStore.setActiveIndex(self.appCtx, idx)
         self._dismissOverlaysToWeather()
-        val sv = self.raisinView != null ? (self.raisinView.findById("mainScroll") as? ScrollView) : null
-        if sv != null:
-            sv.scrollTo(0, 0)
+        if self.mainScreen != null:
+            self.mainScreen.scrollToTop()
         if demoSnap != null:
             self.applySnapshot(demoSnap)
         else:
             self.loadActiveCity(fetchLive)
 
     sync fn startSmoothScroll() -> void:
-        val sv = self.raisinView != null ? (self.raisinView.findById("mainScroll") as? ScrollView) : null
+        val sv = self.mainScreen != null ? self.mainScreen.findMainScroll() : null
         guard sv != null else: return
         val child = sv.getChildAt(0)
         let maxY = 2300
@@ -1478,111 +1649,29 @@ class WeatherScreenController implements RaisinEventListener:
         val seq: [Animator] = [aDown as Animator, aUp as Animator]
         set.playSequentially(seq)
         self.scrollAnim = set
+        if self.app != null:
+            self.app.getEffectScope().trackAnimator(set)
         set.start()
-
-    @override
-    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
-        self.onRaisinEvent(eventName, arg0, arg1)
-
-    sync fn onRaisinEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
-        guard not self.disposed and eventName != null else: return
-        val payload = arg0 != null ? arg0.asText() : ""
-        when eventName:
-            WeatherUiGen.EV_BACK:
-                if not self.handleBackPressed() and self.onBackCb != null:
-                    self.onBackCb.run()
-            WeatherUiGen.EV_OPEN_LOCS:
-                self.openLocations()
-            WeatherUiGen.EV_CLOSE_LOCS:
-                self.closeLocations()
-            WeatherUiGen.EV_OPEN_SEARCH:
-                self.openSearch()
-            WeatherUiGen.EV_CLOSE_SEARCH:
-                self.closeSearch()
-            WeatherUiGen.EV_CLEAR_SEARCH:
-                self.searchGen += 1
-                self.searchResults = ArrayList()
-                if self.store != null:
-                    self.store.beginBatch()
-                    self.store.setString(WeatherUiGen.SLOT_SEARCH_QUERY, "")
-                    self.store.setString(WeatherUiGen.SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
-                    self.store.endBatch()
-                self._syncSearchResults()
-            WeatherUiGen.EV_SEARCH_CHANGED:
-                val q = payload.trim()
-                self.searchGen += 1
-                if q.length() < 2:
-                    self.searchResults = ArrayList()
-                    if self.store != null:
-                        self.store.setString(WeatherUiGen.SLOT_SEARCH_STATUS, "РЕЗУЛЬТАТЫ ПОИСКА")
-                    self._syncSearchResults()
-                    return
-                val r: Runnable = _UiPostJob(self, 3, self.searchGen, null, null, null, q)
-                if self.mainHandler != null:
-                    self.mainHandler.postDelayed(r, 320 as i64)
-            WeatherUiGen.EV_PICK_CITY:
-                try:
-                    self.selectCityByIndex(java.lang.Integer.parseInt(payload), self.liveMode)
-                catch _e:
-                    return
-            WeatherUiGen.EV_DEL_CITY:
-                try:
-                    val idx = java.lang.Integer.parseInt(payload)
-                    if idx >= 0 and idx < self.cities.size() and self.cities.size() > 1:
-                        val removed = self.cities.remove(idx) as? WeatherCity
-                        if removed != null:
-                            WeatherStore.clearCityCache(self.appCtx, removed)
-                        if self.activeIdx >= self.cities.size():
-                            self.activeIdx = self.cities.size() - 1
-                        elif idx < self.activeIdx:
-                            self.activeIdx -= 1
-                        WeatherStore.saveCities(self.appCtx, self.cities)
-                        WeatherStore.setActiveIndex(self.appCtx, self.activeIdx)
-                        self._syncCityCards()
-                catch _e:
-                    return
-            WeatherUiGen.EV_ADD_RES:
-                try:
-                    val idx = java.lang.Integer.parseInt(payload)
-                    if self.searchResults != null and idx >= 0 and idx < self.searchResults.size():
-                        self.selectSearchResult(self.searchResults.get(idx) as? WeatherCity, self.liveMode, null)
-                catch _e:
-                    return
-            WeatherUiGen.EV_QUICK:
-                self.selectSearchResult(WeatherConfig.resolveQuickCity(payload), self.liveMode, null)
-            else -> val _ = 0
 
     sync fn dispose() -> void:
         self.disposed = true
         if self.tempAnim != null:
             self.tempAnim.cancel()
             self.tempAnim = null
-        if self.scrollAnim != null:
-            try:
-                self.scrollAnim.cancel()
-            catch _es:
-                self.scrollAnim = null
-            self.scrollAnim = null
-        if self.mainHandler != null:
-            self.mainHandler.removeCallbacksAndMessages(null)
-            self.mainHandler = null
-        if self.executor != null:
-            try:
-                self.executor.shutdownNow()
-            catch _ex:
-                self.executor = null
-            self.executor = null
+        self.scrollAnim = null
         if self.videoCtrl != null:
             self.videoCtrl.stop()
             self.videoCtrl = null
-        if self.raisinView != null:
-            self.raisinView.dispose()
-            self.raisinView = null
+        if self.app != null:
+            self.app.dispose()
+            self.app = null
+        self.mainScreen = null
+        self.locationsScreen = null
+        self.searchScreen = null
         self.raisinRc = null
-        self.store = null
-        if self.root != null:
-            self.root.removeAllViews()
-            self.root = null
+        self.root = null
+        self.mainHandler = null
+        self.executor = null
         if self.warmingKeys != null:
             self.warmingKeys.clear()
         self.sunArcBmp = null
@@ -1590,9 +1679,5 @@ class WeatherScreenController implements RaisinEventListener:
         self.veilView = null
         self.onBackCb = null
         self.onTempUpdatedCb = null
-        self.onOverlayChangedCb = null
         self.regionWarmedRun = null
-        if self.scope != null:
-            self.scope.dispose()
-            self.scope = null
-
+        self.scope = null

@@ -1,0 +1,1037 @@
+module RaisinTelegramViews alias org.grapesnt.raisin
+
+import android:
+    content.Context
+    graphics: Bitmap, Paint, Paint$FontMetricsInt as FontMetricsInt, PorterDuff$Mode as PorterDuffMode, PorterDuffColorFilter
+    graphics.drawable: GradientDrawable, GradientDrawable$Orientation as GradientOrientation
+    text: Editable, InputFilter, InputFilter$LengthFilter as LengthFilter, InputType, TextUtils$TruncateAt as TruncateAt, TextWatcher
+    util.TypedValue
+    view: Gravity, HapticFeedbackConstants, View, View$OnClickListener as OnClickListener, View$OnLongClickListener as OnLongClickListener, View$OnScrollChangeListener as OnScrollChangeListener, ViewGroup
+    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, HorizontalScrollView, ImageView, ImageView$ScaleType as ImageScaleType, LinearLayout, LinearLayout$LayoutParams as LinearLp, ScrollView, TextView
+import com.exteragram.messenger: DividerStyle, ExteraConfig
+import com.exteragram.messenger.player.ui: WavySeekBar, WavySeekBar$Delegate as WavySeekBarDelegate
+import com.exteragram.messenger.preferences.components.HeaderSettingsCell
+import java.lang: CharSequence, Integer as JInt
+import java.util: ArrayList
+import org.telegram:
+    messenger: AndroidUtilities, Emoji, MessagesStorage$IntCallback as IntCallback, Utilities$Callback as Callback1
+    tgnet.TLObject
+    ui:
+        ActionBar: Theme, Theme$ResourcesProvider as ResourcesProvider
+        Cells:
+            CheckBoxCell, DividerCell, GraySectionCell, HeaderCell, RadioCell, ShadowSectionCell
+            TextCell, TextCheckCell, TextInfoPrivacyCell, TextSettingsCell, UserCell
+        Components:
+            AnimatedTextView, AvatarDrawable, BackupImageView, CheckBox2
+            EditTextBoldCursor, FilledTabsView, FlickerLoadingView, FragmentSearchField
+            HorizontalRoundTabsLayout, LayoutHelper, LineProgressView
+            LinkSpanDrawable$LinksTextView as LinksTextView
+            OutlineTextContainerView, RLottieImageView, RadialProgressView, RadioButton
+            SeekBarView, SeekBarView$SeekBarViewDelegate as SeekBarViewDelegate
+            SlideChooseView, SlideChooseView$Callback as SlideChooseCallback
+            StickerEmptyView, Switch, Switch$OnCheckedChangeListener as SwitchCheckedListener
+        Stories.recorder.ButtonWithCounterView
+from org.grapesnt.raisin import RaisinCallbackScope, RaisinDebug, RaisinNode, RaisinNode.RaisinAction, RaisinStore, RaisinStyle, RaisinValue
+import .RaisinSurface
+import .RaisinTheme
+
+class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, OnScrollChangeListener, SwitchCheckedListener, SeekBarViewDelegate, SlideChooseCallback, Callback1, IntCallback, WavySeekBarDelegate, TextWatcher:
+    store: RaisinStore
+    node: RaisinNode
+    rc: RaisinSurface.RaisinRenderContext
+    scope: RaisinCallbackScope
+    suppressFeedback: bool
+
+    init(store: RaisinStore, node: RaisinNode, rc: RaisinSurface.RaisinRenderContext = null, scope: RaisinCallbackScope = null):
+        self.store = store
+        self.node = node
+        self.rc = rc
+        self.scope = scope
+        self.suppressFeedback = false
+
+    sync fn isDisposed() -> bool:
+        return self.scope != null and not self.scope.active
+
+    @override
+    sync fn onScrollChange(v: View, scrollX: i32, scrollY: i32, oldScrollX: i32, oldScrollY: i32) -> void:
+        val _ = v
+        val _1 = scrollX
+        val _2 = scrollY
+        val _3 = oldScrollX
+        val _4 = oldScrollY
+        if self.isDisposed():
+            return
+        if self.rc != null:
+            self.rc.onScrollSync()
+
+    static sync fn runAction(act: RaisinAction, store: RaisinStore, newValue: RaisinValue = null) -> void:
+        guard act != null else: return
+        when act.kind:
+            RaisinAction.KIND_EMIT:
+                if store != null:
+                    val arg0 = newValue != null ? newValue : (act.payload.length() > 0 ? RaisinValue.ofString(act.payload) : null)
+                    val arg1 = (newValue != null and act.payload.length() > 0) ? RaisinValue.ofString(act.payload) : null
+                    store.emit(act.eventName, arg0, arg1)
+            RaisinAction.KIND_CALLBACK:
+                if act.callback != null:
+                    act.callback.onAction(act.payload, newValue)
+            RaisinAction.KIND_TOGGLE:
+                if store != null and act.slotName.length() > 0:
+                    store.toggle(act.slotName)
+            else -> val _ = 0
+
+    @override
+    sync fn onClick(v: View) -> void:
+        if self.isDisposed() or self.node == null:
+            return
+        val k = self.node.kind
+
+        if k == RaisinNode.KIND_TG_SWITCH_ROW:
+            val cell = v as? TextCheckCell
+            val nextChecked = cell != null ? (not cell.isChecked()) : (not self.node.checked)
+            if cell != null:
+                cell.setChecked(nextChecked)
+            self.node.checked = nextChecked
+            if self.store != null and self.node.bindingSlot.length() > 0:
+                self.store.setBool(self.node.bindingSlot, nextChecked)
+            runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
+            runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
+            return
+
+        if k == RaisinNode.KIND_TG_CHECK_ROW:
+            val cell = v as? CheckBoxCell
+            val nextChecked = cell != null ? (not cell.isChecked()) : (not self.node.checked)
+            if cell != null:
+                cell.setChecked(nextChecked, true)
+            self.node.checked = nextChecked
+            if self.store != null and self.node.bindingSlot.length() > 0:
+                self.store.setBool(self.node.bindingSlot, nextChecked)
+            runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
+            runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
+            return
+
+        if k == RaisinNode.KIND_TOGGLE:
+            val sw = v as? Switch
+            val nextChecked = sw != null ? (not sw.isChecked()) : (not self.node.checked)
+            if sw != null:
+                sw.setChecked(nextChecked, true)
+            self.node.checked = nextChecked
+            if self.store != null and self.node.bindingSlot.length() > 0:
+                self.store.setBool(self.node.bindingSlot, nextChecked)
+            runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
+            runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
+            return
+
+        if k == RaisinNode.KIND_CHECKBOX:
+            val cb = v as? CheckBox2
+            val nextChecked = cb != null ? (not cb.isChecked()) : (not self.node.checked)
+            if cb != null:
+                cb.setChecked(nextChecked, true)
+            self.node.checked = nextChecked
+            if self.store != null and self.node.bindingSlot.length() > 0:
+                self.store.setBool(self.node.bindingSlot, nextChecked)
+            runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
+            runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
+            return
+
+        if k == RaisinNode.KIND_RADIO:
+            val rb = v as? RadioButton
+            val nextChecked = rb != null ? (not rb.isChecked()) : (not self.node.checked)
+            if rb != null:
+                rb.setChecked(nextChecked, true)
+            self.node.checked = nextChecked
+            if self.store != null and self.node.bindingSlot.length() > 0:
+                self.store.setBool(self.node.bindingSlot, nextChecked)
+            runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(nextChecked))
+            runAction(self.node.onTapAction, self.store, RaisinValue.ofBool(nextChecked))
+            return
+
+        runAction(self.node.onTapAction, self.store, null)
+
+    @override
+    sync fn onLongClick(v: View) -> bool:
+        if self.isDisposed() or self.node == null or self.node.onLongPressAction == null:
+            return false
+        if v != null:
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        runAction(self.node.onLongPressAction, self.store, null)
+        return true
+
+    @override
+    sync fn onCheckedChanged(view: Switch, isOn: bool) -> void:
+        val _ = view
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        self.node.checked = isOn
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setBool(self.node.bindingSlot, isOn)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(isOn))
+
+    @override
+    sync fn onSeek(frac: f32) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val lo = self.node.minVal
+        val hi = self.node.maxVal > lo ? self.node.maxVal : 1.0f
+        val mapped = lo + frac * (hi - lo)
+        self.node.floatVal = mapped
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setFloat(self.node.bindingSlot, mapped)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
+
+    @override
+    sync fn onDragStateChanged(dragging: bool) -> void:
+        val _ = dragging
+
+    @override
+    sync fn getTimeLabel(progress: f32) -> CharSequence:
+        val pct = (progress * 100.0f) as i32
+        return f"{pct}%"
+
+    @override
+    sync fn getAccessibilityValue() -> CharSequence:
+        return null
+
+    @override
+    sync fn onSeekBarDrag(stop: bool, frac: f32) -> void:
+        val _ = stop
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val lo = self.node.minVal
+        val hi = self.node.maxVal > lo ? self.node.maxVal : (lo + 1.0f)
+        val mapped = lo + (hi - lo) * frac
+        self.node.floatVal = mapped
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setFloat(self.node.bindingSlot, mapped)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
+
+    @override
+    sync fn onSeekBarPressed(pressed: bool) -> void:
+        val _ = pressed
+
+    @override
+    sync fn getContentDescription() -> CharSequence:
+        return null
+
+    @override
+    sync fn getStepsCount() -> i32:
+        return 0
+
+    @override
+    sync fn needVisuallyDivideSteps() -> bool:
+        return false
+
+    @override
+    sync fn onOptionSelected(chosen: i32) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        self.node.intVal = chosen
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setInt(self.node.bindingSlot, chosen)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofInt(chosen))
+
+    @override
+    sync fn onTouchEnd() -> void:
+        val _ = 0
+
+    @override
+    sync fn run(arg: Object) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val iObj = arg as? JInt
+        val chosen = iObj != null ? iObj.intValue() : 0
+        self.dispatchTabChosen(chosen)
+
+    @override
+    sync fn run(chosen: i32) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        self.dispatchTabChosen(chosen)
+
+    sync fn dispatchTabChosen(chosen: i32) -> void:
+        self.node.intVal = chosen
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setInt(self.node.bindingSlot, chosen)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofInt(chosen))
+        runAction(self.node.onTapAction, self.store, RaisinValue.ofInt(chosen))
+
+    @override
+    sync fn beforeTextChanged(s: CharSequence, start: i32, count: i32, after: i32) -> void:
+        val _ = s
+        val _1 = start
+        val _2 = count
+        val _3 = after
+
+    @override
+    sync fn onTextChanged(s: CharSequence, start: i32, before: i32, count: i32) -> void:
+        val _ = s
+        val _1 = start
+        val _2 = before
+        val _3 = count
+
+    @override
+    sync fn afterTextChanged(ed: Editable) -> void:
+        if self.isDisposed() or self.node == null or self.suppressFeedback:
+            return
+        val nextText = ed != null ? ed.toString() : ""
+        if nextText == self.node.text:
+            return
+        self.node.text = nextText
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setString(self.node.bindingSlot, nextText)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofString(nextText))
+
+object RaisinTelegramViews:
+    static sync fn formatTelegramText(raw: String, fontMetrics: FontMetricsInt, richTags: bool) -> CharSequence:
+        val safe = raw != null ? raw : ""
+        let cs: CharSequence = safe
+        if richTags and safe.indexOf("*") >= 0:
+            try:
+                val tagged: CharSequence = AndroidUtilities.replaceTags(safe)
+                if tagged != null:
+                    cs = tagged
+            catch _e:
+                cs = safe
+        try:
+            val replaced: CharSequence = Emoji.replaceEmoji(cs, fontMetrics, false)
+            if replaced != null:
+                return replaced
+        catch _e2:
+            return cs
+        return cs
+
+    static sync fn resolveForeground(st: RaisinStyle, theme: RaisinTheme, defaultToken: String) -> i32:
+        if st.fgKey >= 0:
+            return theme.getColorByKey(st.fgKey, theme.resolveToken(defaultToken, 0xFF000000 as i32))
+        if st.fgToken != null and st.fgToken.length() > 0:
+            return theme.resolveColor(st.fgToken, theme.resolveToken(defaultToken, 0xFF000000 as i32))
+        return theme.resolveToken(defaultToken, 0xFF000000 as i32)
+
+    static sync fn resolveGravity(align: i32, verticalContainer: bool) -> i32:
+        if verticalContainer:
+            when align:
+                RaisinStyle.ALIGN_START -> return Gravity.LEFT
+                RaisinStyle.ALIGN_CENTER -> return Gravity.CENTER_HORIZONTAL
+                RaisinStyle.ALIGN_END -> return Gravity.RIGHT
+                else -> return Gravity.LEFT
+        when align:
+            RaisinStyle.ALIGN_START -> return Gravity.TOP
+            RaisinStyle.ALIGN_CENTER -> return Gravity.CENTER_VERTICAL
+            RaisinStyle.ALIGN_END -> return Gravity.BOTTOM
+            else -> return Gravity.CENTER_VERTICAL
+
+    static sync fn createIconSettingRow(ctx: Context) -> View:
+        val row = LinearLayout(ctx)
+        row.setOrientation(LinearLayout.HORIZONTAL)
+        row.setGravity(Gravity.CENTER_VERTICAL)
+        row.setMinimumHeight(AndroidUtilities.dp(50.0f))
+        val iconBox = FrameLayout(ctx)
+        val iv = ImageView(ctx)
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE)
+        val ivLp = FrameLp(AndroidUtilities.dp(24.0f), AndroidUtilities.dp(24.0f), Gravity.CENTER)
+        iconBox.addView(iv, ivLp)
+        val boxLp = LinearLp(AndroidUtilities.dp(28.0f), AndroidUtilities.dp(28.0f))
+        boxLp.gravity = Gravity.CENTER_VERTICAL
+        boxLp.setMargins(AndroidUtilities.dp(18.0f), 0, 0, 0)
+        row.addView(iconBox, boxLp)
+        val titleTv = TextView(ctx)
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f)
+        titleTv.setSingleLine(true)
+        titleTv.setEllipsize(TruncateAt.END)
+        val titleLp = LinearLp(0, -2, 1.0f)
+        titleLp.gravity = Gravity.CENTER_VERTICAL
+        titleLp.setMargins(AndroidUtilities.dp(18.0f), 0, AndroidUtilities.dp(12.0f), 0)
+        row.addView(titleTv, titleLp)
+        val valTv = TextView(ctx)
+        valTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f)
+        valTv.setSingleLine(true)
+        val valLp = LinearLp(-2, -2)
+        valLp.gravity = Gravity.CENTER_VERTICAL
+        valLp.setMargins(0, 0, AndroidUtilities.dp(20.0f), 0)
+        row.addView(valTv, valLp)
+        return row
+
+    static sync fn createView(
+        ctx: Context,
+        node: RaisinNode,
+        rc: RaisinSurface.RaisinRenderContext,
+        store: RaisinStore,
+        scope: RaisinCallbackScope
+    ) -> View:
+        val theme: RaisinTheme = rc.theme
+        val rp: ResourcesProvider = theme.rp
+        val k = node.kind
+        when k:
+            RaisinNode.KIND_VSTACK, RaisinNode.KIND_GROUP:
+                val ll = LinearLayout(ctx)
+                ll.setOrientation(LinearLayout.VERTICAL)
+                return ll
+            RaisinNode.KIND_HSTACK, RaisinNode.KIND_WRAP:
+                val ll = LinearLayout(ctx)
+                ll.setOrientation(LinearLayout.HORIZONTAL)
+                return ll
+            RaisinNode.KIND_ZSTACK:
+                val fl = FrameLayout(ctx)
+                return fl
+            RaisinNode.KIND_SCROLL:
+                val sv = ScrollView(ctx)
+                sv.setFillViewport(true)
+                sv.setVerticalScrollBarEnabled(false)
+                sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS)
+                val inner = LinearLayout(ctx)
+                inner.setOrientation(LinearLayout.VERTICAL)
+                sv.addView(inner, LayoutHelper.createScroll(-1, -2, Gravity.TOP))
+                return sv
+            RaisinNode.KIND_HSCROLL:
+                val hsv = HorizontalScrollView(ctx)
+                hsv.setHorizontalScrollBarEnabled(false)
+                val inner = LinearLayout(ctx)
+                inner.setOrientation(LinearLayout.HORIZONTAL)
+                hsv.addView(inner, LayoutHelper.createFrame(-2, -2))
+                return hsv
+            RaisinNode.KIND_GRID:
+                val ll = LinearLayout(ctx)
+                ll.setOrientation(LinearLayout.VERTICAL)
+                return ll
+            RaisinNode.KIND_SPACER, RaisinNode.KIND_DIVIDER, RaisinNode.KIND_RECT, RaisinNode.KIND_CIRCLE:
+                val v = View(ctx)
+                return v
+            RaisinNode.KIND_TEXT:
+                val tv = LinksTextView(ctx, rp)
+                tv.setIncludeFontPadding(false)
+                return tv
+            RaisinNode.KIND_ANIMATED_TEXT:
+                val atv = AnimatedTextView(ctx, true, true, true)
+                return atv
+            RaisinNode.KIND_IMAGE:
+                val iv = ImageView(ctx)
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER)
+                return iv
+            RaisinNode.KIND_AVATAR, RaisinNode.KIND_STORY_RING:
+                val biv = BackupImageView(ctx)
+                return biv
+            RaisinNode.KIND_LOTTIE:
+                val rlv = RLottieImageView(ctx)
+                return rlv
+            RaisinNode.KIND_BUTTON:
+                val btn = ButtonWithCounterView(ctx, node.filled, rp)
+                return btn
+            RaisinNode.KIND_TOGGLE:
+                val sw = Switch(ctx, rp)
+                return sw
+            RaisinNode.KIND_CHECKBOX:
+                val sz = node.style.widthDp > 0.0f ? (node.style.widthDp as i32) : 24
+                val cb = CheckBox2(ctx, sz, rp)
+                cb.setDrawUnchecked(true)
+                return cb
+            RaisinNode.KIND_RADIO:
+                val rb = RadioButton(ctx)
+                rb.setSize(AndroidUtilities.dp(20.0f))
+                return rb
+            RaisinNode.KIND_SLIDER:
+                val sb = SeekBarView(ctx, rp)
+                sb.setReportChanges(true)
+                return sb
+            RaisinNode.KIND_STEP_SLIDER:
+                val scv = SlideChooseView(ctx, rp)
+                return scv
+            RaisinNode.KIND_SEGMENTS:
+                val ftv = FilledTabsView(ctx)
+                return ftv
+            RaisinNode.KIND_ROUND_TABS:
+                val hrt = HorizontalRoundTabsLayout(ctx, rp)
+                return hrt
+            RaisinNode.KIND_PROGRESS:
+                val lpv = LineProgressView(ctx)
+                return lpv
+            RaisinNode.KIND_SPINNER:
+                val rpv = RadialProgressView(ctx, rp)
+                return rpv
+            RaisinNode.KIND_TEXT_FIELD:
+                if node.style.plainInput:
+                    val etPlain = EditTextBoldCursor(ctx)
+                    etPlain.setBackground(null)
+                    etPlain.setSingleLine(true)
+                    etPlain.setCursorWidth(1.5f)
+                    etPlain.setPadding(0, AndroidUtilities.dp(6.0f), 0, AndroidUtilities.dp(6.0f))
+                    return etPlain
+                val otc = OutlineTextContainerView(ctx, rp)
+                val et = EditTextBoldCursor(ctx)
+                et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16.0f)
+                et.setBackground(null)
+                et.setPadding(AndroidUtilities.dp(16.0f), AndroidUtilities.dp(15.0f), AndroidUtilities.dp(16.0f), AndroidUtilities.dp(15.0f))
+                et.setCursorSize(AndroidUtilities.dp(20.0f))
+                et.setCursorWidth(1.5f)
+                otc.addView(et, LayoutHelper.createFrame(-1, -2.0f))
+                otc.attachEditText(et)
+                return otc
+            RaisinNode.KIND_SEARCH_FIELD:
+                val fsf = FragmentSearchField(ctx, rp)
+                return fsf
+            RaisinNode.KIND_SHIMMER:
+                val flv = FlickerLoadingView(ctx, rp)
+                flv.setIsSingleCell(true)
+                return flv
+            RaisinNode.KIND_EMPTY_STATE:
+                val sev = StickerEmptyView(ctx, null, 1, rp)
+                return sev
+            RaisinNode.KIND_WAVY_SEEKBAR:
+                val wsb = WavySeekBar(ctx)
+                return wsb
+            RaisinNode.KIND_TG_HEADER:
+                val hc = HeaderCell(ctx, rp)
+                return hc
+            RaisinNode.KIND_TG_ROW:
+                val tc = TextCell(ctx, rp)
+                return tc
+            RaisinNode.KIND_TG_SWITCH_ROW:
+                val tcc = TextCheckCell(ctx, rp)
+                return tcc
+            RaisinNode.KIND_TG_SETTING_ROW:
+                val tsc = TextSettingsCell(ctx, rp)
+                return tsc
+            RaisinNode.KIND_TG_FOOTER:
+                val tipc = TextInfoPrivacyCell(ctx, rp)
+                return tipc
+            RaisinNode.KIND_TG_SHADOW:
+                val ssc = ShadowSectionCell(ctx, rp)
+                return ssc
+            RaisinNode.KIND_TG_RADIO_ROW:
+                val rcCell = RadioCell(ctx, rp)
+                return rcCell
+            RaisinNode.KIND_TG_CHECK_ROW:
+                val cbc = CheckBoxCell(ctx, 1, rp)
+                return cbc
+            RaisinNode.KIND_TG_USER_ROW:
+                val uc = UserCell(ctx, 16, 0, false, rp)
+                return uc
+            RaisinNode.KIND_TG_BANNER:
+                val hsc = HeaderSettingsCell(ctx)
+                return hsc
+            RaisinNode.KIND_DIVIDER_CELL:
+                val dc = DividerCell(ctx, rp)
+                return dc
+            RaisinNode.KIND_GRAY_SECTION:
+                val gsc = GraySectionCell(ctx, rp)
+                return gsc
+            RaisinNode.KIND_TG_ICON_SETTING:
+                return createIconSettingRow(ctx)
+            RaisinNode.KIND_HEADER_FADE:
+                val hf = View(ctx)
+                hf.setClickable(false)
+                return hf
+            RaisinNode.KIND_CUSTOM_VIEW:
+                if node.customView != null:
+                    val parent = node.customView.getParent() as? ViewGroup
+                    if parent != null:
+                        parent.removeView(node.customView)
+                    return node.customView
+                return FrameLayout(ctx)
+            else:
+                val fallback = FrameLayout(ctx)
+                return fallback
+
+    static sync fn patchView(
+        view: View,
+        node: RaisinNode,
+        rc: RaisinSurface.RaisinRenderContext,
+        store: RaisinStore,
+        binding: RaisinViewEventBinding,
+        scope: RaisinCallbackScope,
+        isNew: bool,
+        animated: bool
+    ) -> void:
+        guard view != null and node != null and rc != null else: return
+        val theme: RaisinTheme = rc.theme
+        val rp: ResourcesProvider = theme.rp
+        val st = node.style
+        val k = node.kind
+        binding.node = node
+        binding.suppressFeedback = true
+
+        when k:
+            RaisinNode.KIND_VSTACK, RaisinNode.KIND_GROUP:
+                val ll = view as? LinearLayout
+                if ll != null:
+                    ll.setGravity(st.gravity != 0 ? st.gravity : resolveGravity(st.align, true))
+            RaisinNode.KIND_HSTACK, RaisinNode.KIND_WRAP:
+                val ll = view as? LinearLayout
+                if ll != null:
+                    ll.setGravity(st.gravity != 0 ? st.gravity : resolveGravity(st.align, false))
+            RaisinNode.KIND_DIVIDER:
+                let isLine = true
+                try:
+                    isLine = (ExteraConfig.getDividerStyle() == DividerStyle.LINE)
+                catch _e:
+                    isLine = true
+                if isLine or st.hasBackground():
+                    val divCol = st.hasBackground() ? theme.resolveColor(st.bgToken, theme.getColorByKey(Theme.key_divider, 0xFFD9D9D9 as i32)) : theme.getColorByKey(Theme.key_divider, 0xFFD9D9D9 as i32)
+                    view.setBackgroundColor(divCol)
+                else:
+                    view.setBackgroundColor(0)
+            RaisinNode.KIND_CIRCLE:
+                val fillCol = st.hasBackground() ? theme.resolveColor(st.bgToken, theme.resolveToken("accent", 0xFF2481CC as i32)) : theme.resolveToken("accent", 0xFF2481CC as i32)
+                val szPx = st.widthDp > 0.0f ? AndroidUtilities.dp(st.widthDp) : AndroidUtilities.dp(32.0f)
+                val cd = Theme.createCircleDrawable(szPx, fillCol)
+                view.setBackground(cd)
+            RaisinNode.KIND_TEXT:
+                val tv = view as? TextView
+                if tv != null:
+                    val szDp = st.fontSizeDp > 0.0f ? st.fontSizeDp : RaisinTheme.fontSizeDp(st.fontStyle)
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, szDp)
+                    tv.setTypeface(RaisinTheme.typefaceFor(st.fontStyle, st.fontWeight, st.monospaced))
+                    val col = resolveForeground(st, theme, "text")
+                    tv.setTextColor(col)
+                    tv.setLinkTextColor(theme.resolveToken("link", 0xFF2481CC as i32))
+                    if st.lineLimit > 0:
+                        tv.setMaxLines(st.lineLimit)
+                        tv.setEllipsize(TruncateAt.END)
+                    else:
+                        tv.setMaxLines(1000)
+                        tv.setEllipsize(null)
+                    if st.textAlign == 1:
+                        tv.setGravity(Gravity.CENTER_HORIZONTAL)
+                    elif st.textAlign == 2:
+                        tv.setGravity(Gravity.RIGHT)
+                    else:
+                        tv.setGravity(Gravity.LEFT)
+                    val flags = tv.getPaintFlags()
+                    let nextFlags = flags
+                    if st.underline:
+                        nextFlags = (nextFlags | Paint.UNDERLINE_TEXT_FLAG)
+                    if st.strikethrough:
+                        nextFlags = (nextFlags | Paint.STRIKE_THRU_TEXT_FLAG)
+                    if nextFlags != flags:
+                        tv.setPaintFlags(nextFlags)
+                    val fm = tv.getPaint().getFontMetricsInt()
+                    val formatted = formatTelegramText(node.text, fm, st.richTags)
+                    tv.setText(formatted)
+                    if st.textShadowRadiusDp > 0.0f:
+                        val shCol = st.textShadowColor.length() > 0 ? theme.resolveColor(st.textShadowColor, 0x55000000 as i32) : (0x55000000 as i32)
+                        tv.setShadowLayer(AndroidUtilities.dpf2(st.textShadowRadiusDp), 0.0f, AndroidUtilities.dpf2(st.textShadowDyDp), shCol)
+            RaisinNode.KIND_ANIMATED_TEXT:
+                val atv = view as? AnimatedTextView
+                if atv != null:
+                    val szDp = st.fontSizeDp > 0.0f ? st.fontSizeDp : RaisinTheme.fontSizeDp(st.fontStyle)
+                    atv.setTextSize(AndroidUtilities.dp(szDp) as f32)
+                    atv.setTypeface(RaisinTheme.typefaceFor(st.fontStyle, st.fontWeight, st.monospaced))
+                    val col = resolveForeground(st, theme, "text")
+                    atv.setTextColor(col)
+                    if st.textAlign == 1:
+                        atv.setGravity(Gravity.CENTER)
+                    elif st.textAlign == 2:
+                        atv.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL)
+                    else:
+                        atv.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL)
+                    atv.setText(node.text, (not isNew) or animated)
+            RaisinNode.KIND_IMAGE:
+                val iv = view as? ImageView
+                if iv != null:
+                    when st.scaleType:
+                        "centerCrop" -> iv.setScaleType(ImageScaleType.CENTER_CROP)
+                        "fitXY" -> iv.setScaleType(ImageScaleType.FIT_XY)
+                        "centerInside" -> iv.setScaleType(ImageScaleType.CENTER_INSIDE)
+                        else -> iv.setScaleType(ImageScaleType.FIT_CENTER)
+                    if node.bitmapObj != null:
+                        val bmp = node.bitmapObj as? Bitmap
+                        if bmp != null:
+                            iv.setImageBitmap(bmp)
+                    else:
+                        let resId = node.iconRes
+                        if resId == 0 and node.iconName != null and node.iconName.length() > 0:
+                            resId = iv.getContext().getResources().getIdentifier(node.iconName, "drawable", iv.getContext().getPackageName())
+                        if resId != 0:
+                            iv.setImageResource(resId)
+                    if st.hasForeground() or st.hasTint() or node.iconColor != 0:
+                        val tintCol = node.iconColor != 0 ? node.iconColor : (st.hasTint() ? theme.resolveColor(st.tintToken, 0) : resolveForeground(st, theme, "icon"))
+                        if tintCol != 0:
+                            iv.setColorFilter(PorterDuffColorFilter(tintCol, PorterDuffMode.SRC_IN))
+                        else:
+                            iv.clearColorFilter()
+                    else:
+                        iv.clearColorFilter()
+            RaisinNode.KIND_SCROLL:
+                val sv = view as? ScrollView
+                if sv != null and isNew:
+                    sv.setOnScrollChangeListener(binding)
+            RaisinNode.KIND_AVATAR, RaisinNode.KIND_STORY_RING:
+                val biv = view as? BackupImageView
+                if biv != null:
+                    val szDp = st.widthDp > 0.0f ? st.widthDp : 44.0f
+                    biv.setRoundRadius(theme.avatarCornerPx(szDp))
+                    val ad = AvatarDrawable(rp)
+                    if node.peerObject != null:
+                        val tlObj = node.peerObject as? TLObject
+                        if tlObj != null:
+                            ad.setInfo(tlObj)
+                            biv.setForUserOrChat(tlObj, ad)
+                    else:
+                        val title = node.avatarTitle.length() > 0 ? node.avatarTitle : (node.text.length() > 0 ? node.text : "TG")
+                        val uid = node.avatarId != (0 as i64) ? node.avatarId : (title.hashCode() as i64)
+                        ad.setInfo(uid, title, "")
+                        biv.setImageDrawable(ad)
+            RaisinNode.KIND_LOTTIE:
+                val rlv = view as? RLottieImageView
+                if rlv != null and isNew and node.lottieRes != 0:
+                    val sz = node.lottieSizeDp > 0 ? node.lottieSizeDp : 48
+                    rlv.setAutoRepeat(true)
+                    rlv.setAnimation(node.lottieRes, sz, sz)
+                    rlv.playAnimation()
+            RaisinNode.KIND_BUTTON:
+                val btn = view as? ButtonWithCounterView
+                if btn != null:
+                    if isNew:
+                        btn.setFilled(node.filled)
+                        if node.roundButton:
+                            btn.setRound()
+                        if node.neutralButton:
+                            btn.setNeutral()
+                    btn.updateColors(rp)
+                    if node.destructive:
+                        val redCol = theme.resolveToken("red", 0xFFFF3B30 as i32)
+                        btn.setColor(redCol)
+                    elif st.hasBackground():
+                        val bgC = theme.resolveColor(st.bgToken, theme.resolveToken("accent", 0xFF2481CC as i32))
+                        btn.setColor(bgC)
+                    if st.hasForeground():
+                        btn.setTextColor(resolveForeground(st, theme, "accentText"))
+                    if st.cornerRadiusDp > 0.0f and not node.roundButton:
+                        btn.setRoundRadius(st.cornerRadiusDp as i32)
+                    btn.setText(node.text, (not isNew) or animated)
+                    if node.subtext != null and node.subtext.length() > 0:
+                        btn.setSubText(node.subtext, (not isNew) or animated)
+                    if node.hasBadgeCount:
+                        btn.setCount(node.badgeCount, (not isNew) or animated)
+                    btn.setLoading(node.loading)
+                    btn.setEnabled(not st.disabled)
+            RaisinNode.KIND_TOGGLE:
+                val sw = view as? Switch
+                if sw != null:
+                    sw.updateColors()
+                    sw.setChecked(node.checked, (not isNew) or animated)
+                    if isNew:
+                        sw.setOnCheckedChangeListener(binding)
+            RaisinNode.KIND_CHECKBOX:
+                val cb = view as? CheckBox2
+                if cb != null:
+                    cb.setColor(Theme.key_radioBackgroundChecked, Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_checkboxCheck)
+                    cb.setChecked(node.checked, (not isNew) or animated)
+                    cb.setEnabled(not st.disabled)
+            RaisinNode.KIND_RADIO:
+                val rb = view as? RadioButton
+                if rb != null:
+                    val uncheckedCol = theme.getColorByKey(Theme.key_radioBackground, 0xFF8E8E93 as i32)
+                    val checkedCol = theme.getColorByKey(Theme.key_radioBackgroundChecked, 0xFF2481CC as i32)
+                    rb.setColor(uncheckedCol, checkedCol)
+                    rb.setChecked(node.checked, (not isNew) or animated)
+            RaisinNode.KIND_SLIDER:
+                val sb = view as? SeekBarView
+                if sb != null:
+                    sb.updateColors()
+                    val lo = node.minVal
+                    val hi = node.maxVal > lo ? node.maxVal : (lo + 1.0f)
+                    let frac = (node.floatVal - lo) / (hi - lo)
+                    if frac < 0.0f:
+                        frac = 0.0f
+                    if frac > 1.0f:
+                        frac = 1.0f
+                    sb.setProgress(frac, (not isNew) and animated)
+                    if isNew:
+                        sb.setDelegate(binding)
+            RaisinNode.KIND_STEP_SLIDER:
+                val scv = view as? SlideChooseView
+                if scv != null:
+                    if node.options != null and node.options.size() > 0:
+                        val n = node.options.size()
+                        val arr: [String] = [String; n]
+                        for i in 0..n:
+                            val opt = node.options.get(i) as? String
+                            arr[i] = opt != null ? opt : ""
+                        scv.setOptions(node.intVal, arr)
+                    if isNew:
+                        scv.setCallback(binding)
+            RaisinNode.KIND_SEGMENTS:
+                val ftv = view as? FilledTabsView
+                if ftv != null:
+                    val bgCol = theme.resolveToken("surface", 0x1A000000)
+                    val selCol = theme.resolveToken("accent", 0xFF2481CC as i32)
+                    val txtCol = theme.resolveToken("secondary", 0xFF8E8E93 as i32)
+                    val selTxtCol = theme.resolveToken("accentText", 0xFFFFFFFF as i32)
+                    ftv.setColors(bgCol, selCol, txtCol, selTxtCol)
+                    if node.options != null and node.options.size() > 0:
+                        val n = node.options.size()
+                        val arr: [CharSequence] = [CharSequence; n]
+                        for i in 0..n:
+                            val opt = node.options.get(i) as? String
+                            arr[i] = opt != null ? opt : ""
+                        ftv.setTabs(arr)
+                    ftv.setSelected(node.intVal as f32)
+                    if isNew:
+                        ftv.onTabSelected(binding)
+            RaisinNode.KIND_ROUND_TABS:
+                val hrt = view as? HorizontalRoundTabsLayout
+                if hrt != null:
+                    if isNew and node.options != null and node.options.size() > 0:
+                        val tabs = ArrayList()
+                        val n = node.options.size()
+                        for i in 0..n:
+                            val opt = node.options.get(i) as? String
+                            tabs.add(opt != null ? opt : "")
+                        hrt.setTabs(tabs, binding)
+                    hrt.setSelectedIndex(node.intVal, (not isNew) or animated)
+            RaisinNode.KIND_PROGRESS:
+                val lpv = view as? LineProgressView
+                if lpv != null:
+                    val fillCol = st.hasTint() ? theme.resolveColor(st.tintToken, theme.resolveToken("accent", 0xFF2481CC as i32)) : theme.resolveToken("accent", 0xFF2481CC as i32)
+                    val trackCol = theme.resolveToken("track", 0x338E8E93)
+                    lpv.setTrackThickness(AndroidUtilities.dp(4.0f))
+                    lpv.setTrackStopIndicatorSize(AndroidUtilities.dp(4.0f))
+                    lpv.setIndicatorTrackGapSize(AndroidUtilities.dp(4.0f))
+                    lpv.setProgressColor(fillCol)
+                    lpv.setBackColor(trackCol)
+                    lpv.setProgressType(node.wavyProgress ? 1 : 0)
+                    lpv.setProgress(node.floatVal, (not isNew) or animated)
+            RaisinNode.KIND_WAVY_SEEKBAR:
+                val wsb = view as? WavySeekBar
+                if wsb != null:
+                    val accentCol = st.hasTint() ? theme.resolveColor(st.tintToken, theme.resolveToken("accent", 0xFF2481CC as i32)) : theme.resolveToken("accent", 0xFF2481CC as i32)
+                    val trackCol = theme.resolveToken("track", 0x338E8E93)
+                    val bufCol = theme.resolveColor("accent@0.28", 0x472481CC)
+                    val bubbleBg = theme.resolveToken("card", 0xFFFFFFFF as i32)
+                    val bubbleTxt = theme.resolveToken("text", 0xFF1A1D21 as i32)
+                    wsb.setColors(accentCol, trackCol, bufCol, bubbleBg, bubbleTxt)
+                    if isNew and node.intVal == 1:
+                        wsb.setWaveStyle(2.5f, 2.0f, 20.0f, 12.0f, 3.0f, 14.0f)
+                    val lo = node.minVal
+                    val hi = node.maxVal > lo ? node.maxVal : 1.0f
+                    let frac = (node.floatVal - lo) / (hi - lo)
+                    if frac < 0.0f: frac = 0.0f
+                    if frac > 1.0f: frac = 1.0f
+                    wsb.setProgress(frac, (not isNew) or animated)
+                    wsb.setPlaying(node.checked, 1.0f, (not isNew) or animated)
+                    if isNew:
+                        wsb.setDelegate(binding)
+            RaisinNode.KIND_SPINNER:
+                val rpv = view as? RadialProgressView
+                if rpv != null:
+                    rpv.updateColors()
+                    if node.wavyProgress:
+                        rpv.setStyle(3)
+                        rpv.setWavy(true)
+                    else:
+                        rpv.setStyle(1)
+                    if st.hasForeground() or st.hasTint():
+                        val c = st.hasTint() ? theme.resolveColor(st.tintToken, 0) : resolveForeground(st, theme, "accent")
+                        if c != 0:
+                            rpv.setProgressColor(c)
+                    if st.widthDp > 0.0f:
+                        rpv.setSize(AndroidUtilities.dp(st.widthDp))
+            RaisinNode.KIND_TEXT_FIELD:
+                let et: EditTextBoldCursor = view as? EditTextBoldCursor
+                val otc = view as? OutlineTextContainerView
+                if otc != null:
+                    otc.updateColors()
+                    otc.setText(node.placeholder)
+                    et = otc.getAttachedEditText() as? EditTextBoldCursor
+                if et != null:
+                    val txtCol = st.hasForeground() ? resolveForeground(st, theme, "text") : (st.plainInput ? (0xFFFFFFFF as i32) : resolveForeground(st, theme, "text"))
+                    et.setTextColor(txtCol)
+                    val hCol = (st.hintColor != null and st.hintColor.length() > 0) ? theme.resolveColor(st.hintColor, 0xAAFFFFFF as i32) : (st.plainInput ? (0xAAFFFFFF as i32) : theme.resolveToken("hint", 0xFF8E8E93 as i32))
+                    et.setHintTextColor(hCol)
+                    et.setHintColor(hCol)
+                    val curCol = st.plainInput ? txtCol : theme.resolveToken("accent", 0xFF2481CC as i32)
+                    et.setCursorColor(curCol)
+                    et.setHandlesColor(curCol)
+                    if st.plainInput:
+                        et.setHighlightColor(0x44FFFFFF as i32)
+                    if st.fontSizeDp > 0.0f:
+                        et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, st.fontSizeDp)
+                    if st.plainInput and node.placeholder.length() > 0:
+                        et.setHint(node.placeholder)
+                    if node.secureInput:
+                        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                    if node.maxChars > 0:
+                        val filters: [InputFilter] = [LengthFilter(node.maxChars)]
+                        et.setFilters(filters)
+                    val curText = et.getText() != null ? et.getText().toString() : ""
+                    if curText != node.text:
+                        et.setText(node.text)
+                        et.setSelection(node.text.length())
+                    if isNew:
+                        et.addTextChangedListener(binding)
+            RaisinNode.KIND_SEARCH_FIELD:
+                val fsf = view as? FragmentSearchField
+                if fsf != null:
+                    fsf.updateColors()
+                    val et = fsf.editText
+                    if et != null:
+                        if node.placeholder.length() > 0:
+                            et.setHint(node.placeholder)
+                        val curText = et.getText() != null ? et.getText().toString() : ""
+                        if curText != node.text:
+                            et.setText(node.text)
+                        if isNew:
+                            et.addTextChangedListener(binding)
+            RaisinNode.KIND_SHIMMER:
+                val flv = view as? FlickerLoadingView
+                if flv != null:
+                    flv.updateColors()
+                    flv.setViewType(node.intVal > 0 ? node.intVal : FlickerLoadingView.DIALOG_TYPE)
+            RaisinNode.KIND_EMPTY_STATE:
+                val sev = view as? StickerEmptyView
+                if sev != null:
+                    if sev.title != null:
+                        sev.title.setText(node.text)
+                    sev.setSubtitle(node.subtext)
+                    sev.showProgress(node.loading, (not isNew) or animated)
+            RaisinNode.KIND_TG_HEADER:
+                val hc = view as? HeaderCell
+                if hc != null:
+                    hc.setText(node.text, (not isNew) and animated)
+                    if st.hasForeground():
+                        hc.setTextColor(resolveForeground(st, theme, "header"))
+            RaisinNode.KIND_TG_ROW:
+                val tc = view as? TextCell
+                if tc != null:
+                    if node.destructive:
+                        tc.setColors(Theme.key_text_RedRegular, Theme.key_text_RedRegular)
+                    elif st.hasForeground():
+                        val keyF = st.fgKey >= 0 ? st.fgKey : Theme.key_windowBackgroundWhiteBlackText
+                        tc.setColors(Theme.key_windowBackgroundWhiteGrayIcon, keyF)
+                    val hasVal = node.subtext != null and node.subtext.length() > 0
+                    if node.iconRes != 0 and node.iconColor != 0:
+                        tc.setText(node.text, node.divider)
+                        tc.setColorfulIcon(node.iconColor, node.iconRes)
+                    elif node.iconRes != 0 and hasVal:
+                        tc.setTextAndValueAndIcon(node.text, node.subtext, (not isNew) and animated, node.iconRes, node.divider)
+                    elif node.iconRes != 0:
+                        tc.setTextAndIcon(node.text, node.iconRes, node.divider)
+                    elif hasVal:
+                        tc.setTextAndValue(node.text, node.subtext, (not isNew) and animated, node.divider)
+                    else:
+                        tc.setText(node.text, node.divider)
+            RaisinNode.KIND_TG_SWITCH_ROW:
+                val tcc = view as? TextCheckCell
+                if tcc != null:
+                    if node.subtext != null and node.subtext.length() > 0:
+                        tcc.setTextAndValueAndCheck(node.text, node.subtext, node.checked, true, node.divider)
+                    else:
+                        tcc.setTextAndCheck(node.text, node.checked, node.divider)
+                    tcc.setEnabled(not st.disabled)
+            RaisinNode.KIND_TG_SETTING_ROW:
+                val tsc = view as? TextSettingsCell
+                if tsc != null:
+                    if node.subtext != null and node.subtext.length() > 0:
+                        tsc.setTextAndValue(node.text, node.subtext, (not isNew) and animated, node.divider)
+                    else:
+                        tsc.setText(node.text, node.divider)
+                    if node.iconRes != 0:
+                        tsc.setIcon(node.iconRes)
+                    if node.destructive:
+                        tsc.setTextColor(theme.resolveToken("red", 0xFFFF3B30 as i32))
+                    tsc.setEnabled(not st.disabled)
+            RaisinNode.KIND_TG_FOOTER:
+                val tipc = view as? TextInfoPrivacyCell
+                if tipc != null:
+                    val fm = tipc.getTextView() != null ? tipc.getTextView().getPaint().getFontMetricsInt() : null
+                    val formatted = formatTelegramText(node.text, fm, st.richTags)
+                    tipc.setText(formatted)
+                    if node.checked:
+                        try:
+                            val ctx = tipc.getContext()
+                            val resId = ctx.getResources().getIdentifier("greydivider", "drawable", ctx.getPackageName())
+                            if resId != 0:
+                                val d = Theme.getThemedDrawableByKey(ctx, resId, Theme.key_windowBackgroundGrayShadow, rp)
+                                tipc.setBackground(d)
+                        catch e:
+                            RaisinDebug.w("RaisinDividers", f"Failed applying greydivider on TextInfoPrivacyCell: {e}")
+                    else:
+                        tipc.setBackground(null)
+            RaisinNode.KIND_DIVIDER_CELL:
+                val dc = view as? DividerCell
+                if dc != null:
+                    dc.setForceDarkTheme(theme.isDark())
+                    dc.invalidate()
+            RaisinNode.KIND_GRAY_SECTION:
+                val gsc = view as? GraySectionCell
+                if gsc != null:
+                    if node.subtext != null and node.subtext.length() > 0:
+                        gsc.setText(node.text, node.subtext, null)
+                    else:
+                        gsc.setText(node.text)
+            RaisinNode.KIND_TG_ICON_SETTING:
+                val row = view as? LinearLayout
+                if row != null and row.getChildCount() >= 3:
+                    val iconBox = row.getChildAt(0) as? FrameLayout
+                    val titleTv = row.getChildAt(1) as? TextView
+                    val valTv = row.getChildAt(2) as? TextView
+                    if iconBox != null:
+                        val cTop = node.iconColor != 0 ? node.iconColor : (0xFF1CA5ED as i32)
+                        val cBot = node.intVal != 0 ? node.intVal : cTop
+                        val cols: [i32] = [cTop, cBot]
+                        val bg = GradientDrawable(GradientOrientation.TOP_BOTTOM, cols)
+                        bg.setCornerRadius(AndroidUtilities.dpf2(10.0f))
+                        iconBox.setBackground(bg)
+                        if iconBox.getChildCount() > 0:
+                            val iv = iconBox.getChildAt(0) as? ImageView
+                            if iv != null and node.iconRes != 0:
+                                iv.setImageResource(node.iconRes)
+                                iv.setColorFilter(PorterDuffColorFilter(0xFFFFFFFF as i32, PorterDuffMode.MULTIPLY))
+                    if titleTv != null:
+                        titleTv.setText(node.text)
+                        titleTv.setTextColor(theme.getColorByKey(Theme.key_windowBackgroundWhiteBlackText, 0xFF1A1D21 as i32))
+                    if valTv != null:
+                        if node.subtext != null and node.subtext.length() > 0:
+                            valTv.setText(node.subtext)
+                            valTv.setTextColor(theme.getColorByKey(Theme.key_windowBackgroundWhiteBlueText, 0xFF4092CD as i32))
+                            valTv.setVisibility(View.VISIBLE)
+                        else:
+                            valTv.setVisibility(View.GONE)
+            RaisinNode.KIND_TG_SHADOW:
+                val ssc = view as? ShadowSectionCell
+                if ssc != null and st.heightDp > 0.0f:
+                    ssc.setSize(st.heightDp as i32)
+            RaisinNode.KIND_TG_RADIO_ROW:
+                val rcCell = view as? RadioCell
+                if rcCell != null:
+                    rcCell.setText(node.text, node.checked, node.divider)
+            RaisinNode.KIND_TG_CHECK_ROW:
+                val cbc = view as? CheckBoxCell
+                if cbc != null:
+                    cbc.setText(node.text, node.subtext, node.checked, node.divider, (not isNew) and animated)
+            RaisinNode.KIND_TG_USER_ROW:
+                val uc = view as? UserCell
+                if uc != null:
+                    uc.setData(node.peerObject, node.text, node.subtext, node.iconRes, node.divider)
+            RaisinNode.KIND_TG_BANNER:
+                val hsc = view as? HeaderSettingsCell
+                if hsc != null:
+                    if hsc.titleTextView != null:
+                        hsc.titleTextView.setText(node.text)
+                    if hsc.subtitleTextView != null:
+                        hsc.subtitleTextView.setText(node.subtext)
+                    if isNew and hsc.imageView != null and node.lottieRes != 0:
+                        val sz = node.lottieSizeDp > 0 ? node.lottieSizeDp : 88
+                        hsc.imageView.setAutoRepeat(true)
+                        hsc.imageView.setAnimation(node.lottieRes, sz, sz)
+                        hsc.imageView.playAnimation()
+            RaisinNode.KIND_HEADER_FADE:
+                val targetContent = node.slotViewName.length() > 0 ? rc.resolveSlot(node.slotViewName) : null
+                val alpha = node.intVal > 0 ? node.intVal : 52
+                rc.attachHeaderFade(view, targetContent, alpha)
+            else -> val _ = 0
+
+        val needsClick = node.onTapAction != null or k == RaisinNode.KIND_TG_SWITCH_ROW or k == RaisinNode.KIND_TG_CHECK_ROW or k == RaisinNode.KIND_TOGGLE or k == RaisinNode.KIND_CHECKBOX or k == RaisinNode.KIND_RADIO
+        if isNew and needsClick:
+            view.setClickable(true)
+            view.setOnClickListener(binding)
+        elif isNew and st.clickable:
+            view.setClickable(true)
+        if isNew and node.onLongPressAction != null:
+            view.setLongClickable(true)
+            view.setOnLongClickListener(binding)
+
+        binding.suppressFeedback = false
+
+    static sync fn ownsBackground(kind: i32) -> bool:
+        return kind == RaisinNode.KIND_BUTTON or kind == RaisinNode.KIND_CIRCLE or kind == RaisinNode.KIND_DIVIDER or kind == RaisinNode.KIND_DIVIDER_CELL or kind == RaisinNode.KIND_GRAY_SECTION or kind == RaisinNode.KIND_SEGMENTS or kind == RaisinNode.KIND_SEARCH_FIELD or kind == RaisinNode.KIND_TEXT_FIELD or kind == RaisinNode.KIND_TG_SHADOW or kind == RaisinNode.KIND_TG_FOOTER or kind == RaisinNode.KIND_HEADER_FADE

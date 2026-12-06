@@ -1,0 +1,226 @@
+package org.grapesnt.raisin.android
+
+import android:
+    content.Context
+    content.res.Configuration
+    graphics: Color, Typeface
+import java.lang: Double as JDouble, Long as JLong, Runnable
+import java.util.ArrayList
+import org.grapesnt.raisin: RaisinCallbackScope, RaisinThemeBackend
+
+class RaisinAndroidThemeBackend implements RaisinThemeBackend:
+    ctx: Context
+    forceDark: i32
+    accentColor: i32
+    sectionRadius: f32
+    listeners: ArrayList
+
+    init(ctx: Context = null, forceDark: i32 = -1, accentColor: i32 = 0):
+        self.ctx = ctx
+        self.forceDark = forceDark
+        self.accentColor = accentColor
+        self.sectionRadius = 16.0f
+        self.listeners = null
+
+    static sync fn fromContext(ctx: Context) -> RaisinAndroidThemeBackend:
+        return RaisinAndroidThemeBackend(ctx, -1, 0)
+
+    static sync fn dark() -> RaisinAndroidThemeBackend:
+        return RaisinAndroidThemeBackend(null, 1, 0)
+
+    static sync fn light() -> RaisinAndroidThemeBackend:
+        return RaisinAndroidThemeBackend(null, 0, 0)
+
+    @override
+    sync fn isDark() -> bool:
+        if self.forceDark == 1:
+            return true
+        if self.forceDark == 0:
+            return false
+        if self.ctx != null:
+            try:
+                val cfg = self.ctx.getResources().getConfiguration()
+                if cfg != null:
+                    val nightBits = (cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    return nightBits == Configuration.UI_MODE_NIGHT_YES
+            catch _e:
+                return false
+        return false
+
+    @override
+    sync fn resolveColorKey(colorKey: i32, fallback: i32 = 0) -> i32:
+        val _ = colorKey
+        return fallback
+
+    @override
+    sync fn resolveColor(spec: String, fallback: i32 = 0) -> i32:
+        if spec == null or spec.length() == 0:
+            return fallback
+        val trimmed = spec.trim()
+        val pipeIdx = trimmed.indexOf("|")
+        if pipeIdx > 0:
+            val side = self.isDark() ? trimmed.substring(pipeIdx + 1) : trimmed.substring(0, pipeIdx)
+            return self.resolveColor(side, fallback)
+
+        val atIdx = trimmed.indexOf("@")
+        if atIdx > 0:
+            val baseColor = self.resolveColor(trimmed.substring(0, atIdx), fallback)
+            let factor = 1.0f
+            try:
+                factor = JDouble.parseDouble(trimmed.substring(atIdx + 1)) as f32
+            catch _e:
+                factor = 1.0f
+            return multAlpha(baseColor, factor)
+
+        if trimmed.endsWith(".darker"):
+            val baseColor = self.resolveColor(trimmed.substring(0, trimmed.length() - 7), fallback)
+            return adjustBrightness(baseColor, 0.85f)
+
+        if trimmed.endsWith(".lighter"):
+            val baseColor = self.resolveColor(trimmed.substring(0, trimmed.length() - 8), fallback)
+            return adjustBrightness(baseColor, 1.15f)
+
+        if trimmed.startsWith("#"):
+            return parseHexColor(trimmed, fallback)
+
+        val token = trimmed.startsWith(".") ? trimmed.substring(1) : trimmed
+        return self.resolveToken(token, fallback)
+
+    sync fn resolveToken(token: String, fallback: i32 = 0) -> i32:
+        val dark = self.isDark()
+        when token:
+            "clear", "transparent" -> return 0
+            "white" -> return 0xFFFFFFFF as i32
+            "black" -> return 0xFF000000 as i32
+            "text", "primary" -> return dark ? (0xFFF2F2F7 as i32) : (0xFF1C1B1F as i32)
+            "secondary" -> return dark ? (0xFFAEAEB2 as i32) : (0xFF49454F as i32)
+            "muted" -> return dark ? (0xFF8E8E93 as i32) : (0xFF79747E as i32)
+            "hint" -> return dark ? (0xFF8E8E93 as i32) : (0xFF79747E as i32)
+            "accent" -> return self.accentColor != 0 ? self.accentColor : (dark ? (0xFF64B5F6 as i32) : (0xFF1976D2 as i32))
+            "accentText" -> return 0xFFFFFFFF as i32
+            "link", "header", "value", "accentIcon" -> return self.accentColor != 0 ? self.accentColor : (dark ? (0xFF64B5F6 as i32) : (0xFF1976D2 as i32))
+            "icon" -> return dark ? (0xFFAEAEB2 as i32) : (0xFF49454F as i32)
+            "background" -> return dark ? (0xFF121316 as i32) : (0xFFFFFBFE as i32)
+            "groupedBackground", "grouped" -> return dark ? (0xFF0E0F12 as i32) : (0xFFF3F4F6 as i32)
+            "card" -> return dark ? (0xFF1D1F24 as i32) : (0xFFFFFFFF as i32)
+            "surface" -> return dark ? (0xFF262930 as i32) : (0xFFF4F5F8 as i32)
+            "separator", "divider" -> return dark ? (0xFF32353D as i32) : (0xFFE2E4E9 as i32)
+            "selector", "ripple" -> return dark ? (0x24FFFFFF as i32) : (0x1A000000 as i32)
+            "track" -> return dark ? (0xFF3A3D45 as i32) : (0xFFE0E2E7 as i32)
+            "overlay", "scrim" -> return dark ? (0x99000000 as i32) : (0x66000000 as i32)
+            "actionBar" -> return dark ? (0xFF1A1C20 as i32) : (0xFF1976D2 as i32)
+            "actionBarTitle", "actionBarIcon" -> return 0xFFFFFFFF as i32
+            "red", "destructive", "error", "redBold" -> return dark ? (0xFFFF6961 as i32) : (0xFFD32F2F as i32)
+            "green", "success" -> return dark ? (0xFF30D158 as i32) : (0xFF2E7D32 as i32)
+            "orange", "warning" -> return dark ? (0xFFFF9F0A as i32) : (0xFFED6C02 as i32)
+            "blue" -> return dark ? (0xFF0A84FF as i32) : (0xFF1976D2 as i32)
+            "yellow" -> return dark ? (0xFFFFD60A as i32) : (0xFFFBC02D as i32)
+            "purple" -> return dark ? (0xFFBF5AF2 as i32) : (0xFF7B1FA2 as i32)
+            "cyan", "teal" -> return dark ? (0xFF40C8E0 as i32) : (0xFF00838F as i32)
+            "pink" -> return dark ? (0xFFFF375F as i32) : (0xFFC2185B as i32)
+            "indigo" -> return dark ? (0xFF5E5CE6 as i32) : (0xFF303F9F as i32)
+            "gray" -> return 0xFF8E8E93 as i32
+            else -> return fallback
+
+    @override
+    sync fn sectionRadiusDp() -> f32 = self.sectionRadius
+
+    @override
+    sync fn resolveFontSizeDp(styleName: String) -> f32:
+        if styleName == null:
+            return 15.0f
+        val s = styleName.startsWith(".") ? styleName.substring(1) : styleName
+        when s:
+            "largeTitle" -> return 26.0f
+            "title" -> return 20.0f
+            "title2" -> return 18.0f
+            "headline" -> return 16.0f
+            "body" -> return 15.0f
+            "callout", "subheadline" -> return 14.0f
+            "caption" -> return 13.0f
+            "footnote" -> return 12.0f
+            else -> return 15.0f
+
+    @override
+    sync fn resolveTypeface(styleName: String, weight: String, monospaced: bool) -> Typeface:
+        if monospaced:
+            return Typeface.MONOSPACE
+        if weight == "light":
+            try:
+                val tf = Typeface.create("sans-serif-light", Typeface.NORMAL)
+                if tf != null:
+                    return tf
+            catch _e:
+                return Typeface.DEFAULT
+        val wantBold = (weight == "bold" or weight == "semibold" or weight == "medium") or ((weight == null or weight.length() == 0) and (styleName == "largeTitle" or styleName == "title" or styleName == "title2" or styleName == "headline"))
+        return wantBold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT
+
+    @override
+    sync fn subscribeThemeChanges(listener: Runnable, scope: RaisinCallbackScope) -> void:
+        guard listener != null else: return
+        if self.listeners == null:
+            self.listeners = ArrayList()
+        self.listeners.add(listener)
+        if scope != null:
+            val cb: Runnable = || => self.unsubscribe(listener)
+            scope.onDispose(cb)
+
+    sync fn unsubscribe(listener: Runnable) -> void:
+        if self.listeners != null and listener != null:
+            self.listeners.remove(listener)
+
+    sync fn notifyThemeChanged() -> void:
+        guard self.listeners != null else: return
+        val snap = ArrayList(self.listeners)
+        for i in 0..snap.size():
+            val r = snap.get(i) as? Runnable
+            if r != null:
+                r.run()
+
+    static sync fn multAlpha(color: i32, factor: f32) -> i32:
+        let f = factor
+        if f < 0.0f:
+            f = 0.0f
+        if f > 1.0f:
+            f = 1.0f
+        val a = ((color >>> 24) & 0xFF)
+        val na = (((a as f32) * f) as i32) & 0xFF
+        return ((na << 24) | (color & 0x00FFFFFF))
+
+    static sync fn adjustBrightness(color: i32, mul: f32) -> i32:
+        val a = (color >>> 24) & 0xFF
+        let r = (((color >>> 16) & 0xFF) as f32 * mul) as i32
+        let g = (((color >>> 8) & 0xFF) as f32 * mul) as i32
+        let b = ((color & 0xFF) as f32 * mul) as i32
+        r = r < 0 ? 0 : (r > 255 ? 255 : r)
+        g = g < 0 ? 0 : (g > 255 ? 255 : g)
+        b = b < 0 ? 0 : (b > 255 ? 255 : b)
+        return Color.argb(a, r, g, b)
+
+    static sync fn parseHexColor(hexStr: String, fallback: i32 = 0) -> i32:
+        if hexStr == null or hexStr.length() < 4:
+            return fallback
+        val clean = hexStr.startsWith("#") ? hexStr.substring(1) : hexStr
+        val len = clean.length()
+        try:
+            if len == 6:
+                val rgb = JLong.parseLong(clean, 16) as i32
+                return ((0xFF << 24) | (rgb & 0x00FFFFFF))
+            if len == 8:
+                val raw = JLong.parseLong(clean, 16)
+                val a = ((raw >> (24 as i64)) & (0xFF as i64)) as i32
+                val r = ((raw >> (16 as i64)) & (0xFF as i64)) as i32
+                val g = ((raw >> (8 as i64)) & (0xFF as i64)) as i32
+                val b = (raw & (0xFF as i64)) as i32
+                return Color.argb(a, r, g, b)
+        catch _e:
+            return fallback
+        return fallback
+
+test "android theme dark light and alpha":
+    val d = RaisinAndroidThemeBackend.dark()
+    val l = RaisinAndroidThemeBackend.light()
+    assert d.isDark()
+    assert not l.isDark()
+    assert d.resolveFontSizeDp("title") == 20.0f
+    assert RaisinAndroidThemeBackend.parseHexColor("#1976D2", 0) == (0xFF1976D2 as i32)

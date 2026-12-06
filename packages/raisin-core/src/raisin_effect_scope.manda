@@ -1,0 +1,305 @@
+module RaisinEffectScope alias org.grapesnt.raisin
+
+import android:
+    animation.Animator
+    os: Handler, Looper
+import java.lang.Runnable
+import java.util.ArrayList
+import java.util.concurrent: ExecutorService, Future
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinStore
+
+class _ScopedHandlerRun implements Runnable:
+    scope: RaisinEffectScope
+    task: Runnable
+    cancelled: bool
+
+    init(scope: RaisinEffectScope, task: Runnable):
+        self.scope = scope
+        self.task = task
+        self.cancelled = false
+
+    sync fn cancel() -> void:
+        self.cancelled = true
+        self.task = null
+
+    @override
+    sync fn run() -> void:
+        if self.cancelled:
+            return
+        if self.scope != null and not self.scope.active:
+            return
+        val t = self.task
+        self.task = null
+        if t != null:
+            t.run()
+
+class RaisinEffectScope implements RaisinCallbacks.RaisinDisposable:
+    callbackScope: RaisinCallbackScope
+    timers: ArrayList
+    animators: ArrayList
+    springs: ArrayList
+    futures: ArrayList
+    executors: ArrayList
+    handlers: ArrayList
+    disposables: ArrayList
+    pendingRuns: ArrayList
+    mainHandler: Handler
+    active: bool
+
+    init(callbackScope: RaisinCallbackScope = null):
+        self.callbackScope = callbackScope != null ? callbackScope : RaisinCallbackScope()
+        self.timers = ArrayList()
+        self.animators = ArrayList()
+        self.springs = ArrayList()
+        self.futures = ArrayList()
+        self.executors = ArrayList()
+        self.handlers = ArrayList()
+        self.disposables = ArrayList()
+        self.pendingRuns = ArrayList()
+        self.mainHandler = null
+        self.active = true
+
+    sync fn isActive() -> bool = self.active
+
+    sync fn getCallbackScope() -> RaisinCallbackScope = self.callbackScope
+
+    sync fn _ensureMainHandler() -> Handler:
+        if self.mainHandler == null:
+            try:
+                self.mainHandler = Handler(Looper.getMainLooper())
+            catch _e:
+                self.mainHandler = null
+        return self.mainHandler
+
+    sync fn onDispose(cleanup: Runnable) -> void:
+        guard cleanup != null else: return
+        if not self.active:
+            try:
+                cleanup.run()
+            catch _e:
+                val _ = 0
+            return
+        if self.callbackScope != null:
+            self.callbackScope.onDispose(cleanup)
+
+    sync fn trackTimer(handle: RaisinStore.RaisinTimerHandle) -> RaisinStore.RaisinTimerHandle:
+        guard handle != null else: return null
+        if not self.active:
+            handle.cancel()
+            return handle
+        self.timers.add(handle)
+        return handle
+
+    sync fn after(store: RaisinStore, delayMs: i32, cb: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinStore.RaisinTimerHandle:
+        guard self.active and store != null and cb != null else: return null
+        return self.trackTimer(store.afterCallback(delayMs, cb, key))
+
+    sync fn every(store: RaisinStore, intervalMs: i32, cb: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinStore.RaisinTimerHandle:
+        guard self.active and store != null and cb != null else: return null
+        return self.trackTimer(store.everyCallback(intervalMs, cb, key))
+
+    sync fn debounce(store: RaisinStore, key: String, delayMs: i32, cb: RaisinCallbacks.RaisinTimerCallback) -> RaisinStore.RaisinTimerHandle:
+        guard self.active and store != null and cb != null else: return null
+        return self.trackTimer(store.debounce(key, delayMs, cb))
+
+    sync fn trackAnimator(anim: Animator) -> Animator:
+        guard anim != null else: return null
+        if not self.active:
+            try:
+                anim.cancel()
+            catch _e:
+                val _ = 0
+            return anim
+        self.animators.add(anim)
+        return anim
+
+    sync fn trackSpring(springObj: Object) -> Object:
+        guard springObj != null else: return null
+        if not self.active:
+            _cancelSpringObj(springObj)
+            return springObj
+        self.springs.add(springObj)
+        return springObj
+
+    static sync fn _cancelSpringObj(springObj: Object) -> void:
+        guard springObj != null else: return
+        val disp = springObj as? RaisinCallbacks.RaisinDisposable
+        if disp != null:
+            try:
+                disp.dispose()
+            catch _e:
+                val _ = 0
+            return
+        try:
+            val empty: [Object] = []
+            MandaBridge.callMethod(springObj, "cancel", empty)
+        catch _e2:
+            val _ = 0
+
+    sync fn trackFuture(future: Future) -> Future:
+        guard future != null else: return null
+        if not self.active:
+            try:
+                future.cancel(true)
+            catch _e:
+                val _ = 0
+            return future
+        self.futures.add(future)
+        return future
+
+    sync fn trackExecutor(exec: ExecutorService) -> ExecutorService:
+        guard exec != null else: return null
+        if not self.active:
+            try:
+                exec.shutdownNow()
+            catch _e:
+                val _ = 0
+            return exec
+        self.executors.add(exec)
+        return exec
+
+    sync fn trackHandler(handler: Handler) -> Handler:
+        guard handler != null else: return null
+        if not self.active:
+            try:
+                handler.removeCallbacksAndMessages(null)
+            catch _e:
+                val _ = 0
+            return handler
+        self.handlers.add(handler)
+        return handler
+
+    sync fn postUi(task: Runnable) -> void:
+        guard self.active and task != null else: return
+        val h = self._ensureMainHandler()
+        guard h != null else: return
+        val wrapped = _ScopedHandlerRun(self, task)
+        self.pendingRuns.add(wrapped)
+        h.post(wrapped)
+
+    sync fn postDelayed(delayMs: i64, task: Runnable) -> Runnable:
+        guard self.active and task != null else: return null
+        val h = self._ensureMainHandler()
+        guard h != null else: return null
+        val wrapped = _ScopedHandlerRun(self, task)
+        self.pendingRuns.add(wrapped)
+        h.postDelayed(wrapped, delayMs)
+        return wrapped
+
+    sync fn trackDisposable(d: RaisinCallbacks.RaisinDisposable) -> RaisinCallbacks.RaisinDisposable:
+        guard d != null else: return null
+        if not self.active:
+            try:
+                d.dispose()
+            catch _e:
+                val _ = 0
+            return d
+        self.disposables.add(d)
+        return d
+
+    sync fn trackGlassRecorder(recorder: RaisinCallbacks.RaisinDisposable) -> RaisinCallbacks.RaisinDisposable:
+        return self.trackDisposable(recorder)
+
+    sync fn watch(store: RaisinStore, slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinStore.RaisinSlotWatchHandle:
+        guard self.active and store != null and watcher != null else: return null
+        val handle = store.watch(slot, watcher)
+        if handle != null:
+            self.trackDisposable(handle)
+        return handle
+
+    @override
+    sync fn dispose() -> void:
+        if not self.active:
+            return
+        self.active = false
+
+        val prN = self.pendingRuns.size()
+        for i in 0..prN:
+            val r = self.pendingRuns.get(i) as? _ScopedHandlerRun
+            if r != null:
+                r.cancel()
+        self.pendingRuns.clear()
+
+        if self.mainHandler != null:
+            try:
+                self.mainHandler.removeCallbacksAndMessages(null)
+            catch _e:
+                val _ = 0
+            self.mainHandler = null
+
+        val hN = self.handlers.size()
+        for i in 0..hN:
+            val h = self.handlers.get(i) as? Handler
+            if h != null:
+                try:
+                    h.removeCallbacksAndMessages(null)
+                catch _e:
+                    val _ = 0
+        self.handlers.clear()
+
+        val tN = self.timers.size()
+        for i in 0..tN:
+            val t = self.timers.get(i) as? RaisinStore.RaisinTimerHandle
+            if t != null:
+                t.cancel()
+        self.timers.clear()
+
+        val aN = self.animators.size()
+        for i in 0..aN:
+            val a = self.animators.get(i) as? Animator
+            if a != null:
+                try:
+                    a.cancel()
+                catch _e:
+                    val _ = 0
+        self.animators.clear()
+
+        val sN = self.springs.size()
+        for i in 0..sN:
+            _cancelSpringObj(self.springs.get(i))
+        self.springs.clear()
+
+        val fN = self.futures.size()
+        for i in 0..fN:
+            val f = self.futures.get(i) as? Future
+            if f != null:
+                try:
+                    f.cancel(true)
+                catch _e:
+                    val _ = 0
+        self.futures.clear()
+
+        val eN = self.executors.size()
+        for i in 0..eN:
+            val ex = self.executors.get(i) as? ExecutorService
+            if ex != null:
+                try:
+                    ex.shutdownNow()
+                catch _e:
+                    val _ = 0
+        self.executors.clear()
+
+        val dN = self.disposables.size()
+        let di = dN - 1
+        while di >= 0:
+            val d = self.disposables.get(di) as? RaisinCallbacks.RaisinDisposable
+            if d != null:
+                try:
+                    d.dispose()
+                catch _e:
+                    val _ = 0
+            di -= 1
+        self.disposables.clear()
+
+        if self.callbackScope != null:
+            self.callbackScope.dispose()
+
+test "raisin effect scope lifecycle":
+    val scope = RaisinEffectScope(null)
+    assert scope.isActive()
+    scope.dispose()
+    assert not scope.isActive()
+    scope.dispose()
+    assert not scope.isActive()

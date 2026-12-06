@@ -1,0 +1,53 @@
+include "weather_components.kdl"
+
+state {
+    searchQuery ""
+    searchStatus "РЕЗУЛЬТАТЫ ПОИСКА"
+    hasSearchResults #false
+    searchEmptyMsg "Начните вводить название города для поиска через Open-Meteo Geocoding API."
+}
+
+vstack id="searchOverlay" fillWidth=#true fillHeight=#true padL=16 padT="sb+12" padR=16 padB="nav+24" gradient="#5407101E,#240B182C,#66060C18" gradientDir="tb" spacing=0 clickable=#true {
+    hstack fillWidth=#true gravity="centerVertical" marB=16 spacing=10 {
+        glass-card preset="neutral" radius=18 paddingH=12 paddingV=6 grow=1 width=0 spacing=0 {
+            hstack fillWidth=#true gravity="centerVertical" spacing=0 {
+                image icon="msg_search_solar" size=18 tint="#FFFFFFFF" marR=8
+                input id="searchInput" key="search-input" placeholder="Введите город..." bind="searchQuery" onChange="search_changed" size=16 color="#FFFFFFFF" hintColor="#AAFFFFFF" grow=1
+                if "searchQuery" {
+                    zstack key="search-clear" width=24 height=24 radius=12 bg="#28FFFFFF" marL=6 onTap="clear_search" pressScale=0.90 {
+                        text "×" size=15 bold=#true color="#E6FFFFFF" alignSelf="center"
+                    }
+                }
+            }
+        }
+        glass-pill preset="neutral" radius=18 paddingH=14 paddingV=11 gravity="center" onTap="close_search" pressScale=0.96 ripple=#true {
+            text "Отмена" size=14.5 bold=#true color="#FFFFFFFF"
+        }
+    }
+
+    text "ПОПУЛЯРНЫЕ ГОРОДА" size=11.5 bold=#true color="#99FFFFFF" marB=10 fillWidth=#true
+    hscroll fillWidth=#true spacing=8 marB=8 {
+        each "quickRow1" as="q1" {
+            quick-city-chip chipKey="q1-${index}" name="${q1.name}" tapEvent="quick"
+        }
+    }
+    hscroll fillWidth=#true spacing=8 marB=18 {
+        each "quickRow2" as="q2" {
+            quick-city-chip chipKey="q2-${index}" name="${q2.name}" tapEvent="quick"
+        }
+    }
+
+    text "${searchStatus}" size=11.5 bold=#true color="#99FFFFFF" marB=10 fillWidth=#true
+    scroll fillWidth=#true grow=1 spacing=10 {
+        unless "hasSearchResults" {
+            glass-card key="search-empty" preset="neutralFrosted" radius=18 paddingH=18 paddingV=20 {
+                text "${searchEmptyMsg}" size=14 color="#B8FFFFFF" fillWidth=#true
+            }
+        }
+        if "hasSearchResults" {
+            each "searchResults" as="res" {
+                search-result-card cardKey="sr-${index}-${res.name}" name="${res.name}" coordLine="${res.coordLine}" actionText="${res.actionText}" actionBg="@res.actionBg" idx="${index}" tapEvent="add_res" stagger="@index"
+            }
+        }
+    }
+}

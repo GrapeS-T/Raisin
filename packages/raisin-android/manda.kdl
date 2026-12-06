@@ -1,0 +1,8 @@
+package "grapes-t/raisin-android" version="0.4.0" {
+    sources "src"
+    abi ".mstub/abi.kdl"
+    exports "org.grapesnt.raisin.android"
+    output "dist/raisin-android.dex"
+    contracts "guard"
+    dep "grapes-t/raisin-core" path="../raisin-core"
+}

@@ -1,0 +1,255 @@
+package org.grapesnt.raisin.android
+
+import android:
+    animation: ObjectAnimator, TimeInterpolator
+    content.res.ColorStateList
+    graphics: Outline, RenderEffect, Shader$TileMode as TileMode
+    graphics.drawable: Drawable, GradientDrawable, GradientDrawable$Orientation as GradientOrientation, RippleDrawable
+    os.Build$VERSION as BuildVersion
+    view: View, ViewGroup, ViewOutlineProvider
+    view.animation.DecelerateInterpolator
+import java.util.ArrayList
+import org.grapesnt.raisin: RaisinMetrics, RaisinRenderContextBase, RaisinStyle, RaisinSurfaceBackend, RaisinThemeBackend
+import .RaisinAndroidThemeBackend
+
+class _AndroidRoundOutline extends ViewOutlineProvider:
+    radiusPx: f32
+
+    init(radiusPx: f32):
+        self.radiusPx = radiusPx
+
+    @override
+    sync fn getOutline(view: View, outline: Outline) -> void:
+        guard view != null and outline != null else: return
+        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), self.radiusPx)
+
+class RaisinAndroidSurfaceBackend implements RaisinSurfaceBackend:
+    static sync fn _resolveColor(tb: RaisinThemeBackend, spec: String, fallback: i32) -> i32:
+        if tb != null:
+            return tb.resolveColor(spec, fallback)
+        return RaisinAndroidThemeBackend.parseHexColor(spec, fallback)
+
+    static sync fn _parseGradientColors(tb: RaisinThemeBackend, spec: String) -> [i32]:
+        val list = ArrayList()
+        let start = 0
+        val n = spec.length()
+        while start <= n:
+            val comma = spec.indexOf(",", start)
+            val end = comma >= 0 ? comma : n
+            val tok = spec.substring(start, end).trim()
+            if tok.length() > 0:
+                val c = _resolveColor(tb, tok, 0)
+                list.add(java.lang.Integer.valueOf(c))
+            if comma < 0:
+                break
+            start = comma + 1
+        val sz = list.size()
+        if sz < 2:
+            return null
+        val out: [i32] = [i32; sz]
+        for i in 0..sz:
+            val iv = list.get(i) as? java.lang.Integer
+            out[i] = iv != null ? iv.intValue() : 0
+        return out
+
+    static sync fn _gradientOrientation(dir: String) -> GradientOrientation:
+        if dir == "lr" or dir == "horizontal":
+            return GradientOrientation.LEFT_RIGHT
+        if dir == "rl":
+            return GradientOrientation.RIGHT_LEFT
+        if dir == "bt":
+            return GradientOrientation.BOTTOM_TOP
+        if dir == "tlbr":
+            return GradientOrientation.TL_BR
+        return GradientOrientation.TOP_BOTTOM
+
+    static sync fn _applyRadii(gd: GradientDrawable, st: RaisinStyle, tb: RaisinThemeBackend) -> f32:
+        if st.hasPerCornerRadii():
+            val tl = RaisinMetrics.dpf(st.cornerTL >= 0.0f ? st.cornerTL : 0.0f)
+            val tr = RaisinMetrics.dpf(st.cornerTR >= 0.0f ? st.cornerTR : 0.0f)
+            val br = RaisinMetrics.dpf(st.cornerBR >= 0.0f ? st.cornerBR : 0.0f)
+            val bl = RaisinMetrics.dpf(st.cornerBL >= 0.0f ? st.cornerBL : 0.0f)
+            val radii: [f32] = [tl, tl, tr, tr, br, br, bl, bl]
+            gd.setCornerRadii(radii)
+            return tl
+        let rDp = st.cornerRadiusDp
+        if rDp == RaisinStyle.RADIUS_SECTION:
+            rDp = tb != null ? tb.sectionRadiusDp() : 16.0f
+        if rDp > 0.0f:
+            val rPx = RaisinMetrics.dpf(rDp)
+            gd.setCornerRadius(rPx)
+            return rPx
+        return 0.0f
+
+    static sync fn _glassTintForPreset(preset: String, isDark: bool) -> i32:
+        if preset == null or preset.length() == 0:
+            return isDark ? (0x4D1E222A as i32) : (0xCCFFFFFF as i32)
+        if preset.startsWith("#"):
+            return RaisinAndroidThemeBackend.parseHexColor(preset, 0x38000000 as i32)
+        when preset:
+            "neutral", "neutralFrosted" -> return 0x38000000 as i32
+            "neutralActive", "neutralActiveFrosted" -> return 0x52000000 as i32
+            "pill", "frostedPill" -> return isDark ? (0x55222630 as i32) : (0xCCFFFFFF as i32)
+            "sheet", "frostedSheet", "panel", "frostedPanel" -> return isDark ? (0x661A1D24 as i32) : (0xD9FFFFFF as i32)
+            else -> return isDark ? (0x4D1E222A as i32) : (0xCCFFFFFF as i32)
+
+    @override
+    sync fn applyStyle(
+        view: View,
+        st: RaisinStyle,
+        rc: RaisinRenderContextBase,
+        existingSurface: Object,
+        skipBg: bool,
+        isNew: bool
+    ) -> Object:
+        val _ex = existingSurface
+        val _new = isNew
+        guard view != null and st != null else: return null
+        val tb = rc != null ? rc.themeBackend : null
+        val dark = tb != null and tb.isDark()
+
+        view.setVisibility(st.hidden ? View.GONE : View.VISIBLE)
+        view.setEnabled(not st.disabled)
+        view.setAlpha(st.disabled ? (st.opacity * 0.45f) : st.opacity)
+        view.setTranslationX(RaisinMetrics.dpf(st.offsetXDp))
+        view.setTranslationY(RaisinMetrics.dpf(st.offsetYDp))
+        view.setScaleX(st.scaleX)
+        view.setScaleY(st.scaleY)
+        view.setRotation(st.rotationDeg)
+
+        if st.padL > 0.0f or st.padT > 0.0f or st.padR > 0.0f or st.padB > 0.0f:
+            view.setPadding(
+                RaisinMetrics.dp(st.padL),
+                RaisinMetrics.dp(st.padT),
+                RaisinMetrics.dp(st.padR),
+                RaisinMetrics.dp(st.padB)
+            )
+
+        if st.hasClipToPadding:
+            val vg = view as? ViewGroup
+            if vg != null:
+                vg.setClipToPadding(st.clipToPadding)
+
+        if st.shadowRadiusDp > 0.0f:
+            view.setElevation(RaisinMetrics.dpf(st.shadowRadiusDp))
+
+        if st.accessibilityLabel != null and st.accessibilityLabel.length() > 0:
+            view.setContentDescription(st.accessibilityLabel)
+
+        if skipBg:
+            return null
+
+        let clipRadiusPx = 0.0f
+        if st.glassEnabled:
+            val gd = GradientDrawable()
+            gd.setShape(GradientDrawable.RECTANGLE)
+            gd.setColor(_glassTintForPreset(st.glassPreset, dark))
+            val rPx = RaisinMetrics.dpf(st.glassRadiusDp > 0.0f ? st.glassRadiusDp : 20.0f)
+            gd.setCornerRadius(rPx)
+            gd.setStroke(RaisinMetrics.dp(1.0f), dark ? (0x33FFFFFF as i32) : (0x44FFFFFF as i32))
+            clipRadiusPx = rPx
+            let finalBg: Drawable = gd
+            if st.rippleEnabled or st.glassInteractive:
+                val rippleCol = _resolveColor(tb, "ripple", 0x24FFFFFF as i32)
+                finalBg = RippleDrawable(ColorStateList.valueOf(rippleCol), gd, null)
+            view.setBackground(finalBg)
+            // Note: API 31+ RenderEffect blur available for dedicated backdrop views via applyBackdropBlur()
+        elif st.hasBackground() or st.hasBorder() or st.hasAnyCorner():
+            let gd: GradientDrawable = null
+            if st.bgGradient != null and st.bgGradient.length() > 0:
+                val cols = _parseGradientColors(tb, st.bgGradient)
+                if cols != null:
+                    gd = GradientDrawable(_gradientOrientation(st.bgGradientDir), cols)
+            if gd == null:
+                gd = GradientDrawable()
+                gd.setShape(GradientDrawable.RECTANGLE)
+                if st.bgToken != null and st.bgToken.length() > 0:
+                    gd.setColor(_resolveColor(tb, st.bgToken, 0))
+                else:
+                    gd.setColor(0)
+            clipRadiusPx = _applyRadii(gd, st, tb)
+            if st.hasBorder():
+                val bCol = _resolveColor(tb, st.borderToken, 0x33888888 as i32)
+                gd.setStroke(RaisinMetrics.dp(st.borderWidthDp), bCol)
+            let finalBg: Drawable = gd
+            if st.rippleEnabled:
+                val rippleCol = _resolveColor(tb, "ripple", 0x20000000 as i32)
+                finalBg = RippleDrawable(ColorStateList.valueOf(rippleCol), gd, null)
+            view.setBackground(finalBg)
+
+        if st.clipToBounds or (clipRadiusPx > 0.0f and st.glassEnabled):
+            if clipRadiusPx > 0.0f:
+                view.setOutlineProvider(_AndroidRoundOutline(clipRadiusPx))
+            view.setClipToOutline(true)
+
+        return null
+
+    static sync fn applyBackdropBlur(backdropView: View, blurRadiusDp: f32) -> bool:
+        guard backdropView != null else: return false
+        if BuildVersion.SDK_INT >= 31:
+            try:
+                if blurRadiusDp <= 0.0f:
+                    backdropView.setRenderEffect(null)
+                    return true
+                val rPx = RaisinMetrics.dpf(blurRadiusDp)
+                val effect = RenderEffect.createBlurEffect(rPx, rPx, TileMode.CLAMP)
+                backdropView.setRenderEffect(effect)
+                return true
+            catch _e:
+                return false
+        return false
+
+    @override
+    sync fn playEnterTransition(view: View, transitionKind: String, durationMs: i64, springPreset: String, staggerIndex: i32) -> void:
+        val _sp = springPreset
+        guard view != null and transitionKind != null and transitionKind.length() > 0 else: return
+        val dur = durationMs > (0 as i64) ? durationMs : (260 as i64)
+        val delayMs: i64 = staggerIndex > 0 ? ((staggerIndex as i64) * (40 as i64)) : (0 as i64)
+        val interp: TimeInterpolator = DecelerateInterpolator(2.2f)
+        when transitionKind:
+            "springPop", "pop", "scale", "springScale":
+                view.setAlpha(0.0f)
+                view.setScaleX(0.92f)
+                view.setScaleY(0.92f)
+                _anim(view, "alpha", 0.0f, 1.0f, dur, delayMs, interp)
+                _anim(view, "scaleX", 0.92f, 1.0f, dur, delayMs, interp)
+                _anim(view, "scaleY", 0.92f, 1.0f, dur, delayMs, interp)
+            "fadeSlide", "fadeSlideUp", "slide", "slideUp", "springSlideUp":
+                val dy = RaisinMetrics.dpf(20.0f)
+                view.setAlpha(0.0f)
+                view.setTranslationY(dy)
+                _anim(view, "alpha", 0.0f, 1.0f, dur, delayMs, interp)
+                _anim(view, "translationY", dy, 0.0f, dur, delayMs, interp)
+            "slideX", "fadeSlideX":
+                val dx = RaisinMetrics.dpf(14.0f)
+                view.setAlpha(0.0f)
+                view.setTranslationX(dx)
+                _anim(view, "alpha", 0.0f, 1.0f, dur, delayMs, interp)
+                _anim(view, "translationX", dx, 0.0f, dur, delayMs, interp)
+            "growX":
+                view.setPivotX(0.0f)
+                view.setScaleX(0.0f)
+                _anim(view, "scaleX", 0.0f, 1.0f, dur, delayMs, interp)
+            "growY":
+                view.setScaleY(0.0f)
+                _anim(view, "scaleY", 0.0f, 1.0f, dur, delayMs, interp)
+            "fade", "springFade":
+                view.setAlpha(0.0f)
+                _anim(view, "alpha", 0.0f, 1.0f, dur, delayMs, interp)
+            else -> val _ = 0
+
+    static sync fn _anim(view: View, prop: String, fromV: f32, toV: f32, dur: i64, delayMs: i64, interp: TimeInterpolator) -> void:
+        val vals: [f32] = [fromV, toV]
+        val a = ObjectAnimator.ofFloat(view, prop, vals)
+        a.setDuration(dur)
+        a.setStartDelay(delayMs)
+        a.setInterpolator(interp)
+        a.start()
+
+    @override
+    sync fn onScrollSync(rc: RaisinRenderContextBase) -> void:
+        val _ = rc
+
+    @override
+    sync fn disposeSurface(rc: RaisinRenderContextBase) -> void:
+        val _ = rc

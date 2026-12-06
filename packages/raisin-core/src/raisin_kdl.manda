@@ -1,0 +1,1334 @@
+module RaisinKdl alias org.grapesnt.raisin
+
+import android.view.Gravity
+import java.lang: Double, Float as JFloat, Integer, Long, StringBuilder
+import java.util: ArrayList, HashMap
+import .KdlNode
+import .RaisinCallbacks
+import .RaisinDebug
+import .RaisinMetrics
+import .RaisinNode
+import .RaisinStore
+import .RaisinStyle
+import .RaisinValue
+
+class _KdlSingleNodePatcher implements RaisinCallbacks.RaisinNodePatcher:
+    kn: KdlNode
+    tag: String
+    localsCopy: HashMap
+
+    init(kn: KdlNode, tag: String, localsCopy: HashMap):
+        self.kn = kn
+        self.tag = tag
+        self.localsCopy = localsCopy
+
+    @override
+    sync fn rebuildNode(store: RaisinStore) -> RaisinNode:
+        guard self.kn != null else: return null
+        return KdlCompiledDocument.buildRaisinNodeShallow(self.kn, self.tag, store, self.localsCopy)
+
+class KdlParser:
+    src: String
+    len: i32
+    pos: i32
+    line: i32
+    errors: ArrayList
+
+    init(src: String):
+        self.src = src != null ? src : ""
+        self.len = self.src.length()
+        self.pos = 0
+        self.line = 1
+        self.errors = ArrayList()
+        if self.len > 0 and (self.src.charAt(0) as i32) == 0xFEFF:
+            self.pos = 1
+
+    sync fn peek(offset: i32 = 0) -> i32:
+        val idx = self.pos + offset
+        if idx < 0 or idx >= self.len:
+            return -1
+        return self.src.charAt(idx) as i32
+
+    sync fn advance() -> i32:
+        if self.pos >= self.len:
+            return -1
+        val ch = self.src.charAt(self.pos) as i32
+        self.pos = self.pos + 1
+        if ch == 10:
+            self.line = self.line + 1
+        return ch
+
+    sync fn isNewline(c: i32) -> bool:
+        return c == 10 or c == 13 or c == 0x85 or c == 0x0C or c == 0x2028 or c == 0x2029
+
+    sync fn isHorizSpace(c: i32) -> bool:
+        return c == 32 or c == 9 or c == 0xA0 or c == 0x1680 or c == 0x202F or c == 0x205F or c == 0x3000
+
+    sync fn isIdentDisallowed(c: i32) -> bool:
+        if c < 0 or c <= 0x20 or c == 0x7F:
+            return true
+        if c == 40 or c == 41 or c == 123 or c == 125 or c == 91 or c == 93:
+            return true
+        if c == 47 or c == 92 or c == 34 or c == 35 or c == 59 or c == 61:
+            return true
+        return self.isNewline(c) or self.isHorizSpace(c)
+
+    sync fn skipBlockComment() -> void:
+        self.advance()
+        self.advance()
+        let depth = 1
+        while self.pos < self.len and depth > 0:
+            val c = self.peek(0)
+            val n = self.peek(1)
+            if c == 47 and n == 42:
+                self.advance()
+                self.advance()
+                depth = depth + 1
+            elif c == 42 and n == 47:
+                self.advance()
+                self.advance()
+                depth = depth - 1
+            else:
+                self.advance()
+
+    sync fn skipLineComment() -> void:
+        while self.pos < self.len and not self.isNewline(self.peek(0)):
+            self.advance()
+
+    sync fn skipNodeSpace() -> void:
+        while self.pos < self.len:
+            val c = self.peek(0)
+            if self.isHorizSpace(c):
+                self.advance()
+            elif c == 47 and self.peek(1) == 42:
+                self.skipBlockComment()
+            elif c == 92:
+                self.advance()
+                while self.pos < self.len and (self.isHorizSpace(self.peek(0)) or (self.peek(0) == 47 and self.peek(1) == 42)):
+                    if self.peek(0) == 47:
+                        self.skipBlockComment()
+                    else:
+                        self.advance()
+                if self.peek(0) == 47 and self.peek(1) == 47:
+                    self.skipLineComment()
+                if self.peek(0) == 13 and self.peek(1) == 10:
+                    self.advance()
+                    self.advance()
+                elif self.isNewline(self.peek(0)):
+                    self.advance()
+            else:
+                break
+
+    sync fn skipInterNode() -> void:
+        while self.pos < self.len:
+            val c = self.peek(0)
+            if self.isHorizSpace(c) or self.isNewline(c) or c == 59:
+                self.advance()
+            elif c == 47 and self.peek(1) == 47:
+                self.skipLineComment()
+            elif c == 47 and self.peek(1) == 42:
+                self.skipBlockComment()
+            else:
+                break
+
+    sync fn skipWsAndNewlines() -> void:
+        while self.pos < self.len:
+            val c = self.peek(0)
+            if self.isHorizSpace(c) or self.isNewline(c):
+                self.advance()
+            elif c == 47 and self.peek(1) == 47:
+                self.skipLineComment()
+            elif c == 47 and self.peek(1) == 42:
+                self.skipBlockComment()
+            else:
+                break
+
+    sync fn parseDocument() -> ArrayList:
+        val nodes = ArrayList()
+        while self.pos < self.len:
+            self.skipInterNode()
+            if self.pos >= self.len:
+                break
+            if self.peek(0) == 125:
+                self.advance()
+                break
+            val slashdash = (self.peek(0) == 47 and self.peek(1) == 45)
+            if slashdash:
+                self.advance()
+                self.advance()
+                self.skipWsAndNewlines()
+            val node = self.parseNode()
+            if node != null and not slashdash:
+                nodes.add(node)
+        return nodes
+
+    sync fn parseTypeAnnotation() -> String:
+        if self.peek(0) != 40:
+            return ""
+        self.advance()
+        self.skipNodeSpace()
+        val ty = self.parseStringOrIdent()
+        self.skipNodeSpace()
+        if self.peek(0) == 41:
+            self.advance()
+        self.skipNodeSpace()
+        return ty
+
+    sync fn parseNode() -> KdlNode:
+        val typeAnn = self.parseTypeAnnotation()
+        val name = self.parseStringOrIdent()
+        if name.length() == 0:
+            if self.pos < self.len and self.peek(0) != 125:
+                self.errors.add(f"Line {self.line}: unexpected character in KDL 2.0 node")
+                self.advance()
+            return null
+
+        val node = KdlNode(name, typeAnn)
+
+        while self.pos < self.len:
+            self.skipNodeSpace()
+            val c = self.peek(0)
+            if c < 0 or self.isNewline(c) or c == 59 or c == 125:
+                if c == 59:
+                    self.advance()
+                break
+            if c == 47 and self.peek(1) == 47:
+                self.skipLineComment()
+                break
+
+            let entrySlashed = false
+            if c == 47 and self.peek(1) == 45:
+                entrySlashed = true
+                self.advance()
+                self.advance()
+                self.skipWsAndNewlines()
+
+            val nc = self.peek(0)
+            if nc == 123:
+                self.advance()
+                val kids = self.parseChildrenBlock()
+                if not entrySlashed:
+                    val kn = kids.size()
+                    for i in 0..kn:
+                        node.addChild(kids.get(i) as? KdlNode)
+                continue
+
+            val savedPos = self.pos
+            val savedLine = self.line
+            let parsedProp = false
+            if nc != 40 and not (nc == 35 and self.peek(1) != 34 and self.peek(1) != 35):
+                val maybeKey = self.tryReadPropKey()
+                if maybeKey != null:
+                    val _valType = self.parseTypeAnnotation()
+                    val propVal = self.parseValue()
+                    if not entrySlashed:
+                        node.setProp(maybeKey, propVal)
+                    parsedProp = true
+                else:
+                    self.pos = savedPos
+                    self.line = savedLine
+
+            if not parsedProp:
+                val _argType = self.parseTypeAnnotation()
+                val argVal = self.parseValue()
+                if not entrySlashed:
+                    node.addArg(argVal)
+
+        return node
+
+    sync fn parseChildrenBlock() -> ArrayList:
+        val kids = ArrayList()
+        while self.pos < self.len:
+            self.skipInterNode()
+            if self.pos >= self.len:
+                break
+            if self.peek(0) == 125:
+                self.advance()
+                break
+            val slashdash = (self.peek(0) == 47 and self.peek(1) == 45)
+            if slashdash:
+                self.advance()
+                self.advance()
+                self.skipWsAndNewlines()
+            val child = self.parseNode()
+            if child != null and not slashdash:
+                kids.add(child)
+        return kids
+
+    sync fn tryReadPropKey() -> String:
+        val key = self.parseStringOrIdent()
+        if key.length() == 0:
+            return null
+        self.skipNodeSpace()
+        if self.peek(0) != 61:
+            return null
+        self.advance()
+        self.skipNodeSpace()
+        return key
+
+    sync fn parseStringOrIdent() -> String:
+        val c = self.peek(0)
+        if c == 34:
+            return self.parseQuotedString()
+        if c == 35:
+            if self.isRawStringStart():
+                return self.parseRawString()
+            return ""
+        return self.parseBareIdent()
+
+    sync fn isRawStringStart() -> bool:
+        let off = 0
+        while self.peek(off) == 35:
+            off = off + 1
+        return off > 0 and self.peek(off) == 34
+
+    sync fn parseRawString() -> String:
+        let hashes = 0
+        while self.peek(0) == 35:
+            self.advance()
+            hashes = hashes + 1
+        val isMulti = (self.peek(0) == 34 and self.peek(1) == 34 and self.peek(2) == 34)
+        if isMulti:
+            self.advance()
+            self.advance()
+            self.advance()
+            if self.peek(0) == 13 and self.peek(1) == 10:
+                self.advance()
+                self.advance()
+            elif self.isNewline(self.peek(0)):
+                self.advance()
+            val sb = StringBuilder()
+            while self.pos < self.len:
+                if self.peek(0) == 34 and self.peek(1) == 34 and self.peek(2) == 34:
+                    let matched = true
+                    for h in 0..hashes:
+                        if self.peek(3 + h) != 35:
+                            matched = false
+                            break
+                    if matched:
+                        self.advance()
+                        self.advance()
+                        self.advance()
+                        for h in 0..hashes:
+                            self.advance()
+                        return dedentMultiline(sb.toString())
+                sb.appendCodePoint(self.advance())
+            return dedentMultiline(sb.toString())
+
+        self.advance()
+        val sb = StringBuilder()
+        while self.pos < self.len:
+            if self.peek(0) == 34:
+                let matched = true
+                for h in 0..hashes:
+                    if self.peek(1 + h) != 35:
+                        matched = false
+                        break
+                if matched:
+                    self.advance()
+                    for h in 0..hashes:
+                        self.advance()
+                    return sb.toString()
+            sb.appendCodePoint(self.advance())
+        return sb.toString()
+
+    sync fn parseQuotedString() -> String:
+        val isMulti = (self.peek(0) == 34 and self.peek(1) == 34 and self.peek(2) == 34)
+        if isMulti:
+            self.advance()
+            self.advance()
+            self.advance()
+            if self.peek(0) == 13 and self.peek(1) == 10:
+                self.advance()
+                self.advance()
+            elif self.isNewline(self.peek(0)):
+                self.advance()
+            val sb = StringBuilder()
+            while self.pos < self.len:
+                if self.peek(0) == 34 and self.peek(1) == 34 and self.peek(2) == 34:
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return dedentMultiline(sb.toString())
+                if self.peek(0) == 92:
+                    self.appendEscape(sb)
+                else:
+                    sb.appendCodePoint(self.advance())
+            return dedentMultiline(sb.toString())
+
+        self.advance()
+        val sb = StringBuilder()
+        while self.pos < self.len:
+            val c = self.peek(0)
+            if c == 34:
+                self.advance()
+                break
+            if c == 92:
+                self.appendEscape(sb)
+            else:
+                sb.appendCodePoint(self.advance())
+        return sb.toString()
+
+    sync fn appendEscape(sb: StringBuilder) -> void:
+        self.advance()
+        val e = self.advance()
+        if e < 0:
+            return
+        when e:
+            110 -> sb.append("\n")
+            114 -> sb.append("\r")
+            116 -> sb.append("\t")
+            115 -> sb.append(" ")
+            98 -> sb.appendCodePoint(8)
+            102 -> sb.appendCodePoint(12)
+            34 -> sb.append("\"")
+            92 -> sb.append("\\")
+            47 -> sb.append("/")
+            117:
+                if self.peek(0) == 123:
+                    self.advance()
+                    val hexSb = StringBuilder()
+                    while self.pos < self.len and self.peek(0) != 125:
+                        hexSb.appendCodePoint(self.advance())
+                    if self.peek(0) == 125:
+                        self.advance()
+                    try:
+                        val cp = Integer.parseInt(hexSb.toString(), 16)
+                        sb.appendCodePoint(cp)
+                    catch _ex:
+                        val _ = 0
+            else:
+                if self.isHorizSpace(e) or self.isNewline(e):
+                    while self.pos < self.len and (self.isHorizSpace(self.peek(0)) or self.isNewline(self.peek(0))):
+                        self.advance()
+                else:
+                    sb.append("\\")
+                    sb.appendCodePoint(e)
+
+    sync fn parseBareIdent() -> String:
+        val start = self.pos
+        while self.pos < self.len and not self.isIdentDisallowed(self.peek(0)):
+            self.advance()
+        return self.src.substring(start, self.pos)
+
+    sync fn parseValue() -> RaisinValue:
+        val c = self.peek(0)
+        if c < 0:
+            return RaisinValue.nullVal()
+        if c == 34:
+            return RaisinValue.ofString(self.parseQuotedString())
+        if c == 35:
+            if self.isRawStringStart():
+                return RaisinValue.ofString(self.parseRawString())
+            self.advance()
+            val kw = self.parseBareIdent()
+            when kw:
+                "true" -> return RaisinValue.ofBool(true)
+                "false" -> return RaisinValue.ofBool(false)
+                "null" -> return RaisinValue.nullVal()
+                "inf" -> return RaisinValue.ofFloat(JFloat.POSITIVE_INFINITY)
+                "-inf" -> return RaisinValue.ofFloat(JFloat.NEGATIVE_INFINITY)
+                "nan" -> return RaisinValue.ofFloat(JFloat.NaN)
+                else -> return RaisinValue.ofString("#" + kw)
+
+        val raw = self.parseBareIdent()
+        if raw.length() == 0:
+            self.advance()
+            return RaisinValue.nullVal()
+
+        val numVal = tryParseKdlNumber(raw)
+        if numVal != null:
+            return numVal
+
+        return RaisinValue.ofString(raw)
+
+    static sync fn dedentMultiline(raw: String) -> String:
+        val lastNl = raw.lastIndexOf("\n")
+        if lastNl < 0:
+            return raw
+        val indent = raw.substring(lastNl + 1)
+        val body = raw.substring(0, lastNl)
+        val indentLen = indent.length()
+        if indentLen == 0:
+            return body
+        val out = StringBuilder()
+        let start = 0
+        val n = body.length()
+        let first = true
+        while start <= n:
+            val nl = body.indexOf("\n", start)
+            val lineEnd = nl >= 0 ? nl : n
+            let lineStr = body.substring(start, lineEnd)
+            if lineStr.startsWith(indent):
+                lineStr = lineStr.substring(indentLen)
+            if not first:
+                out.append("\n")
+            first = false
+            out.append(lineStr)
+            if nl < 0:
+                break
+            start = nl + 1
+        return out.toString()
+
+    static sync fn tryParseKdlNumber(raw: String) -> RaisinValue:
+        val n = raw.length()
+        if n == 0:
+            return null
+        val first = raw.charAt(0) as i32
+        let startIdx = 0
+        let neg = false
+        if first == 45:
+            neg = true
+            startIdx = 1
+        elif first == 43:
+            startIdx = 1
+        if startIdx >= n:
+            return null
+        val d0 = raw.charAt(startIdx) as i32
+        if d0 < 48 or d0 > 57:
+            return null
+
+        val cleanSb = StringBuilder()
+        if neg:
+            cleanSb.append("-")
+        for i in startIdx..n:
+            val code = raw.charAt(i) as i32
+            if code != 95:
+                cleanSb.appendCodePoint(code)
+        val clean = cleanSb.toString()
+
+        val absStr = neg ? clean.substring(1) : clean
+        if absStr.startsWith("0x") or absStr.startsWith("0X"):
+            try:
+                val parsed = Long.parseLong(absStr.substring(2), 16)
+                val signed = neg ? -parsed : parsed
+                return RaisinValue.ofInt(signed as i32)
+            catch _e:
+                return null
+        if absStr.startsWith("0b") or absStr.startsWith("0B"):
+            try:
+                val parsed = Long.parseLong(absStr.substring(2), 2)
+                val signed = neg ? -parsed : parsed
+                return RaisinValue.ofInt(signed as i32)
+            catch _e:
+                return null
+        if absStr.startsWith("0o") or absStr.startsWith("0O"):
+            try:
+                val parsed = Long.parseLong(absStr.substring(2), 8)
+                val signed = neg ? -parsed : parsed
+                return RaisinValue.ofInt(signed as i32)
+            catch _e:
+                return null
+
+        val hasDot = clean.indexOf(".") >= 0 or clean.indexOf("e") >= 0 or clean.indexOf("E") >= 0
+        if hasDot:
+            try:
+                val dv = Double.parseDouble(clean)
+                return RaisinValue.ofFloat(dv as f32)
+            catch _e:
+                return null
+        try:
+            val iv = Long.parseLong(clean)
+            return RaisinValue.ofInt(iv as i32)
+        catch _e:
+            return null
+
+class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
+    rootNodes: ArrayList
+    stateDefaults: HashMap
+    stateOrder: ArrayList
+
+    init():
+        self.rootNodes = ArrayList()
+        self.stateDefaults = HashMap()
+        self.stateOrder = ArrayList()
+
+    @override
+    sync fn initStore(store: RaisinStore) -> void:
+        guard store != null else: return
+        val n = self.stateOrder.size()
+        for i in 0..n:
+            val k = self.stateOrder.get(i) as? String
+            if k != null and not store.has(k):
+                val v = self.stateDefaults.get(k) as? RaisinValue
+                if v != null:
+                    store.set(k, v)
+
+    @override
+    sync fn evaluate(store: RaisinStore) -> RaisinNode:
+        val st = store != null ? store : RaisinStore.create()
+        val locals = HashMap()
+        val built = ArrayList()
+        val structural = ArrayList()
+        val n = self.rootNodes.size()
+        for i in 0..n:
+            val kn = self.rootNodes.get(i) as? KdlNode
+            if kn != null:
+                evalKdlNode(kn, st, locals, built, structural)
+        let root: RaisinNode = null
+        if built.size() == 1:
+            root = built.get(0) as? RaisinNode
+        else:
+            val wrap = RaisinNode(RaisinNode.KIND_VSTACK)
+            val bn = built.size()
+            for i in 0..bn:
+                wrap.add(built.get(i) as? RaisinNode)
+            root = wrap
+        if root != null and structural.size() > 0:
+            val sn = structural.size()
+            for i in 0..sn:
+                root.addStructuralSlot(structural.get(i) as? String)
+        return root
+
+    static sync fn lookupValue(name: String, store: RaisinStore, locals: HashMap) -> RaisinValue:
+        if name == null or name.length() == 0:
+            return RaisinValue.nullVal()
+        if locals != null and locals.containsKey(name):
+            val lv = locals.get(name) as? RaisinValue
+            return lv != null ? lv : RaisinValue.nullVal()
+        val dot = name.indexOf(".")
+        if dot > 0 and locals != null:
+            val rootKey = name.substring(0, dot)
+            if locals.containsKey(rootKey):
+                let cur = locals.get(rootKey) as? RaisinValue
+                let pos = dot + 1
+                while pos <= name.length() and cur != null and not cur.isNull():
+                    val nextDot = name.indexOf(".", pos)
+                    val seg = nextDot >= 0 ? name.substring(pos, nextDot) : name.substring(pos)
+                    cur = cur.getField(seg)
+                    if nextDot < 0:
+                        break
+                    pos = nextDot + 1
+                return cur != null ? cur : RaisinValue.nullVal()
+        return store != null ? store.get(name) : RaisinValue.nullVal()
+
+    static sync fn interpolate(raw: String, store: RaisinStore, locals: HashMap = null) -> String:
+        if raw == null or raw.length() == 0:
+            return ""
+        if raw.indexOf("${") < 0 and raw.indexOf("\\(") < 0:
+            return raw
+        val sb = StringBuilder()
+        let i = 0
+        val n = raw.length()
+        while i < n:
+            val ci = raw.charAt(i) as i32
+            if i + 1 < n and ci == 36 and (raw.charAt(i + 1) as i32) == 123:
+                val close = raw.indexOf("}", i + 2)
+                if close > i + 2:
+                    val expr = raw.substring(i + 2, close).trim()
+                    val v = lookupValue(expr, store, locals)
+                    sb.append(v != null ? v.asText() : "")
+                    i = close + 1
+                    continue
+            if i + 1 < n and ci == 92 and (raw.charAt(i + 1) as i32) == 40:
+                val close = raw.indexOf(")", i + 2)
+                if close > i + 2:
+                    val expr = raw.substring(i + 2, close).trim()
+                    val v = lookupValue(expr, store, locals)
+                    sb.append(v != null ? v.asText() : "")
+                    i = close + 1
+                    continue
+            sb.appendCodePoint(ci)
+            i = i + 1
+        return sb.toString()
+
+    static sync fn resolveDynamicValue(v: RaisinValue, store: RaisinStore, locals: HashMap = null) -> RaisinValue:
+        if v == null:
+            return null
+        if v.kind == RaisinValue.KIND_STRING:
+            val s = v.strVal
+            if s.startsWith("@"):
+                val slotVal = lookupValue(s.substring(1), store, locals)
+                return (slotVal != null and not slotVal.isNull()) ? slotVal : v
+            return RaisinValue.ofString(interpolate(s, store, locals))
+        return v
+
+    static sync fn propDynValue(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap) -> RaisinValue:
+        val raw = kn.getProp(key)
+        if raw == null:
+            return null
+        return resolveDynamicValue(raw, store, locals)
+
+    static sync fn propDynStr(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: String = "") -> String:
+        val v = propDynValue(kn, key, store, locals)
+        return (v != null and not v.isNull()) ? v.asText() : fallback
+
+    static sync fn propDynFloat(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: f32) -> f32:
+        val v = propDynValue(kn, key, store, locals)
+        if v == null or v.isNull():
+            return fallback
+        if v.kind == RaisinValue.KIND_STRING:
+            return parseMetricDp(v.strVal, fallback)
+        return v.asFloat(fallback)
+
+    static sync fn propDynInt(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: i32) -> i32:
+        val v = propDynValue(kn, key, store, locals)
+        return (v != null and not v.isNull()) ? v.asInt(fallback) : fallback
+
+    static sync fn resolveBoolProp(kn: KdlNode, key: String, store: RaisinStore, fallback: bool, locals: HashMap = null) -> bool:
+        val p = kn.getProp(key)
+        if p == null:
+            return fallback
+        if p.kind == RaisinValue.KIND_BOOL:
+            return p.boolVal
+        val dv = resolveDynamicValue(p, store, locals)
+        if dv == null or dv.isNull():
+            return fallback
+        if dv.kind == RaisinValue.KIND_STRING and dv.strVal.startsWith("@"):
+            return false
+        return dv.asBool(fallback)
+
+    static sync fn statusBarDp() -> f32:
+        return RaisinMetrics.statusBarDp()
+
+    static sync fn navBarDp() -> f32:
+        return RaisinMetrics.navBarDp()
+
+    static sync fn parseMetricDp(raw: String, fallback: f32) -> f32:
+        if raw == null or raw.length() == 0:
+            return fallback
+        val s = raw.trim()
+        let base = 0.0f
+        let rest = s
+        if s.startsWith("sb"):
+            base = statusBarDp()
+            rest = s.substring(2).trim()
+            if rest.length() == 0:
+                return base
+        elif s.startsWith("nav"):
+            base = navBarDp()
+            rest = s.substring(3).trim()
+            if rest.length() == 0:
+                return base
+        try:
+            val delta = Double.parseDouble(rest) as f32
+            return base + delta
+        catch _e:
+            return fallback
+
+    static sync fn _recordStructural(slotName: String, locals: HashMap, structural: ArrayList) -> void:
+        guard structural != null and slotName != null and slotName.length() > 0 else: return
+        val dot = slotName.indexOf(".")
+        val rootKey = dot > 0 ? slotName.substring(0, dot) : slotName
+        if locals != null and locals.containsKey(rootKey):
+            return
+        if not structural.contains(rootKey):
+            structural.add(rootKey)
+
+    static sync fn evalKdlNode(kn: KdlNode, store: RaisinStore, locals: HashMap, out: ArrayList, structural: ArrayList = null) -> void:
+        val tag = kn.name.toLowerCase()
+        if tag == "state":
+            return
+
+        if tag == "each" or tag == "for":
+            val listArg = kn.argAt(0)
+            val listKey = listArg != null ? listArg.asText() : kn.propStr("list", "")
+            _recordStructural(listKey, locals, structural)
+            val alias = kn.propStr("as", "item")
+            val listVal = lookupValue(listKey, store, locals)
+            val items = listVal != null ? listVal.asList() : null
+            if items != null and items.size() > 0:
+                val hadAlias = locals.containsKey(alias)
+                val prevAlias = hadAlias ? (locals.get(alias) as? RaisinValue) : null
+                val hadIdx = locals.containsKey("index")
+                val prevIdx = hadIdx ? (locals.get("index") as? RaisinValue) : null
+                val count = items.size()
+                val cn = kn.children.size()
+                for idx in 0..count:
+                    val itemVal = items.get(idx) as? RaisinValue
+                    locals.put(alias, itemVal != null ? itemVal : RaisinValue.nullVal())
+                    locals.put("index", RaisinValue.ofInt(idx))
+                    for ci in 0..cn:
+                        evalKdlNode(kn.children.get(ci) as? KdlNode, store, locals, out, structural)
+                if hadAlias:
+                    locals.put(alias, prevAlias)
+                else:
+                    locals.remove(alias)
+                if hadIdx:
+                    locals.put("index", prevIdx)
+                else:
+                    locals.remove("index")
+            return
+
+        if tag == "if" or tag == "when" or tag == "unless":
+            val slotArg = kn.argAt(0)
+            val slotName = slotArg != null ? slotArg.asText() : kn.propStr("slot", "")
+            _recordStructural(slotName, locals, structural)
+            val curVal = lookupValue(slotName, store, locals)
+            let cond = false
+            val eqProp = propDynValue(kn, "eq", store, locals)
+            val neqProp = propDynValue(kn, "neq", store, locals)
+            val gtProp = propDynValue(kn, "gt", store, locals)
+            val ltProp = propDynValue(kn, "lt", store, locals)
+            val gteProp = propDynValue(kn, "gte", store, locals)
+            val lteProp = propDynValue(kn, "lte", store, locals)
+            if eqProp != null:
+                cond = curVal != null and curVal.deepEquals(eqProp)
+            elif neqProp != null:
+                cond = curVal == null or not curVal.deepEquals(neqProp)
+            elif gtProp != null:
+                cond = curVal != null and curVal.asDouble(0.0) > gtProp.asDouble(0.0)
+            elif ltProp != null:
+                cond = curVal != null and curVal.asDouble(0.0) < ltProp.asDouble(0.0)
+            elif gteProp != null:
+                cond = curVal != null and curVal.asDouble(0.0) >= gteProp.asDouble(0.0)
+            elif lteProp != null:
+                cond = curVal != null and curVal.asDouble(0.0) <= lteProp.asDouble(0.0)
+            else:
+                cond = curVal != null and curVal.isTruthy()
+            if tag == "unless" or kn.propBool("not", false):
+                cond = not cond
+            if cond:
+                val cn = kn.children.size()
+                for i in 0..cn:
+                    evalKdlNode(kn.children.get(i) as? KdlNode, store, locals, out, structural)
+            return
+
+        val node = buildRaisinNodeFromKdl(kn, tag, store, locals, structural)
+        if node != null:
+            out.add(node)
+
+    static sync fn buildRaisinNodeFromKdl(kn: KdlNode, tag: String, store: RaisinStore, locals: HashMap, structural: ArrayList = null) -> RaisinNode:
+        if tag == "section":
+            val a0 = resolveDynamicValue(kn.argAt(0), store, locals)
+            val s0 = a0 != null ? a0.asText() : ""
+            val node = RaisinNode(RaisinNode.KIND_VSTACK)
+            node.spacing(0.0f).fillWidth()
+            val headerText = s0.length() > 0 ? s0 : propDynStr(kn, "header", store, locals, "")
+            val footerText = propDynStr(kn, "footer", store, locals, "")
+            if headerText.length() > 0:
+                val hdr = RaisinNode(RaisinNode.KIND_TG_HEADER)
+                hdr.text = headerText
+                node.add(hdr)
+            val card = RaisinNode(RaisinNode.KIND_VSTACK)
+            card.spacing(0.0f).background("card").sectionCorners().clip(true).fillWidth()
+            val cn = kn.children.size()
+            val kidOut = ArrayList()
+            for i in 0..cn:
+                evalKdlNode(kn.children.get(i) as? KdlNode, store, locals, kidOut, structural)
+            for i in 0..kidOut.size():
+                card.add(kidOut.get(i) as? RaisinNode)
+            node.add(card)
+            if footerText.length() > 0:
+                val ftr = RaisinNode(RaisinNode.KIND_TG_FOOTER)
+                ftr.text = footerText
+                node.add(ftr)
+            applyKdlCommonStyle(node, kn, store, locals)
+            return node
+
+        if store != null:
+            store.beginTrackReads()
+        val node = buildRaisinNodeShallow(kn, tag, store, locals)
+        let deps: ArrayList = null
+        if store != null:
+            deps = store.endTrackReads()
+        if node != null and deps != null and deps.size() > 0:
+            node.depSlots = deps
+            val localsSnap = (locals != null and locals.size() > 0) ? HashMap(locals) : null
+            node.nodePatcher = _KdlSingleNodePatcher(kn, tag, localsSnap)
+
+        val cn = kn.children.size()
+        if node != null and cn > 0:
+            val kidOut = ArrayList()
+            for i in 0..cn:
+                evalKdlNode(kn.children.get(i) as? KdlNode, store, locals, kidOut, structural)
+            for i in 0..kidOut.size():
+                node.add(kidOut.get(i) as? RaisinNode)
+
+        return node
+
+    static sync fn buildRaisinNodeShallow(kn: KdlNode, tag: String, store: RaisinStore, locals: HashMap) -> RaisinNode:
+        val a0 = resolveDynamicValue(kn.argAt(0), store, locals)
+        val a1 = resolveDynamicValue(kn.argAt(1), store, locals)
+        val s0 = a0 != null ? a0.asText() : ""
+        val s1 = a1 != null ? a1.asText() : ""
+
+        let node: RaisinNode = null
+        when tag:
+            "vstack", "column":
+                node = RaisinNode(RaisinNode.KIND_VSTACK)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 8.0f))
+            "hstack", "row":
+                node = RaisinNode(RaisinNode.KIND_HSTACK)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 8.0f))
+            "zstack", "box":
+                node = RaisinNode(RaisinNode.KIND_ZSTACK)
+            "scroll", "scrollview":
+                node = RaisinNode(RaisinNode.KIND_SCROLL)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 12.0f))
+            "hscroll":
+                node = RaisinNode(RaisinNode.KIND_HSCROLL)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 8.0f))
+            "grid":
+                node = RaisinNode(RaisinNode.KIND_GRID)
+                node.columns = propDynInt(kn, "columns", store, locals, 2)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 8.0f))
+            "card":
+                node = RaisinNode(RaisinNode.KIND_VSTACK)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 0.0f)).background("card").sectionCorners().clip(true).fillWidth()
+            "glass-card", "glasscard":
+                node = RaisinNode(RaisinNode.KIND_VSTACK)
+                val rad = propDynFloat(kn, "radius", store, locals, 20.0f)
+                val preset = propDynStr(kn, "preset", store, locals, "sheet")
+                val gPad = propDynFloat(kn, "glassPadding", store, locals, (preset == "neutral" or preset == "neutralActive") ? 0.0f : 6.0f)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 10.0f)).padding(propDynFloat(kn, "padding", store, locals, 16.0f)).glass(rad, preset, gPad, true)
+                if not kn.hasProp("fillWidth") and not kn.hasProp("width"):
+                    node.fillWidth()
+            "glass-pill", "glasspill":
+                node = RaisinNode(RaisinNode.KIND_HSTACK)
+                val rad = propDynFloat(kn, "radius", store, locals, 999.0f)
+                val preset = propDynStr(kn, "preset", store, locals, "pill")
+                val gPad = propDynFloat(kn, "glassPadding", store, locals, (preset == "neutral" or preset == "neutralActive") ? 0.0f : 6.0f)
+                node.spacing(propDynFloat(kn, "spacing", store, locals, 10.0f)).alignCenter().paddingEdges(14.0f, 10.0f, 14.0f, 10.0f).glass(rad, preset, gPad, true).pressScale(0.97f)
+            "text":
+                node = RaisinNode(RaisinNode.KIND_TEXT)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "text", store, locals, "")
+            "animated-text", "animatedtext":
+                node = RaisinNode(RaisinNode.KIND_ANIMATED_TEXT)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "text", store, locals, "")
+            "image", "icon":
+                node = RaisinNode(RaisinNode.KIND_IMAGE)
+                val bmpP = kn.getProp("bitmap")
+                if bmpP != null:
+                    val bv = resolveDynamicValue(bmpP, store, locals)
+                    if bv != null and bv.kind == RaisinValue.KIND_OBJECT:
+                        node.bitmapObj = bv.objVal
+                val iconV = propDynValue(kn, "icon", store, locals)
+                if iconV != null:
+                    if iconV.kind == RaisinValue.KIND_INT:
+                        node.iconRes = iconV.asInt(0)
+                    else:
+                        node.iconName = iconV.asText()
+                elif s0.length() > 0:
+                    node.iconName = s0
+                val sz = propDynFloat(kn, "size", store, locals, -1.0f)
+                if sz > 0.0f:
+                    node.frame(sz, sz)
+            "rect":
+                node = RaisinNode(RaisinNode.KIND_RECT)
+            "circle":
+                node = RaisinNode(RaisinNode.KIND_CIRCLE)
+                val sz = propDynFloat(kn, "size", store, locals, 32.0f)
+                node.frame(sz, sz)
+            "header-fade", "headerfade":
+                node = RaisinNode(RaisinNode.KIND_HEADER_FADE)
+                node.slotViewName = s0.length() > 0 ? s0 : propDynStr(kn, "target", store, locals, "mainScroll")
+                node.intVal = propDynInt(kn, "overlayAlpha", store, locals, 52)
+                node.fillWidth()
+                node.style.heightDp = propDynFloat(kn, "height", store, locals, statusBarDp() + 94.0f)
+            "header", "tg-header", "tgheader":
+                node = RaisinNode(RaisinNode.KIND_TG_HEADER)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "text", store, locals, "")
+            "gray-section", "graysection":
+                node = RaisinNode(RaisinNode.KIND_GRAY_SECTION)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "text", store, locals, "")
+                node.subtext = propDynStr(kn, "right", store, locals, "")
+            "tg-footer", "tgfooter", "footer":
+                node = RaisinNode(RaisinNode.KIND_TG_FOOTER)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "text", store, locals, "")
+                node.checked = kn.propBool("flatShadow", false)
+            "tg-shadow", "tgshadow", "shadow":
+                node = RaisinNode(RaisinNode.KIND_TG_SHADOW)
+                node.style.heightDp = propDynFloat(kn, "height", store, locals, 12.0f)
+            "slot", "custom-view", "native-view":
+                node = RaisinNode(RaisinNode.KIND_CUSTOM_VIEW)
+                val slotKey = s0.length() > 0 ? s0 : propDynStr(kn, "name", store, locals, "")
+                node.slotViewName = slotKey
+                node.fillWidth()
+            "divider":
+                node = RaisinNode(RaisinNode.KIND_DIVIDER)
+            "divider-cell", "dividercell":
+                node = RaisinNode(RaisinNode.KIND_DIVIDER_CELL)
+            "spacer":
+                node = RaisinNode(RaisinNode.KIND_SPACER)
+                node.grow(propDynFloat(kn, "grow", store, locals, 1.0f))
+            "avatar":
+                node = RaisinNode(RaisinNode.KIND_AVATAR)
+                node.avatarTitle = s0.length() > 0 ? s0 : "TG"
+                node.avatarId = propDynInt(kn, "uid", store, locals, 0) as i64
+                val sz = propDynFloat(kn, "size", store, locals, 44.0f)
+                node.frame(sz, sz)
+            "button":
+                node = RaisinNode(RaisinNode.KIND_BUTTON)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "title", store, locals, "")
+                node.filled = kn.propBool("filled", true)
+                node.destructive = kn.propBool("destructive", false)
+                node.loading = resolveBoolProp(kn, "loading", store, false, locals)
+                val badgeV = propDynValue(kn, "badge", store, locals)
+                if badgeV != null:
+                    node.badge(badgeV.asInt(0))
+                node.fillWidth()
+            "tg-row", "tgrow":
+                node = RaisinNode(RaisinNode.KIND_TG_ROW)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "title", store, locals, "")
+                node.subtext = s1.length() > 0 ? s1 : propDynStr(kn, "value", store, locals, "")
+                node.divider = kn.propBool("divider", true)
+                node.destructive = kn.propBool("destructive", false)
+                node.iconRes = kn.propInt("icon", 0)
+            "tg-switch", "tg-switch-row", "tgswitchrow":
+                node = RaisinNode(RaisinNode.KIND_TG_SWITCH_ROW)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "title", store, locals, "")
+                node.subtext = propDynStr(kn, "subtext", store, locals, "")
+                node.divider = kn.propBool("divider", true)
+                val bindSlot = kn.propStr("bind", "")
+                if bindSlot.length() > 0:
+                    node.bind(bindSlot)
+                    node.checked = store.getBool(bindSlot, kn.propBool("checked", false))
+                else:
+                    node.checked = resolveBoolProp(kn, "checked", store, false, locals)
+            "tg-setting", "tg-setting-row", "tgsettingrow":
+                node = RaisinNode(RaisinNode.KIND_TG_SETTING_ROW)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "title", store, locals, "")
+                node.subtext = s1.length() > 0 ? s1 : propDynStr(kn, "value", store, locals, "")
+                node.divider = kn.propBool("divider", true)
+                node.destructive = kn.propBool("destructive", false)
+            "setting-cell", "settingcell":
+                node = RaisinNode(RaisinNode.KIND_TG_ICON_SETTING)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "title", store, locals, "")
+                node.subtext = s1.length() > 0 ? s1 : propDynStr(kn, "value", store, locals, "")
+                node.iconRes = kn.propInt("icon", 0)
+                node.iconColor = kn.propInt("colorTop", 0xFF1CA5ED as i32)
+                node.intVal = kn.propInt("colorBottom", node.iconColor)
+            "header-settings", "headersettings":
+                node = RaisinNode(RaisinNode.KIND_TG_BANNER)
+                node.text = s0.length() > 0 ? s0 : propDynStr(kn, "title", store, locals, "exteraGram")
+                node.subtext = s1.length() > 0 ? s1 : propDynStr(kn, "subtitle", store, locals, "")
+            "text-field", "textfield", "input":
+                node = RaisinNode(RaisinNode.KIND_TEXT_FIELD)
+                node.style.plainInput = (tag == "input" or propDynStr(kn, "variant", store, locals, "") == "plain")
+                node.placeholder = s0.length() > 0 ? s0 : propDynStr(kn, "placeholder", store, locals, "")
+                val bindSlot = kn.propStr("bind", "")
+                if bindSlot.length() > 0:
+                    node.bind(bindSlot)
+                    node.text = store.getString(bindSlot, "")
+                else:
+                    node.text = propDynStr(kn, "text", store, locals, "")
+                val onChange = propDynStr(kn, "onChange", store, locals, "")
+                if onChange.length() > 0:
+                    node.onChangeEmit(onChange, propDynStr(kn, "payload", store, locals, ""))
+                if not node.style.plainInput:
+                    node.fillWidth()
+            "slider":
+                node = RaisinNode(RaisinNode.KIND_SLIDER)
+                node.minVal = propDynFloat(kn, "min", store, locals, 0.0f)
+                node.maxVal = propDynFloat(kn, "max", store, locals, 100.0f)
+                val bindSlot = kn.propStr("bind", "")
+                if bindSlot.length() > 0:
+                    node.bind(bindSlot)
+                    node.floatVal = store.getFloat(bindSlot, node.minVal)
+                else:
+                    node.floatVal = propDynFloat(kn, "value", store, locals, node.minVal)
+                node.fillWidth()
+            "progress":
+                node = RaisinNode(RaisinNode.KIND_PROGRESS)
+                val bindSlot = kn.propStr("bind", "")
+                if bindSlot.length() > 0:
+                    node.floatVal = store.getFloat(bindSlot, 0.5f)
+                else:
+                    node.floatVal = propDynFloat(kn, "value", store, locals, 0.5f)
+                node.wavyProgress = resolveBoolProp(kn, "wavy", store, true, locals)
+                node.fillWidth()
+            "wavy-seekbar", "player-seekbar", "wavyseekbar":
+                node = RaisinNode(RaisinNode.KIND_WAVY_SEEKBAR)
+                node.minVal = propDynFloat(kn, "min", store, locals, 0.0f)
+                node.maxVal = propDynFloat(kn, "max", store, locals, 1.0f)
+                val bindSlot = kn.propStr("bind", "")
+                if bindSlot.length() > 0:
+                    node.bind(bindSlot)
+                    node.floatVal = store.getFloat(bindSlot, 0.5f)
+                else:
+                    node.floatVal = propDynFloat(kn, "value", store, locals, 0.5f)
+                node.checked = resolveBoolProp(kn, "playing", store, true, locals)
+                node.intVal = kn.propBool("compact", false) ? 1 : 0
+                node.fillWidth()
+            "spinner":
+                node = RaisinNode(RaisinNode.KIND_SPINNER)
+                node.wavyProgress = resolveBoolProp(kn, "wavy", store, false, locals)
+                val sz = propDynFloat(kn, "size", store, locals, 32.0f)
+                node.frame(sz, sz)
+            "tabs", "segments":
+                node = RaisinNode(RaisinNode.KIND_SEGMENTS)
+                val opts = ArrayList()
+                val an = kn.args.size()
+                for i in 0..an:
+                    val av = resolveDynamicValue(kn.argAt(i), store, locals)
+                    if av != null:
+                        opts.add(av.asText())
+                node.options = opts
+                val bindSlot = kn.propStr("bind", "")
+                if bindSlot.length() > 0:
+                    node.bind(bindSlot)
+                    node.intVal = store.getInt(bindSlot, 0)
+                else:
+                    node.intVal = propDynInt(kn, "selected", store, locals, 0)
+            else:
+                node = RaisinNode(RaisinNode.KIND_VSTACK)
+
+        applyKdlCommonStyle(node, kn, store, locals)
+        return node
+
+    static sync fn parseGravitySpec(spec: String) -> i32:
+        if spec == null or spec.length() == 0:
+            return 0
+        let g = 0
+        let start = 0
+        val n = spec.length()
+        while start <= n:
+            val bar = spec.indexOf("|", start)
+            val end = bar >= 0 ? bar : n
+            val tok = spec.substring(start, end).trim().toLowerCase()
+            when tok:
+                "center" -> g = (g | Gravity.CENTER)
+                "center_vertical", "centervertical", "cv" -> g = (g | Gravity.CENTER_VERTICAL)
+                "center_horizontal", "centerhorizontal", "ch" -> g = (g | Gravity.CENTER_HORIZONTAL)
+                "left", "start" -> g = (g | Gravity.LEFT)
+                "right", "end" -> g = (g | Gravity.RIGHT)
+                "top" -> g = (g | Gravity.TOP)
+                "bottom" -> g = (g | Gravity.BOTTOM)
+                else -> val _ = 0
+            if bar < 0:
+                break
+            start = bar + 1
+        return g
+
+    static sync fn applyKdlCommonStyle(node: RaisinNode, kn: KdlNode, store: RaisinStore, locals: HashMap) -> void:
+        val id = propDynStr(kn, "id", store, locals, "")
+        if id.length() > 0:
+            node.id(id)
+        val key = propDynStr(kn, "key", store, locals, "")
+        if key.length() > 0:
+            node.key(key)
+        val font = propDynStr(kn, "font", store, locals, "")
+        if font.length() > 0:
+            node.font(font)
+        if kn.hasProp("bold") and resolveBoolProp(kn, "bold", store, false, locals):
+            node.style.fontWeight = "bold"
+        val weight = propDynStr(kn, "weight", store, locals, "")
+        if weight.length() > 0:
+            node.style.fontWeight = weight
+        val sz = propDynFloat(kn, "size", store, locals, 0.0f)
+        if sz > 0.0f and (node.kind == RaisinNode.KIND_TEXT or node.kind == RaisinNode.KIND_ANIMATED_TEXT or node.kind == RaisinNode.KIND_TEXT_FIELD):
+            node.style.fontSizeDp = sz
+        val lines = propDynInt(kn, "lines", store, locals, 0)
+        if lines > 0:
+            node.style.lineLimit = lines
+        val hColor = propDynStr(kn, "hintColor", store, locals, "")
+        if hColor.length() > 0:
+            node.style.hintColor = hColor
+        val sRad = propDynFloat(kn, "shadowRadius", store, locals, 0.0f)
+        if sRad > 0.0f:
+            node.style.textShadowRadiusDp = sRad
+            node.style.textShadowDyDp = propDynFloat(kn, "shadowDy", store, locals, 2.0f)
+            node.style.textShadowColor = propDynStr(kn, "shadowColor", store, locals, "#55000000")
+        val scType = propDynStr(kn, "scaleType", store, locals, "")
+        if scType.length() > 0:
+            node.style.scaleType = scType
+        val color = propDynStr(kn, "color", store, locals, "")
+        if color.length() > 0:
+            node.color(color)
+        val tint = propDynStr(kn, "tint", store, locals, "")
+        if tint.length() > 0:
+            node.tint(tint)
+        val bg = kn.hasProp("background") ? propDynStr(kn, "background", store, locals, "") : propDynStr(kn, "bg", store, locals, "")
+        if bg.length() > 0:
+            node.background(bg)
+        val grad = propDynStr(kn, "gradient", store, locals, "")
+        if grad.length() > 0:
+            node.style.bgGradient = grad
+            node.style.bgGradientDir = propDynStr(kn, "gradientDir", store, locals, "tb")
+        val brd = propDynStr(kn, "border", store, locals, "")
+        if brd.length() > 0:
+            node.style.borderToken = brd
+            node.style.borderWidthDp = propDynFloat(kn, "borderWidth", store, locals, 1.0f)
+
+        if kn.hasProp("padding"):
+            node.padding(propDynFloat(kn, "padding", store, locals, 0.0f))
+        if kn.hasProp("paddingH"):
+            val ph = propDynFloat(kn, "paddingH", store, locals, 0.0f)
+            node.style.padL = ph
+            node.style.padR = ph
+        if kn.hasProp("paddingV"):
+            val pv = propDynFloat(kn, "paddingV", store, locals, 0.0f)
+            node.style.padT = pv
+            node.style.padB = pv
+        if kn.hasProp("padL"):
+            node.style.padL = propDynFloat(kn, "padL", store, locals, 0.0f)
+        if kn.hasProp("padT"):
+            node.style.padT = propDynFloat(kn, "padT", store, locals, 0.0f)
+        if kn.hasProp("padR"):
+            node.style.padR = propDynFloat(kn, "padR", store, locals, 0.0f)
+        if kn.hasProp("padB"):
+            node.style.padB = propDynFloat(kn, "padB", store, locals, 0.0f)
+
+        if kn.hasProp("margin"):
+            node.margin(propDynFloat(kn, "margin", store, locals, 0.0f))
+        if kn.hasProp("marginH"):
+            val mh = propDynFloat(kn, "marginH", store, locals, 0.0f)
+            node.style.marL = mh
+            node.style.marR = mh
+        if kn.hasProp("marginV"):
+            val mv = propDynFloat(kn, "marginV", store, locals, 0.0f)
+            node.style.marT = mv
+            node.style.marB = mv
+        if kn.hasProp("marL"):
+            node.style.marL = propDynFloat(kn, "marL", store, locals, 0.0f)
+        if kn.hasProp("marT"):
+            node.style.marT = propDynFloat(kn, "marT", store, locals, 0.0f)
+        if kn.hasProp("marR"):
+            node.style.marR = propDynFloat(kn, "marR", store, locals, 0.0f)
+        if kn.hasProp("marB"):
+            node.style.marB = propDynFloat(kn, "marB", store, locals, 0.0f)
+
+        if kn.hasProp("radius") and not node.style.glassEnabled:
+            node.cornerRadius(propDynFloat(kn, "radius", store, locals, 0.0f))
+        if kn.hasProp("clip"):
+            node.clip(resolveBoolProp(kn, "clip", store, false, locals))
+        if kn.hasProp("clipToPadding"):
+            node.style.hasClipToPadding = true
+            node.style.clipToPadding = resolveBoolProp(kn, "clipToPadding", store, true, locals)
+
+        if kn.hasProp("width"):
+            node.style.widthDp = propDynFloat(kn, "width", store, locals, -2.0f)
+        if kn.hasProp("height"):
+            node.style.heightDp = propDynFloat(kn, "height", store, locals, -2.0f)
+        if resolveBoolProp(kn, "fillWidth", store, false, locals):
+            node.fillWidth()
+        if resolveBoolProp(kn, "fillHeight", store, false, locals):
+            node.fillHeight()
+        if kn.hasProp("grow"):
+            node.grow(propDynFloat(kn, "grow", store, locals, 1.0f))
+
+        val grav = propDynStr(kn, "gravity", store, locals, "")
+        if grav.length() > 0:
+            node.style.gravity = parseGravitySpec(grav)
+        val lgrav = propDynStr(kn, "layoutGravity", store, locals, "")
+        if lgrav.length() > 0:
+            node.style.layoutGravity = parseGravitySpec(lgrav)
+        val align = propDynStr(kn, "align", store, locals, "")
+        if align == "center":
+            node.alignCenter()
+        elif align == "end" or align == "right":
+            node.alignTrailing()
+        elif align == "start" or align == "left":
+            node.alignLeading()
+        val alignSelf = propDynStr(kn, "alignSelf", store, locals, "")
+        if alignSelf == "center":
+            node.style.alignSelf = RaisinStyle.ALIGN_CENTER
+        elif alignSelf == "end" or alignSelf == "right":
+            node.style.alignSelf = RaisinStyle.ALIGN_END
+        elif alignSelf == "start" or alignSelf == "left":
+            node.style.alignSelf = RaisinStyle.ALIGN_START
+
+        val textAlign = propDynStr(kn, "textAlign", store, locals, "")
+        if textAlign == "center":
+            node.textAlignCenter()
+        elif textAlign == "end" or textAlign == "right":
+            node.textAlignEnd()
+
+        if kn.hasProp("opacity"):
+            node.style.opacity = propDynFloat(kn, "opacity", store, locals, 1.0f)
+        if kn.hasProp("pressScale"):
+            node.style.pressScale = propDynFloat(kn, "pressScale", store, locals, 0.0f)
+        if kn.hasProp("clickable"):
+            node.style.clickable = resolveBoolProp(kn, "clickable", store, false, locals)
+        if kn.hasProp("hidden") and resolveBoolProp(kn, "hidden", store, false, locals):
+            node.hidden(true)
+        elif kn.hasProp("visible") and not resolveBoolProp(kn, "visible", store, true, locals):
+            node.hidden(true)
+
+        val trans = propDynStr(kn, "transition", store, locals, "")
+        if trans.length() > 0:
+            node.transition(trans)
+        val sp = propDynStr(kn, "spring", store, locals, "")
+        if sp.length() > 0:
+            node.style.springPreset = sp
+        val stag = propDynInt(kn, "stagger", store, locals, 0)
+        if stag > 0:
+            node.stagger(stag)
+        val animDur = propDynInt(kn, "animDuration", store, locals, 0)
+        if animDur > 0:
+            node.style.animDurationMs = animDur
+
+        val onTap = propDynStr(kn, "onTap", store, locals, propDynStr(kn, "emit", store, locals, ""))
+        if onTap.length() > 0:
+            if onTap.startsWith("inc:"):
+                node.onTapAction = RaisinAction.increment(onTap.substring(4), 1)
+            elif onTap.startsWith("toggle:"):
+                node.onTapAction = RaisinAction.toggle(onTap.substring(7))
+            else:
+                node.onTapEmit(onTap, propDynStr(kn, "payload", store, locals, ""))
+
+object RaisinKdl:
+    static sync fn parse(source: String) -> ArrayList:
+        val t0 = RaisinDebug.profNowNs()
+        val parser = KdlParser(source)
+        val nodes = parser.parseDocument()
+        val dt = RaisinDebug.profNowNs() - t0
+        RaisinDebug.profRecordKdlParse(dt)
+        if parser.errors.size() > 0:
+            RaisinDebug.w("RaisinKdl", f"KDL 2.0 parsed with {parser.errors.size()} warning(s): {parser.errors.get(0)}")
+        elif RaisinDebug.enabled:
+            RaisinDebug.d("RaisinKdl", f"Parsed KDL 2.0 ({nodes.size()} top-level node(s)) in {RaisinDebug.profFormatUs(dt)}")
+        return nodes
+
+    static sync fn compile(source: String) -> KdlCompiledDocument:
+        val t0 = RaisinDebug.profNowNs()
+        val parser = KdlParser(source)
+        val nodes = parser.parseDocument()
+        val doc = KdlCompiledDocument()
+        val n = nodes.size()
+        for i in 0..n:
+            val kn = nodes.get(i) as? KdlNode
+            if kn == null:
+                continue
+            val tag = kn.name.toLowerCase()
+            if tag == "state":
+                if kn.args.size() >= 2:
+                    val k0 = kn.argAt(0)
+                    val v0 = kn.argAt(1)
+                    if k0 != null:
+                        val sk = k0.asText()
+                        if not doc.stateDefaults.containsKey(sk):
+                            doc.stateOrder.add(sk)
+                        doc.stateDefaults.put(sk, v0 != null ? v0 : RaisinValue.nullVal())
+                val pn = kn.propOrder.size()
+                for pi in 0..pn:
+                    val pk = kn.propOrder.get(pi) as? String
+                    if pk != null:
+                        if not doc.stateDefaults.containsKey(pk):
+                            doc.stateOrder.add(pk)
+                        doc.stateDefaults.put(pk, kn.getProp(pk))
+                val cn = kn.children.size()
+                for ci in 0..cn:
+                    val ck = kn.children.get(ci) as? KdlNode
+                    if ck != null and ck.args.size() >= 1:
+                        if not doc.stateDefaults.containsKey(ck.name):
+                            doc.stateOrder.add(ck.name)
+                        doc.stateDefaults.put(ck.name, ck.argAt(0))
+            else:
+                doc.rootNodes.add(kn)
+        val dt = RaisinDebug.profNowNs() - t0
+        RaisinDebug.profRecordKdlParse(dt)
+        if RaisinDebug.enabled:
+            RaisinDebug.d("RaisinKdl", f"Compiled KDL 2.0 doc ({doc.stateOrder.size()} state slots, {doc.rootNodes.size()} root nodes) in {RaisinDebug.profFormatUs(dt)}")
+        return doc
+
+test "raisin kdl 2.0 parser and compiler":
+    val kdl = "state {\n  count 5\n  enabled #true\n  title #\"KDL 2.0 Raw\"#\n}\n/- commented-out-node \"skip\"\nscroll spacing=12 padding=16 {\n  text \"Counter: ${count}\" font=title color=accent\n  tg-switch \"Liquid Glass\" bind=enabled divider=#true\n  if \"enabled\" {\n    tg-footer \"Branch active\"\n  }\n}\n"
+    val doc = RaisinKdl.compile(kdl)
+    assert doc != null
+    val st = RaisinStore.create()
+    doc.initStore(st)
+    assert st.getInt("count", 0) == 5
+    assert st.getBool("enabled", false) == true
+    assert st.getString("title", "") == "KDL 2.0 Raw"
+    val tree = doc.evaluate(st)
+    assert tree != null
+    assert tree.kind == RaisinNode.KIND_SCROLL
+    assert tree.childCount() == 3
+
+test "raisin kdl each loop and gradient rect":
+    val kdl = "vstack {\n  each \"items\" as=\"it\" {\n    hstack key=\"row-${index}\" {\n      text \"${it.label}\" bold=@it.hot color=\"#FFFFFFFF\"\n      rect gradient=\"#38BDF8,#FB923C\" gradientDir=\"lr\" height=6 grow=@it.weight\n    }\n  }\n}\n"
+    val doc = RaisinKdl.compile(kdl)
+    assert doc != null
+    assert doc.rootNodes.size() == 1

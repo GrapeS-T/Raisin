@@ -1,0 +1,9 @@
+package "grapes-t/raisin-telegram" version="0.4.0" {
+    sources "src"
+    stubs "../../../stubs/exteragram.mstub"
+    abi ".mstub/abi.kdl"
+    exports "org.grapesnt.raisin"
+    output "dist/raisin-telegram.dex"
+    contracts "guard"
+    dep "grapes-t/raisin-core" path="../raisin-core"
+}

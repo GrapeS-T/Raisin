@@ -1,0 +1,312 @@
+module RaisinOverlays alias org.grapesnt.raisin
+
+import android:
+    content.Context
+    view: View, ViewGroup
+    widget.FrameLayout
+import com.exteragram.messenger.utils.ui: PopupUtils, PopupUtils$OnItemClickListener as PopupItemClickListener, PopupUtils$OnMultiSelectListener as PopupMultiSelectListener
+import java.lang: CharSequence, Runnable
+import java.util.ArrayList
+import org.telegram.messenger.NativeLoader
+import org.telegram.ui:
+    ActionBar: AlertDialog, AlertDialog$Builder as AlertDialogBuilder, AlertDialog$OnButtonClickListener as AlertButtonListener, BaseFragment, Theme$ResourcesProvider as ResourcesProvider
+    Components: Bulletin, BulletinFactory, ItemOptions
+from org.grapesnt.raisin import RaisinCallbackScope, RaisinStore, RaisinValue
+
+class RaisinOverlayRunnable implements Runnable:
+    store: RaisinStore
+    eventName: String
+    payload: String
+    onRun: Runnable
+    scope: RaisinCallbackScope
+    fired: bool
+
+    init(
+        store: RaisinStore,
+        eventName: String,
+        payload: String = "",
+        onRun: Runnable = null,
+        scope: RaisinCallbackScope = null
+    ):
+        self.store = store
+        self.eventName = eventName != null ? eventName : ""
+        self.payload = payload != null ? payload : ""
+        self.onRun = onRun
+        self.scope = scope
+        self.fired = false
+
+    @override
+    sync fn run() -> void:
+        if self.fired:
+            return
+        if self.scope != null and not self.scope.active:
+            return
+        self.fired = true
+        if self.onRun != null:
+            self.onRun.run()
+        if self.store != null and self.eventName.length() > 0:
+            val arg0 = self.payload.length() > 0 ? RaisinValue.ofString(self.payload) : null
+            self.store.emit(self.eventName, arg0, null)
+
+class RaisinOverlayChoiceTag implements AlertButtonListener, PopupItemClickListener, PopupMultiSelectListener:
+    store: RaisinStore
+    eventName: String
+    payload: String
+    fired: bool
+
+    init(store: RaisinStore, eventName: String, payload: String = ""):
+        self.store = store
+        self.eventName = eventName != null ? eventName : ""
+        self.payload = payload != null ? payload : ""
+        self.fired = false
+
+    @override
+    sync fn onClick(dialog: AlertDialog, which: i32) -> void:
+        val _ = dialog
+        val _w = which
+        if self.fired:
+            return
+        self.fired = true
+        if self.store != null and self.eventName.length() > 0:
+            val arg0 = self.payload.length() > 0 ? RaisinValue.ofString(self.payload) : null
+            self.store.emit(self.eventName, arg0, null)
+
+    @override
+    sync fn onClick(idx: i32) -> void:
+        if self.fired:
+            return
+        self.fired = true
+        if self.store != null and self.eventName.length() > 0:
+            self.store.emit(self.eventName, RaisinValue.ofInt(idx), RaisinValue.ofString(self.payload))
+
+    @override
+    sync fn onClick(selectedFlags: [bool]) -> void:
+        if self.fired:
+            return
+        self.fired = true
+        if self.store != null and self.eventName.length() > 0:
+            val out = ArrayList()
+            if selectedFlags != null:
+                val n = selectedFlags.length
+                for i in 0..n:
+                    if selectedFlags[i]:
+                        out.add(RaisinValue.ofInt(i))
+            self.store.emit(self.eventName, RaisinValue.ofList(out), RaisinValue.ofString(self.payload))
+
+class RaisinMenu:
+    options: ItemOptions
+    store: RaisinStore
+    scope: RaisinCallbackScope
+
+    init(options: ItemOptions, store: RaisinStore):
+        self.options = options
+        self.store = store
+        self.scope = RaisinCallbackScope()
+
+    static sync fn forFragment(fragment: BaseFragment, anchor: View, store: RaisinStore = null, blur: bool = true) -> RaisinMenu:
+        val opts = ItemOptions.makeOptions(fragment, anchor)
+        if blur and NativeLoader.loaded() and opts != null:
+            opts.setBlur(true)
+        val menu = RaisinMenu(opts, store)
+        return menu
+
+    static sync fn forContainer(container: ViewGroup, anchor: View, rp: ResourcesProvider = null, store: RaisinStore = null, blur: bool = true) -> RaisinMenu:
+        val opts = ItemOptions.makeOptions(container, rp, anchor)
+        if blur and NativeLoader.loaded() and opts != null:
+            opts.setBlur(true)
+        val menu = RaisinMenu(opts, store)
+        return menu
+
+    sync fn item(title: String, iconRes: i32 = 0, eventName: String = "", payload: String = "", destructive: bool = false) -> RaisinMenu:
+        guard self.options != null else: return self
+        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, self.scope)
+        if iconRes != 0:
+            self.options.add(iconRes, title, destructive, r)
+        elif destructive:
+            self.options.add(0, title, true, r)
+        else:
+            self.options.add(title, r)
+        return self
+
+    sync fn itemWithSubtext(title: String, subtext: String, iconRes: i32 = 0, eventName: String = "", payload: String = "") -> RaisinMenu:
+        guard self.options != null else: return self
+        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, self.scope)
+        if iconRes != 0:
+            self.options.add(iconRes, title, subtext, r)
+        else:
+            self.options.add(title, subtext, r)
+        return self
+
+    sync fn checkedItem(checked: bool, title: String, iconRes: i32 = 0, eventName: String = "", payload: String = "") -> RaisinMenu:
+        guard self.options != null else: return self
+        val r: Runnable = RaisinOverlayRunnable(self.store, eventName, payload, null, self.scope)
+        if iconRes != 0:
+            self.options.addChecked(checked, iconRes, title, r)
+        else:
+            self.options.addChecked(checked, title, r)
+        return self
+
+    sync fn gap() -> RaisinMenu:
+        if self.options != null:
+            self.options.addGap()
+        return self
+
+    sync fn show() -> RaisinMenu:
+        if self.options != null:
+            self.options.show()
+        return self
+
+object RaisinOverlays:
+    static sync fn showSuccess(fragment: BaseFragment, text: String, blur: bool = true) -> Bulletin:
+        guard fragment != null else: return null
+        val bf = BulletinFactory.of(fragment)
+        guard bf != null else: return null
+        val b = bf.createSuccessBulletin(text)
+        if b != null:
+            if blur:
+                b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showSuccessIn(container: FrameLayout, rp: ResourcesProvider, text: String, blur: bool = true) -> Bulletin:
+        guard container != null else: return null
+        val bf = BulletinFactory.of(container, rp)
+        guard bf != null else: return null
+        val b = bf.createSuccessBulletin(text, rp)
+        if b != null:
+            if blur:
+                b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showError(fragment: BaseFragment, text: String, blur: bool = true) -> Bulletin:
+        guard fragment != null else: return null
+        val bf = BulletinFactory.of(fragment)
+        guard bf != null else: return null
+        val b = bf.createErrorBulletin(text)
+        if b != null:
+            if blur:
+                b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showCopy(fragment: BaseFragment, text: String, blur: bool = true) -> Bulletin:
+        guard fragment != null else: return null
+        val bf = BulletinFactory.of(fragment)
+        guard bf != null else: return null
+        val b = bf.createCopyBulletin(text)
+        if b != null:
+            if blur:
+                b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showEmoji(fragment: BaseFragment, emoji: String, text: String, blur: bool = true) -> Bulletin:
+        guard fragment != null else: return null
+        val bf = BulletinFactory.of(fragment)
+        guard bf != null else: return null
+        val b = bf.createEmojiBulletin(emoji, text)
+        if b != null:
+            if blur:
+                b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showUndo(fragment: BaseFragment, text: String, store: RaisinStore, undoEvent: String, commitEvent: String = "", payload: String = "") -> Bulletin:
+        guard fragment != null else: return null
+        val bf = BulletinFactory.of(fragment)
+        guard bf != null else: return null
+        val onUndo: Runnable = RaisinOverlayRunnable(store, undoEvent, payload)
+        val onCommit: Runnable = commitEvent.length() > 0 ? (RaisinOverlayRunnable(store, commitEvent, payload) as Runnable) : null
+        val b = bf.createUndoBulletin(text, onUndo, onCommit)
+        if b != null:
+            b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showBulletinWithFactory(bf: BulletinFactory, title: String, subtitle: String = "", blur: bool = true) -> Bulletin:
+        guard bf != null else: return null
+        val b = subtitle.length() > 0 ? bf.createSimpleBulletin(title, subtitle) : bf.createSuccessBulletin(title)
+        if b != null:
+            if blur:
+                b.allowBlur()
+            b.show()
+        return b
+
+    static sync fn showConfirm(
+        ctx: Context,
+        rp: ResourcesProvider,
+        title: String,
+        message: String,
+        positiveText: String,
+        negativeText: String,
+        destructive: bool,
+        store: RaisinStore,
+        confirmEvent: String,
+        cancelEvent: String = "",
+        payload: String = ""
+    ) -> AlertDialog:
+        guard ctx != null else: return null
+        val builder = AlertDialogBuilder(ctx, rp)
+        builder.setTitle(title)
+        builder.setMessage(message)
+        val okListener: AlertButtonListener = RaisinOverlayChoiceTag(store, confirmEvent, payload)
+        builder.setPositiveButton(positiveText, okListener)
+        if negativeText != null and negativeText.length() > 0:
+            val cancelListener: AlertButtonListener = RaisinOverlayChoiceTag(store, cancelEvent, payload)
+            builder.setNegativeButton(negativeText, cancelListener)
+        if destructive:
+            builder.makeRed(AlertDialog.BUTTON_POSITIVE)
+        val dlg = builder.show()
+        return dlg
+
+    static sync fn showCustomDialog(
+        ctx: Context,
+        rp: ResourcesProvider,
+        title: String,
+        contentView: View,
+        positiveText: String = "",
+        negativeText: String = "",
+        store: RaisinStore = null,
+        confirmEvent: String = ""
+    ) -> AlertDialog:
+        guard ctx != null and contentView != null else: return null
+        val builder = AlertDialogBuilder(ctx, rp)
+        if title != null and title.length() > 0:
+            builder.setTitle(title)
+        builder.setView(contentView)
+        if positiveText.length() > 0:
+            val okListener: AlertButtonListener = RaisinOverlayChoiceTag(store, confirmEvent, "")
+            builder.setPositiveButton(positiveText, okListener)
+        if negativeText.length() > 0:
+            builder.setNegativeButton(negativeText, null)
+        val dlg = builder.show()
+        return dlg
+
+    static sync fn showRadioPicker(
+        ctx: Context,
+        rp: ResourcesProvider,
+        title: String,
+        items: [CharSequence],
+        selectedIdx: i32,
+        store: RaisinStore,
+        eventName: String,
+        payload: String = ""
+    ) -> void:
+        guard ctx != null and items != null else: return
+        val listener: PopupItemClickListener = RaisinOverlayChoiceTag(store, eventName, payload)
+        PopupUtils.showDialog(items, null, title, selectedIdx, ctx, listener, rp, true)
+
+    static sync fn showMultiPicker(
+        ctx: Context,
+        rp: ResourcesProvider,
+        title: String,
+        items: [CharSequence],
+        checkedFlags: [bool],
+        store: RaisinStore,
+        eventName: String,
+        payload: String = ""
+    ) -> void:
+        guard ctx != null and items != null and checkedFlags != null else: return
+        val listener: PopupMultiSelectListener = RaisinOverlayChoiceTag(store, eventName, payload)
+        PopupUtils.showMultiSelectDialog(items, checkedFlags, title, ctx, listener, rp)

@@ -1,0 +1,408 @@
+package org.grapesnt.raisin.android
+
+import android:
+    content.Context
+    graphics: Bitmap, Paint, PorterDuff$Mode as PorterDuffMode, PorterDuffColorFilter
+    graphics.drawable.GradientDrawable
+    text: Editable, InputFilter, InputFilter$LengthFilter as LengthFilter, InputType, TextUtils$TruncateAt as TruncateAt, TextWatcher
+    util.TypedValue
+    view: Gravity, View, View$OnClickListener as OnClickListener, View$OnLongClickListener as OnLongClickListener, ViewGroup, ViewGroup$LayoutParams as ViewGroupLp
+    widget: Button, CheckBox, CompoundButton, CompoundButton$OnCheckedChangeListener as CheckedListener, EditText, FrameLayout, HorizontalScrollView, ImageView, ImageView$ScaleType as ImageScaleType, LinearLayout, ProgressBar, RadioButton, ScrollView, SeekBar, SeekBar$OnSeekBarChangeListener as SeekBarListener, Switch, TextView
+import java.lang.CharSequence
+import org.grapesnt.raisin: RaisinCallbackScope, RaisinMetrics, RaisinNode, RaisinNode.RaisinAction, RaisinRenderContextBase, RaisinStore, RaisinStyle, RaisinThemeBackend, RaisinValue, RaisinViewBackend
+import .RaisinAndroidThemeBackend
+
+class RaisinAndroidEventBinding implements OnClickListener, OnLongClickListener, CheckedListener, SeekBarListener, TextWatcher:
+    store: RaisinStore
+    node: RaisinNode
+    rc: RaisinRenderContextBase
+    scope: RaisinCallbackScope
+    suppressFeedback: bool
+
+    init(store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase = null, scope: RaisinCallbackScope = null):
+        self.store = store
+        self.node = node
+        self.rc = rc
+        self.scope = scope
+        self.suppressFeedback = false
+
+    sync fn isDisposed() -> bool:
+        return self.scope != null and not self.scope.active
+
+    static sync fn runAction(act: RaisinAction, store: RaisinStore, newValue: RaisinValue = null) -> void:
+        guard act != null else: return
+        when act.kind:
+            RaisinAction.KIND_EMIT:
+                if store != null:
+                    val arg0 = newValue != null ? newValue : (act.payload.length() > 0 ? RaisinValue.ofString(act.payload) : null)
+                    val arg1 = (newValue != null and act.payload.length() > 0) ? RaisinValue.ofString(act.payload) : null
+                    store.emit(act.eventName, arg0, arg1)
+            RaisinAction.KIND_CALLBACK:
+                if act.callback != null:
+                    act.callback.onAction(act.payload, newValue)
+            RaisinAction.KIND_TOGGLE:
+                if store != null and act.slotName.length() > 0:
+                    store.toggle(act.slotName)
+            RaisinAction.KIND_DSL:
+                if store != null and act.scriptSrc.length() > 0:
+                    val plusIdx = act.scriptSrc.indexOf("+=")
+                    if plusIdx > 0:
+                        val slot = act.scriptSrc.substring(0, plusIdx).trim()
+                        store.increment(slot, 1)
+            else -> val _ = 0
+
+    @override
+    sync fn onClick(v: View) -> void:
+        val _ = v
+        if self.isDisposed() or self.node == null:
+            return
+        runAction(self.node.onTapAction, self.store, null)
+
+    @override
+    sync fn onLongClick(v: View) -> bool:
+        val _ = v
+        if self.isDisposed() or self.node == null or self.node.onLongPressAction == null:
+            return false
+        runAction(self.node.onLongPressAction, self.store, null)
+        return true
+
+    @override
+    sync fn onCheckedChanged(btn: CompoundButton, isChecked: bool) -> void:
+        val _ = btn
+        if self.isDisposed() or self.suppressFeedback or self.node == null:
+            return
+        self.node.checked = isChecked
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setBool(self.node.bindingSlot, isChecked)
+        val v = RaisinValue.ofBool(isChecked)
+        runAction(self.node.onChangeAction, self.store, v)
+        runAction(self.node.onTapAction, self.store, v)
+
+    @override
+    sync fn onProgressChanged(seekBar: SeekBar, progress: i32, fromUser: bool) -> void:
+        val _ = seekBar
+        if self.isDisposed() or self.suppressFeedback or not fromUser or self.node == null:
+            return
+        val frac = (progress as f32) / 1000.0f
+        val mapped = self.node.minVal + frac * (self.node.maxVal - self.node.minVal)
+        self.node.floatVal = mapped
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setFloat(self.node.bindingSlot, mapped)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
+
+    @override
+    sync fn onStartTrackingTouch(seekBar: SeekBar) -> void:
+        val _ = seekBar
+
+    @override
+    sync fn onStopTrackingTouch(seekBar: SeekBar) -> void:
+        val _ = seekBar
+
+    @override
+    sync fn beforeTextChanged(s: CharSequence, start: i32, count: i32, after: i32) -> void:
+        val _0 = s
+        val _1 = start
+        val _2 = count
+        val _3 = after
+
+    @override
+    sync fn onTextChanged(s: CharSequence, start: i32, before: i32, count: i32) -> void:
+        val _0 = s
+        val _1 = start
+        val _2 = before
+        val _3 = count
+
+    @override
+    sync fn afterTextChanged(ed: Editable) -> void:
+        if self.isDisposed() or self.suppressFeedback or self.node == null:
+            return
+        val nextText = ed != null ? ed.toString() : ""
+        self.node.text = nextText
+        if self.store != null and self.node.bindingSlot.length() > 0:
+            self.store.setString(self.node.bindingSlot, nextText)
+        runAction(self.node.onChangeAction, self.store, RaisinValue.ofString(nextText))
+
+class RaisinAndroidViewBackend implements RaisinViewBackend:
+    static sync fn _resolveColor(tb: RaisinThemeBackend, spec: String, fallback: i32) -> i32:
+        if tb != null:
+            return tb.resolveColor(spec, fallback)
+        return RaisinAndroidThemeBackend.parseHexColor(spec, fallback)
+
+    @override
+    sync fn createView(ctx: Context, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, scope: RaisinCallbackScope) -> View:
+        val _rc = rc
+        val _st = store
+        val _sc = scope
+        guard ctx != null and node != null else: return null
+        val k = node.kind
+        when k:
+            RaisinNode.KIND_VSTACK, RaisinNode.KIND_GROUP, RaisinNode.KIND_GRID:
+                val ll = LinearLayout(ctx)
+                ll.setOrientation(LinearLayout.VERTICAL)
+                return ll
+            RaisinNode.KIND_HSTACK, RaisinNode.KIND_WRAP:
+                val ll = LinearLayout(ctx)
+                ll.setOrientation(LinearLayout.HORIZONTAL)
+                return ll
+            RaisinNode.KIND_ZSTACK:
+                return FrameLayout(ctx)
+            RaisinNode.KIND_SCROLL:
+                val sv = ScrollView(ctx)
+                val inner = LinearLayout(ctx)
+                inner.setOrientation(LinearLayout.VERTICAL)
+                sv.addView(inner, ViewGroupLp(ViewGroupLp.MATCH_PARENT, ViewGroupLp.WRAP_CONTENT))
+                return sv
+            RaisinNode.KIND_HSCROLL:
+                val hsv = HorizontalScrollView(ctx)
+                val inner = LinearLayout(ctx)
+                inner.setOrientation(LinearLayout.HORIZONTAL)
+                hsv.addView(inner, ViewGroupLp(ViewGroupLp.WRAP_CONTENT, ViewGroupLp.WRAP_CONTENT))
+                return hsv
+            RaisinNode.KIND_TEXT, RaisinNode.KIND_ANIMATED_TEXT, RaisinNode.KIND_TG_HEADER, RaisinNode.KIND_TG_FOOTER, RaisinNode.KIND_GRAY_SECTION, RaisinNode.KIND_TG_ROW, RaisinNode.KIND_TG_SETTING_ROW:
+                return TextView(ctx)
+            RaisinNode.KIND_IMAGE, RaisinNode.KIND_AVATAR:
+                val iv = ImageView(ctx)
+                iv.setScaleType(ImageScaleType.CENTER_INSIDE)
+                return iv
+            RaisinNode.KIND_BUTTON:
+                val btn = Button(ctx)
+                btn.setAllCaps(false)
+                return btn
+            RaisinNode.KIND_TOGGLE, RaisinNode.KIND_TG_SWITCH_ROW:
+                return Switch(ctx)
+            RaisinNode.KIND_CHECKBOX, RaisinNode.KIND_TG_CHECK_ROW:
+                return CheckBox(ctx)
+            RaisinNode.KIND_RADIO, RaisinNode.KIND_TG_RADIO_ROW:
+                return RadioButton(ctx)
+            RaisinNode.KIND_SLIDER, RaisinNode.KIND_WAVY_SEEKBAR:
+                val sb = SeekBar(ctx)
+                sb.setMax(1000)
+                return sb
+            RaisinNode.KIND_PROGRESS:
+                val pb = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal)
+                pb.setMax(1000)
+                return pb
+            RaisinNode.KIND_SPINNER:
+                return ProgressBar(ctx)
+            RaisinNode.KIND_TEXT_FIELD, RaisinNode.KIND_SEARCH_FIELD:
+                return EditText(ctx)
+            RaisinNode.KIND_CUSTOM_VIEW:
+                if node.customView != null:
+                    val p = node.customView.getParent() as? ViewGroup
+                    if p != null:
+                        p.removeView(node.customView)
+                    return node.customView
+                return View(ctx)
+            else:
+                return View(ctx)
+
+    @override
+    sync fn createEventBinding(store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> Object:
+        return RaisinAndroidEventBinding(store, node, rc, scope)
+
+    @override
+    sync fn updateEventBinding(binding: Object, store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> void:
+        val b = binding as? RaisinAndroidEventBinding
+        if b != null:
+            b.store = store
+            b.node = node
+            b.rc = rc
+            b.scope = scope
+
+    @override
+    sync fn patchView(
+        view: View,
+        node: RaisinNode,
+        rc: RaisinRenderContextBase,
+        store: RaisinStore,
+        bindingObj: Object,
+        scope: RaisinCallbackScope,
+        isNew: bool,
+        animated: bool
+    ) -> void:
+        val _st = store
+        val _sc = scope
+        val _an = animated
+        guard view != null and node != null else: return
+        val tb = rc != null ? rc.themeBackend : null
+        val binding = bindingObj as? RaisinAndroidEventBinding
+        val st = node.style
+        val k = node.kind
+
+        if k == RaisinNode.KIND_VSTACK or k == RaisinNode.KIND_HSTACK or k == RaisinNode.KIND_GROUP:
+            val ll = view as? LinearLayout
+            if ll != null:
+                if st.gravity != 0:
+                    ll.setGravity(st.gravity)
+                elif st.align != RaisinStyle.ALIGN_UNSET:
+                    ll.setGravity(self.resolveGravity(st.align, k != RaisinNode.KIND_HSTACK))
+
+        elif k == RaisinNode.KIND_TEXT or k == RaisinNode.KIND_ANIMATED_TEXT or k == RaisinNode.KIND_TG_HEADER or k == RaisinNode.KIND_TG_FOOTER or k == RaisinNode.KIND_GRAY_SECTION or k == RaisinNode.KIND_TG_ROW or k == RaisinNode.KIND_TG_SETTING_ROW:
+            val tv = view as? TextView
+            if tv != null:
+                val displayTxt = (node.subtext != null and node.subtext.length() > 0) ? f"{node.text}  {node.subtext}" : node.text
+                tv.setText(displayTxt)
+                val fontDp = st.fontSizeDp > 0.0f ? st.fontSizeDp : (tb != null ? tb.resolveFontSizeDp(st.fontStyle) : 15.0f)
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, fontDp)
+                if tb != null:
+                    tv.setTypeface(tb.resolveTypeface(st.fontStyle, st.fontWeight, st.monospaced))
+                val fgCol = st.hasForeground() ? _resolveColor(tb, st.fgToken, 0xFF000000 as i32) : _resolveColor(tb, "text", 0xFF000000 as i32)
+                tv.setTextColor(fgCol)
+                if st.lineLimit > 0:
+                    tv.setMaxLines(st.lineLimit)
+                    tv.setEllipsize(TruncateAt.END)
+                if st.textAlign == 1:
+                    tv.setGravity(Gravity.CENTER_HORIZONTAL)
+                elif st.textAlign == 2:
+                    tv.setGravity(Gravity.RIGHT)
+                else:
+                    tv.setGravity(Gravity.LEFT)
+                let flags = tv.getPaintFlags()
+                flags = st.underline ? (flags | Paint.UNDERLINE_TEXT_FLAG) : (flags & (0xFFFFFFFF - Paint.UNDERLINE_TEXT_FLAG))
+                flags = st.strikethrough ? (flags | Paint.STRIKE_THRU_TEXT_FLAG) : (flags & (0xFFFFFFFF - Paint.STRIKE_THRU_TEXT_FLAG))
+                tv.setPaintFlags(flags)
+
+        elif k == RaisinNode.KIND_IMAGE or k == RaisinNode.KIND_AVATAR:
+            val iv = view as? ImageView
+            if iv != null:
+                val bmp = node.bitmapObj as? Bitmap
+                if bmp != null:
+                    iv.setImageBitmap(bmp)
+                elif node.iconRes != 0:
+                    iv.setImageResource(node.iconRes)
+                elif node.iconName != null and node.iconName.length() > 0:
+                    val ctx = iv.getContext()
+                    if ctx != null:
+                        val resId = ctx.getResources().getIdentifier(node.iconName, "drawable", ctx.getPackageName())
+                        if resId != 0:
+                            iv.setImageResource(resId)
+                if st.hasTint():
+                    val tc = _resolveColor(tb, st.tintToken, 0)
+                    iv.setColorFilter(PorterDuffColorFilter(tc, PorterDuffMode.SRC_IN))
+                else:
+                    iv.clearColorFilter()
+                if st.scaleType == "fitXY":
+                    iv.setScaleType(ImageScaleType.FIT_XY)
+                elif st.scaleType == "centerCrop":
+                    iv.setScaleType(ImageScaleType.CENTER_CROP)
+                elif st.scaleType == "fitCenter":
+                    iv.setScaleType(ImageScaleType.FIT_CENTER)
+
+        elif k == RaisinNode.KIND_BUTTON:
+            val btn = view as? Button
+            if btn != null:
+                btn.setText(node.text)
+                val bgCol = node.destructive ? _resolveColor(tb, "destructive", 0xFFD32F2F as i32) : (node.filled ? _resolveColor(tb, "accent", 0xFF1976D2 as i32) : _resolveColor(tb, "surface", 0xFFE8EAED as i32))
+                val txtCol = (node.filled or node.destructive) ? _resolveColor(tb, "accentText", 0xFFFFFFFF as i32) : _resolveColor(tb, "accent", 0xFF1976D2 as i32)
+                val gd = GradientDrawable()
+                gd.setColor(bgCol)
+                gd.setCornerRadius(RaisinMetrics.dpf(node.roundButton ? 24.0f : 12.0f))
+                btn.setBackground(gd)
+                btn.setTextColor(txtCol)
+
+        elif k == RaisinNode.KIND_TOGGLE or k == RaisinNode.KIND_TG_SWITCH_ROW or k == RaisinNode.KIND_CHECKBOX or k == RaisinNode.KIND_TG_CHECK_ROW or k == RaisinNode.KIND_RADIO or k == RaisinNode.KIND_TG_RADIO_ROW:
+            val cb = view as? CompoundButton
+            if cb != null:
+                cb.setText(node.text)
+                cb.setTextColor(_resolveColor(tb, "text", 0xFF000000 as i32))
+                if binding != null:
+                    binding.suppressFeedback = true
+                    cb.setOnCheckedChangeListener(null)
+                cb.setChecked(node.checked)
+                if binding != null:
+                    cb.setOnCheckedChangeListener(binding)
+                    binding.suppressFeedback = false
+
+        elif k == RaisinNode.KIND_SLIDER or k == RaisinNode.KIND_WAVY_SEEKBAR:
+            val sb = view as? SeekBar
+            if sb != null:
+                val span = node.maxVal - node.minVal
+                val frac = span > 0.0f ? ((node.floatVal - node.minVal) / span) : 0.0f
+                let prog = (frac * 1000.0f) as i32
+                prog = prog < 0 ? 0 : (prog > 1000 ? 1000 : prog)
+                if binding != null:
+                    binding.suppressFeedback = true
+                sb.setProgress(prog)
+                if binding != null:
+                    sb.setOnSeekBarChangeListener(binding)
+                    binding.suppressFeedback = false
+
+        elif k == RaisinNode.KIND_PROGRESS:
+            val pb = view as? ProgressBar
+            if pb != null:
+                let prog = (node.floatVal * 1000.0f) as i32
+                prog = prog < 0 ? 0 : (prog > 1000 ? 1000 : prog)
+                pb.setProgress(prog)
+
+        elif k == RaisinNode.KIND_TEXT_FIELD or k == RaisinNode.KIND_SEARCH_FIELD:
+            val ed = view as? EditText
+            if ed != null:
+                ed.setHint(node.placeholder)
+                val fontDp = st.fontSizeDp > 0.0f ? st.fontSizeDp : 15.0f
+                ed.setTextSize(TypedValue.COMPLEX_UNIT_DIP, fontDp)
+                ed.setTextColor(_resolveColor(tb, st.hasForeground() ? st.fgToken : "text", 0xFF000000 as i32))
+                ed.setHintTextColor(_resolveColor(tb, (st.hintColor != null and st.hintColor.length() > 0) ? st.hintColor : "hint", 0xFF888888 as i32))
+                if st.plainInput:
+                    ed.setBackground(null)
+                if node.secureInput:
+                    ed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                if node.maxChars > 0:
+                    val filters: [InputFilter] = [LengthFilter(node.maxChars) as InputFilter]
+                    ed.setFilters(filters)
+                val cur = ed.getText() != null ? ed.getText().toString() : ""
+                if cur != node.text:
+                    if binding != null:
+                        binding.suppressFeedback = true
+                    ed.setText(node.text)
+                    ed.setSelection(node.text.length())
+                    if binding != null:
+                        binding.suppressFeedback = false
+                if isNew and binding != null:
+                    ed.addTextChangedListener(binding)
+
+        elif k == RaisinNode.KIND_DIVIDER:
+            view.setBackgroundColor(_resolveColor(tb, "divider", 0xFFE2E4E9 as i32))
+
+        if binding != null:
+            if node.onTapAction != null:
+                view.setClickable(true)
+                view.setOnClickListener(binding)
+            elif st.clickable:
+                view.setClickable(true)
+                view.setOnClickListener(null)
+            if node.onLongPressAction != null:
+                view.setLongClickable(true)
+                view.setOnLongClickListener(binding)
+
+    @override
+    sync fn ownsBackground(kind: i32) -> bool:
+        return kind == RaisinNode.KIND_BUTTON or kind == RaisinNode.KIND_DIVIDER
+
+    @override
+    sync fn resolveGravity(align: i32, isVertical: bool) -> i32:
+        if isVertical:
+            when align:
+                RaisinStyle.ALIGN_CENTER -> return Gravity.CENTER_HORIZONTAL
+                RaisinStyle.ALIGN_END -> return Gravity.RIGHT
+                RaisinStyle.ALIGN_START -> return Gravity.LEFT
+                else -> return Gravity.LEFT
+        when align:
+            RaisinStyle.ALIGN_CENTER -> return Gravity.CENTER_VERTICAL
+            RaisinStyle.ALIGN_END -> return Gravity.BOTTOM
+            RaisinStyle.ALIGN_START -> return Gravity.TOP
+            else -> return Gravity.CENTER_VERTICAL
+
+    @override
+    sync fn defaultHeightPx(node: RaisinNode, rc: RaisinRenderContextBase) -> i32:
+        val _ = rc
+        guard node != null else: return 0
+        val k = node.kind
+        if k == RaisinNode.KIND_BUTTON:
+            return RaisinMetrics.dp(48.0f)
+        if k == RaisinNode.KIND_SLIDER or k == RaisinNode.KIND_WAVY_SEEKBAR:
+            return RaisinMetrics.dp(40.0f)
+        if k == RaisinNode.KIND_PROGRESS:
+            return RaisinMetrics.dp(6.0f)
+        if k == RaisinNode.KIND_SEARCH_FIELD:
+            return RaisinMetrics.dp(44.0f)
+        return 0

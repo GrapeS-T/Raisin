@@ -267,7 +267,7 @@ class ExteraWeatherPlugin(BasePlugin):
     def _deploy_media_assets(self) -> str:
         out_dir = os.path.join(str(self.ctx.getFilesDir().getAbsolutePath()), "extera_weather_media")
         os.makedirs(out_dir, exist_ok=True)
-        marker = os.path.join(out_dir, ".media_v3_60fps.ok")
+        marker = os.path.join(out_dir, ".media_v4_h264_loop.ok")
         if os.path.exists(marker) and all(os.path.exists(os.path.join(out_dir, fn)) and os.path.getsize(os.path.join(out_dir, fn)) >= 1024 for _, fn in MEDIA_FILES):
             return out_dir
 

@@ -1,0 +1,128 @@
+package org.grapesnt.raisin
+
+import android:
+    content.Context
+    graphics.Typeface
+    view.View
+import java.lang.Runnable
+import java.util: ArrayList, HashMap
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinNode
+import .RaisinStore
+import .RaisinStyle
+
+interface RaisinIntCallback:
+    sync fn onInt(index: i32) -> void
+
+interface RaisinThemeBackend:
+    sync fn isDark() -> bool
+    sync fn resolveColor(spec: String, fallback: i32) -> i32
+    sync fn resolveColorKey(colorKey: i32, fallback: i32) -> i32
+    sync fn sectionRadiusDp() -> f32
+    sync fn resolveFontSizeDp(styleName: String) -> f32
+    sync fn resolveTypeface(styleName: String, weight: String, monospaced: bool) -> Typeface
+    sync fn subscribeThemeChanges(listener: Runnable, scope: RaisinCallbackScope) -> void
+
+interface RaisinViewBackend:
+    sync fn createView(ctx: Context, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, scope: RaisinCallbackScope) -> View
+    sync fn createEventBinding(store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> Object
+    sync fn updateEventBinding(binding: Object, store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> void
+    sync fn patchView(view: View, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, binding: Object, scope: RaisinCallbackScope, isNew: bool, animated: bool) -> void
+    sync fn ownsBackground(kind: i32) -> bool
+    sync fn resolveGravity(align: i32, isVertical: bool) -> i32
+    sync fn defaultHeightPx(node: RaisinNode, rc: RaisinRenderContextBase) -> i32
+
+interface RaisinSurfaceBackend:
+    sync fn applyStyle(view: View, st: RaisinStyle, rc: RaisinRenderContextBase, existingSurface: Object, skipBg: bool, isNew: bool) -> Object
+    sync fn playEnterTransition(view: View, transitionKind: String, durationMs: i64, springPreset: String, staggerIndex: i32) -> void
+    sync fn onScrollSync(rc: RaisinRenderContextBase) -> void
+    sync fn disposeSurface(rc: RaisinRenderContextBase) -> void
+
+interface RaisinHostBackend:
+    sync fn presentRoot(ctx: Context, rootView: View) -> void
+    sync fn presentSheet(ctx: Context, contentView: View, title: String, onDismiss: Runnable) -> Object
+    sync fn dismissSheet(sheetHandle: Object) -> void
+    sync fn showAlert(ctx: Context, title: String, message: String, positiveText: String, negativeText: String, destructive: bool, onConfirm: Runnable) -> Object
+    sync fn showPopupMenu(ctx: Context, anchor: View, items: ArrayList, onPick: RaisinIntCallback) -> void
+    sync fn showBulletin(ctx: Context, text: String, isError: bool) -> void
+
+class RaisinRenderContextBase implements RaisinCallbacks.RaisinDisposable:
+    themeBackend: RaisinThemeBackend
+    viewBackend: RaisinViewBackend
+    surfaceBackend: RaisinSurfaceBackend
+    hostBackend: RaisinHostBackend
+    themeGeneration: i32
+    viewSlots: HashMap
+
+    init(
+        themeBackend: RaisinThemeBackend = null,
+        viewBackend: RaisinViewBackend = null,
+        surfaceBackend: RaisinSurfaceBackend = null,
+        hostBackend: RaisinHostBackend = null
+    ):
+        self.themeBackend = themeBackend != null ? themeBackend : RaisinBackends.defaultTheme
+        self.viewBackend = viewBackend != null ? viewBackend : RaisinBackends.defaultViews
+        self.surfaceBackend = surfaceBackend != null ? surfaceBackend : RaisinBackends.defaultSurface
+        self.hostBackend = hostBackend != null ? hostBackend : RaisinBackends.defaultHost
+        self.themeGeneration = 0
+        self.viewSlots = HashMap()
+
+    sync fn registerSlot(name: String, v: View) -> RaisinRenderContextBase:
+        if name != null and name.length() > 0:
+            if v != null:
+                self.viewSlots.put(name, v)
+            else:
+                self.viewSlots.remove(name)
+        return self
+
+    sync fn unregisterSlot(name: String) -> void:
+        if name != null and name.length() > 0:
+            self.viewSlots.remove(name)
+
+    sync fn resolveSlot(name: String) -> View:
+        if name == null or name.length() == 0:
+            return null
+        val v = self.viewSlots.get(name) as? View
+        return v
+
+    sync fn onScrollSync() -> void:
+        if self.surfaceBackend != null:
+            self.surfaceBackend.onScrollSync(self)
+
+    @override
+    sync fn dispose() -> void:
+        if self.surfaceBackend != null:
+            self.surfaceBackend.disposeSurface(self)
+        if self.viewSlots != null:
+            self.viewSlots.clear()
+
+object RaisinBackends:
+    static volatile defaultViews: RaisinViewBackend = null
+    static volatile defaultTheme: RaisinThemeBackend = null
+    static volatile defaultSurface: RaisinSurfaceBackend = null
+    static volatile defaultHost: RaisinHostBackend = null
+
+    static sync fn register(
+        views: RaisinViewBackend,
+        theme: RaisinThemeBackend,
+        surface: RaisinSurfaceBackend,
+        host: RaisinHostBackend
+    ) -> void:
+        if views != null:
+            defaultViews = views
+        if theme != null:
+            defaultTheme = theme
+        if surface != null:
+            defaultSurface = surface
+        if host != null:
+            defaultHost = host
+
+    static sync fn hasDefaults() -> bool:
+        return defaultViews != null and defaultTheme != null and defaultSurface != null
+
+test "raisin backend render context slots":
+    val rc = RaisinRenderContextBase(null, null, null, null)
+    assert rc.themeGeneration == 0
+    assert rc.resolveSlot("missing") == null
+    rc.dispose()

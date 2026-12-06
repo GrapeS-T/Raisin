@@ -1,0 +1,454 @@
+module RaisinRouter alias org.grapesnt.raisin
+
+import android:
+    animation: Animator, Animator$AnimatorListener as AnimatorListener, ObjectAnimator, TimeInterpolator
+    content.Context
+    view: View, ViewGroup
+    view.animation.DecelerateInterpolator
+    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp
+import java.lang.Runnable
+import java.util.ArrayList
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinMetrics
+import .RaisinScreen
+
+interface RaisinSheetPresenter:
+    sync fn presentSheet(ctx: Context, contentView: View, title: String, onDismiss: Runnable) -> Object
+    sync fn dismissSheet(handle: Object) -> void
+
+class _RouterPopAnimListener implements AnimatorListener:
+    stage: FrameLayout
+    removingView: View
+    removingScreen: RaisinScreen
+    scope: RaisinCallbackScope
+    done: bool
+
+    init(stage: FrameLayout, removingView: View, removingScreen: RaisinScreen, scope: RaisinCallbackScope):
+        self.stage = stage
+        self.removingView = removingView
+        self.removingScreen = removingScreen
+        self.scope = scope
+        self.done = false
+
+    sync fn finishOnce() -> void:
+        if self.done:
+            return
+        self.done = true
+        if self.stage != null and self.removingView != null:
+            self.stage.removeView(self.removingView)
+        if self.removingScreen != null:
+            self.removingScreen._dispatchDispose()
+
+    @override
+    sync fn onAnimationStart(anim: Animator) -> void:
+        val _ = anim
+
+    @override
+    sync fn onAnimationEnd(anim: Animator) -> void:
+        val _ = anim
+        self.finishOnce()
+
+    @override
+    sync fn onAnimationCancel(anim: Animator) -> void:
+        val _ = anim
+        self.finishOnce()
+
+    @override
+    sync fn onAnimationRepeat(anim: Animator) -> void:
+        val _ = anim
+
+class RaisinRouter:
+    ctx: Context
+    stage: FrameLayout
+    screens: ArrayList
+    views: ArrayList
+    activeSheetScreen: RaisinScreen
+    activeSheetHandle: Object
+    sheetPresenter: RaisinSheetPresenter
+    backObserver: RaisinCallbacks.RaisinRouterBackObserver
+    scope: RaisinCallbackScope
+    resumed: bool
+    predictiveActive: bool
+    disposed: bool
+
+    init(ctx: Context, sheetPresenter: RaisinSheetPresenter = null):
+        self.ctx = ctx
+        self.stage = ctx != null ? FrameLayout(ctx) : null
+        self.screens = ArrayList()
+        self.views = ArrayList()
+        self.activeSheetScreen = null
+        self.activeSheetHandle = null
+        self.sheetPresenter = sheetPresenter
+        self.backObserver = null
+        self.scope = RaisinCallbackScope()
+        self.resumed = false
+        self.predictiveActive = false
+        self.disposed = false
+
+    sync fn getView() -> FrameLayout = self.stage
+
+    sync fn setSheetPresenter(presenter: RaisinSheetPresenter) -> void:
+        self.sheetPresenter = presenter
+
+    sync fn setBackObserver(observer: RaisinCallbacks.RaisinRouterBackObserver) -> void:
+        self.backObserver = observer
+        self._notifyBackState()
+
+    sync fn depth() -> i32 = self.screens.size()
+
+    sync fn hasSheet() -> bool = self.activeSheetScreen != null
+
+    sync fn canGoBack() -> bool:
+        return self.activeSheetScreen != null or self.screens.size() > 1
+
+    sync fn currentScreen() -> RaisinScreen:
+        if self.activeSheetScreen != null:
+            return self.activeSheetScreen
+        val n = self.screens.size()
+        if n == 0:
+            return null
+        return self.screens.get(n - 1) as? RaisinScreen
+
+    sync fn topStackScreen() -> RaisinScreen:
+        val n = self.screens.size()
+        if n == 0:
+            return null
+        return self.screens.get(n - 1) as? RaisinScreen
+
+    sync fn _notifyBackState() -> void:
+        if self.backObserver != null:
+            self.backObserver.onBackStackChanged(self.canGoBack())
+
+    sync fn _resetViewTransform(v: View) -> void:
+        guard v != null else: return
+        v.setAlpha(1.0f)
+        v.setScaleX(1.0f)
+        v.setScaleY(1.0f)
+        v.setTranslationX(0.0f)
+        v.setTranslationY(0.0f)
+
+    sync fn push(screen: RaisinScreen, animated: bool = true) -> void:
+        guard not self.disposed and screen != null else: return
+        val prevCount = self.screens.size()
+        val prevScreen = prevCount > 0 ? (self.screens.get(prevCount - 1) as? RaisinScreen) : null
+        val prevView = prevCount > 0 ? (self.views.get(prevCount - 1) as? View) : null
+        val isFirst = (prevCount == 0)
+
+        if prevScreen != null and self.resumed:
+            prevScreen._dispatchPause()
+
+        val v = screen._dispatchMount(self.ctx, self)
+        self.screens.add(screen)
+        self.views.add(v)
+
+        if self.stage != null and v != null:
+            val p = v.getParent() as? ViewGroup
+            if p != null:
+                p.removeView(v)
+            self.stage.addView(v, FrameLp(-1, -1))
+            self._resetViewTransform(v)
+
+            if prevView != null:
+                if screen.isOverlay:
+                    prevView.setVisibility(View.GONE)
+                elif animated:
+                    val w = self.stage.getWidth() > 0 ? (self.stage.getWidth() as f32) : RaisinMetrics.dpf(411.0f)
+                    v.setTranslationX(w)
+                    val interp: TimeInterpolator = DecelerateInterpolator(2.2f)
+                    val valsIn: [f32] = [w, 0.0f]
+                    val a1 = ObjectAnimator.ofFloat(v, "translationX", valsIn)
+                    a1.setDuration(260 as i64)
+                    a1.setInterpolator(interp)
+                    a1.start()
+                    val valsPrev: [f32] = [0.0f, -w * 0.22f]
+                    val a2 = ObjectAnimator.ofFloat(prevView, "translationX", valsPrev)
+                    a2.setDuration(260 as i64)
+                    a2.setInterpolator(interp)
+                    a2.start()
+            elif animated and not isFirst:
+                v.setAlpha(0.0f)
+                val valsA: [f32] = [0.0f, 1.0f]
+                val a = ObjectAnimator.ofFloat(v, "alpha", valsA)
+                a.setDuration(200 as i64)
+                a.start()
+
+        if self.resumed:
+            screen._dispatchResume()
+        self._notifyBackState()
+
+    sync fn presentOverlay(screen: RaisinScreen, animated: bool = true) -> void:
+        guard screen != null else: return
+        screen.isOverlay = true
+        self.push(screen, animated)
+
+    sync fn pop(animated: bool = true) -> bool:
+        val n = self.screens.size()
+        if n <= 1:
+            return false
+        self.predictiveActive = false
+        val topIdx = n - 1
+        val topScreen = self.screens.remove(topIdx) as? RaisinScreen
+        val topView = self.views.remove(topIdx) as? View
+        val prevScreen = self.screens.get(topIdx - 1) as? RaisinScreen
+        val prevView = self.views.get(topIdx - 1) as? View
+
+        if topScreen != null:
+            topScreen._dispatchPause()
+
+        if prevView != null:
+            prevView.setVisibility(View.VISIBLE)
+            self._resetViewTransform(prevView)
+
+        if self.stage != null and topView != null:
+            val wasOverlay = topScreen != null and topScreen.isOverlay
+            if animated and not wasOverlay:
+                val w = self.stage.getWidth() > 0 ? (self.stage.getWidth() as f32) : RaisinMetrics.dpf(411.0f)
+                val interp: TimeInterpolator = DecelerateInterpolator(2.2f)
+                val valsOut: [f32] = [topView.getTranslationX(), w]
+                val a1 = ObjectAnimator.ofFloat(topView, "translationX", valsOut)
+                a1.setDuration(240 as i64)
+                a1.setInterpolator(interp)
+                val fin: AnimatorListener = _RouterPopAnimListener(self.stage, topView, topScreen, self.scope)
+                a1.addListener(fin)
+                a1.start()
+            else:
+                self.stage.removeView(topView)
+                if topScreen != null:
+                    topScreen._dispatchDispose()
+        elif topScreen != null:
+            topScreen._dispatchDispose()
+
+        if prevScreen != null and self.resumed:
+            prevScreen._dispatchResume()
+        self._notifyBackState()
+        return true
+
+    sync fn replace(screen: RaisinScreen, animated: bool = true) -> void:
+        guard not self.disposed and screen != null else: return
+        val n = self.screens.size()
+        if n == 0:
+            self.push(screen, animated)
+            return
+        val oldIdx = n - 1
+        val oldScreen = self.screens.remove(oldIdx) as? RaisinScreen
+        val oldView = self.views.remove(oldIdx) as? View
+        if oldScreen != null:
+            oldScreen._dispatchDispose()
+        if self.stage != null and oldView != null:
+            self.stage.removeView(oldView)
+        self.push(screen, animated)
+
+    sync fn popToRoot(animated: bool = false) -> void:
+        while self.screens.size() > 1:
+            self.pop(animated)
+
+    sync fn presentSheet(screen: RaisinScreen, title: String = "") -> bool:
+        guard not self.disposed and screen != null and self.sheetPresenter != null else: return false
+        self.dismissSheet()
+        val v = screen._dispatchMount(self.ctx, self)
+        guard v != null else:
+            screen._dispatchDispose()
+            return false
+        val effTitle = (title != null and title.length() > 0) ? title : screen.getTitle()
+        self.activeSheetScreen = screen
+        val handle = self.sheetPresenter.presentSheet(self.ctx, v, effTitle, || => self._onSheetDismissed(screen))
+        self.activeSheetHandle = handle
+        if self.resumed:
+            screen._dispatchResume()
+        self._notifyBackState()
+        return true
+
+    sync fn _onSheetDismissed(screen: RaisinScreen) -> void:
+        if self.activeSheetScreen == screen:
+            self.activeSheetScreen = null
+            self.activeSheetHandle = null
+            if screen != null:
+                screen._dispatchDispose()
+            self._notifyBackState()
+
+    sync fn dismissSheet() -> bool:
+        guard self.activeSheetScreen != null else: return false
+        val sc = self.activeSheetScreen
+        val h = self.activeSheetHandle
+        self.activeSheetScreen = null
+        self.activeSheetHandle = null
+        if self.sheetPresenter != null and h != null:
+            self.sheetPresenter.dismissSheet(h)
+        if sc != null:
+            sc._dispatchDispose()
+        self._notifyBackState()
+        return true
+
+    sync fn handleBack() -> bool:
+        if self.disposed:
+            return false
+        if self.activeSheetScreen != null:
+            if self.activeSheetScreen.onBack():
+                return true
+            return self.dismissSheet()
+        val top = self.topStackScreen()
+        if top != null and top.onBack():
+            return true
+        if self.screens.size() > 1:
+            return self.pop(true)
+        return false
+
+    sync fn onPredictiveBackStart() -> void:
+        guard not self.disposed and self.screens.size() > 1 else: return
+        self.predictiveActive = true
+        val n = self.screens.size()
+        val topScreen = self.screens.get(n - 1) as? RaisinScreen
+        val topView = self.views.get(n - 1) as? View
+        val prevView = self.views.get(n - 2) as? View
+        if topScreen != null:
+            topScreen.onPredictiveBackStart()
+        if topView != null:
+            val va = topView.animate()
+            if va != null:
+                va.cancel()
+            self._resetViewTransform(topView)
+        if prevView != null:
+            prevView.setVisibility(View.VISIBLE)
+            prevView.setAlpha(0.0f)
+            prevView.setScaleX(0.95f)
+            prevView.setScaleY(0.95f)
+
+    sync fn onPredictiveBackProgress(progress: f32, swipeEdge: i32) -> void:
+        guard not self.disposed and self.screens.size() > 1 else: return
+        if not self.predictiveActive:
+            self.onPredictiveBackStart()
+        let p = progress
+        if p < 0.0f:
+            p = 0.0f
+        elif p > 1.0f:
+            p = 1.0f
+        val inv = 1.0f - p
+        val ease = 1.0f - (inv * inv)
+        val n = self.screens.size()
+        val topScreen = self.screens.get(n - 1) as? RaisinScreen
+        val topView = self.views.get(n - 1) as? View
+        val prevView = self.views.get(n - 2) as? View
+        if topScreen != null:
+            topScreen.onPredictiveBackProgress(p, swipeEdge)
+        if topView != null:
+            topView.setAlpha(1.0f - ease)
+            val s = 1.0f - (0.06f * ease)
+            topView.setScaleX(s)
+            topView.setScaleY(s)
+            val dir = swipeEdge == 1 ? -1.0f : 1.0f
+            topView.setTranslationX(dir * RaisinMetrics.dpf(24.0f) * ease)
+        if prevView != null:
+            prevView.setVisibility(View.VISIBLE)
+            prevView.setAlpha(ease)
+            val ps = 0.95f + (0.05f * ease)
+            prevView.setScaleX(ps)
+            prevView.setScaleY(ps)
+
+    sync fn onPredictiveBackCancel() -> void:
+        guard not self.disposed else: return
+        self.predictiveActive = false
+        val n = self.screens.size()
+        if n <= 1:
+            return
+        val topScreen = self.screens.get(n - 1) as? RaisinScreen
+        val topView = self.views.get(n - 1) as? View
+        val prevView = self.views.get(n - 2) as? View
+        if topScreen != null:
+            topScreen.onPredictiveBackCancel()
+        if topView != null:
+            val va = topView.animate()
+            if va != null:
+                val interp: TimeInterpolator = DecelerateInterpolator(2.2f)
+                va.alpha(1.0f).scaleX(1.0f).scaleY(1.0f).translationX(0.0f).setDuration(180 as i64).setInterpolator(interp).start()
+            else:
+                self._resetViewTransform(topView)
+        if prevView != null:
+            if topScreen != null and topScreen.isOverlay:
+                prevView.setVisibility(View.GONE)
+            self._resetViewTransform(prevView)
+
+    sync fn onPredictiveBackCommit() -> void:
+        guard not self.disposed else: return
+        self.predictiveActive = false
+        val n = self.screens.size()
+        if n > 1:
+            val topScreen = self.screens.get(n - 1) as? RaisinScreen
+            val topView = self.views.get(n - 1) as? View
+            val prevView = self.views.get(n - 2) as? View
+            if topScreen != null:
+                topScreen.onPredictiveBackCommit()
+            if topView != null:
+                val va = topView.animate()
+                if va != null:
+                    va.cancel()
+                self._resetViewTransform(topView)
+            if prevView != null:
+                prevView.setVisibility(View.VISIBLE)
+                self._resetViewTransform(prevView)
+        self.handleBack()
+
+    sync fn onResume() -> void:
+        guard not self.disposed else: return
+        self.resumed = true
+        val cur = self.currentScreen()
+        if cur != null:
+            cur._dispatchResume()
+
+    sync fn onPause() -> void:
+        guard not self.disposed else: return
+        self.resumed = false
+        val cur = self.currentScreen()
+        if cur != null:
+            cur._dispatchPause()
+
+    sync fn onThemeChanged() -> void:
+        guard not self.disposed else: return
+        val n = self.screens.size()
+        for i in 0..n:
+            val sc = self.screens.get(i) as? RaisinScreen
+            if sc != null:
+                sc._dispatchThemeChanged()
+        if self.activeSheetScreen != null:
+            self.activeSheetScreen._dispatchThemeChanged()
+
+    sync fn dispose() -> void:
+        if self.disposed:
+            return
+        self.disposed = true
+        self.resumed = false
+        self.dismissSheet()
+        let i = self.screens.size() - 1
+        while i >= 0:
+            val sc = self.screens.get(i) as? RaisinScreen
+            if sc != null:
+                sc._dispatchDispose()
+            i -= 1
+        self.screens.clear()
+        self.views.clear()
+        if self.stage != null:
+            self.stage.removeAllViews()
+        if self.scope != null:
+            self.scope.dispose()
+        self.backObserver = null
+
+test "raisin router stack push pop replace and back":
+    val router = RaisinRouter(null, null)
+    val s1 = RaisinScreen("Root", false)
+    val s2 = RaisinScreen("Details", false)
+    val s3 = RaisinScreen("Settings", false)
+    router.push(s1, false)
+    assert router.depth() == 1
+    assert not router.canGoBack()
+    router.push(s2, false)
+    assert router.depth() == 2
+    assert router.canGoBack()
+    router.replace(s3, false)
+    assert router.depth() == 2
+    assert s2.isDisposed()
+    assert router.handleBack() == true
+    assert router.depth() == 1
+    assert s3.isDisposed()
+    assert router.handleBack() == false
+    router.dispose()
+    assert s1.isDisposed()

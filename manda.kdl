@@ -1,5 +1,5 @@
-package "grapes-t/raisin" version="0.3.0" {
-    sources "src"
+package "grapes-t/raisin" version="0.4.0" {
+    sources "packages/raisin-core/src" "packages/raisin-telegram/src"
     stubs "../stubs/exteragram.mstub"
     abi ".mstub/abi.kdl"
     exports "org.grapesnt.raisin"

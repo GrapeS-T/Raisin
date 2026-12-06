@@ -1,0 +1,180 @@
+module RaisinWarmup alias org.grapesnt.raisin
+
+import android:
+    content.Context
+    os: Looper, MessageQueue, MessageQueue$IdleHandler as IdleHandler, PowerManager
+import java.lang: Runnable, System
+import org.telegram:
+    messenger: AndroidUtilities, LiteMode
+    utils.glass.GlassEngine
+from org.grapesnt.raisin import RaisinDebug, RaisinNode
+import .RaisinAnimations
+import .RaisinTheme
+
+class _RaisinWarmupIdle implements IdleHandler:
+    step: i32
+    cancelled: bool
+    allowGlass: bool
+    prewarmHook: Runnable
+    appCtx: Context
+    totalNs: i64
+
+    init(appCtx: Context, prewarmHook: Runnable, allowGlass: bool):
+        self.step = 0
+        self.cancelled = false
+        self.allowGlass = allowGlass
+        self.prewarmHook = prewarmHook
+        self.appCtx = appCtx
+        self.totalNs = 0 as i64
+
+    sync fn isLowPower() -> bool:
+        try:
+            if self.appCtx != null:
+                val pm = self.appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if pm != null and pm.isPowerSaveMode():
+                    return true
+        catch _e:
+            val _ = 0
+        return false
+
+    sync fn isGlassAllowed() -> bool:
+        if not self.allowGlass:
+            return false
+        if self.isLowPower():
+            return false
+        try:
+            return LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
+        catch _e:
+            return true
+
+    @override
+    sync fn queueIdle() -> bool:
+        if self.cancelled:
+            RaisinWarmup.onFinished(self)
+            return false
+        if self.isLowPower():
+            self.cancelled = true
+            RaisinWarmup.onFinished(self)
+            return false
+
+        val t0 = System.nanoTime()
+        let keepGoing = false
+        try:
+            when self.step:
+                0:
+                    // Step 0 (<= 1ms): <clinit> + theme token precache (zero View allocations)
+                    val theme = RaisinTheme.current(null)
+                    val _c1 = theme.resolveToken("card", 0)
+                    val _c2 = theme.resolveToken("text", 0)
+                    val _c3 = theme.resolveToken("accent", 0)
+                    val _sp = RaisinAnimations.RaisinAnim.stiffnessFor("defaultSpatial")
+                    val _k = RaisinNode.KIND_VSTACK
+                    self.step = 1
+                    keepGoing = true
+                1:
+                    // Step 1 (<= 2ms): ThreadLocal MandaArena slab warmup + optional comptime KDL doc cache
+                    arena w:
+                        val _p = w.allocPaint()
+                        val _r = w.allocRect()
+                        val _f = w.allocFloats(8)
+                    val hook = self.prewarmHook
+                    self.prewarmHook = null
+                    if hook != null:
+                        hook.run()
+                    self.step = 2
+                    keepGoing = self.isGlassAllowed()
+                2:
+                    // Step 2 (optional, <= 2ms): lightweight Blur3/Glass class-load warmup when not in LiteMode/Battery Saver
+                    if self.isGlassAllowed():
+                        val _gs = GlassEngine.getCurrentGlassSettings()
+                    self.step = 3
+                    keepGoing = false
+                else:
+                    keepGoing = false
+        catch e:
+            RaisinDebug.w("RaisinWarmup", f"Idle warmup step {self.step} aborted cleanly: {e}")
+            keepGoing = false
+
+        val dt = System.nanoTime() - t0
+        self.totalNs = self.totalNs + dt
+        RaisinWarmup.recordStep(self.step, dt)
+
+        // Strict budget guard: if a step exceeded 4ms on a busy device, yield remaining steps cleanly
+        if dt > (4000000 as i64) and self.step >= 2:
+            keepGoing = false
+
+        if not keepGoing:
+            self.appCtx = null
+            self.prewarmHook = null
+            RaisinWarmup.onFinished(self)
+        return keepGoing
+
+object RaisinWarmup:
+    activeHandler: _RaisinWarmupIdle = null
+    completedSteps: i32 = 0
+    totalWarmupNs: i64 = 0 as i64
+    hasOpenedBefore: bool = false
+
+    static sync fn markScreenOpened() -> void:
+        hasOpenedBefore = true
+
+    static sync fn attachOnMainThread(handler: _RaisinWarmupIdle) -> void:
+        if handler == null or handler.cancelled:
+            return
+        try:
+            val mq: MessageQueue = Looper.myQueue()
+            if mq != null:
+                mq.addIdleHandler(handler)
+        catch _e2:
+            val _ = 0
+
+    static sync fn scheduleIdle(ctx: Context = null, prewarmHook: Runnable = null, allowGlassWarmup: bool = false) -> bool:
+        cancel()
+        val appCtx = ctx != null ? ctx.getApplicationContext() : null
+        val wantGlass = allowGlassWarmup or hasOpenedBefore
+        val handler = _RaisinWarmupIdle(appCtx, prewarmHook, wantGlass)
+        activeHandler = handler
+        try:
+            val mainLooper = Looper.getMainLooper()
+            if mainLooper != null and Looper.myLooper() == mainLooper:
+                val q: MessageQueue = Looper.myQueue()
+                if q != null:
+                    q.addIdleHandler(handler)
+                    return true
+            val reg: Runnable = || => attachOnMainThread(handler)
+            AndroidUtilities.runOnUIThread(reg)
+            return true
+        catch e:
+            RaisinDebug.w("RaisinWarmup", f"scheduleIdle failed: {e}")
+            activeHandler = null
+            return false
+
+    static sync fn cancel() -> void:
+        val h = activeHandler
+        activeHandler = null
+        if h == null:
+            return
+        h.cancelled = true
+        h.appCtx = null
+        h.prewarmHook = null
+        try:
+            val mainLooper = Looper.getMainLooper()
+            if mainLooper != null and Looper.myLooper() == mainLooper:
+                val q: MessageQueue = Looper.myQueue()
+                if q != null:
+                    q.removeIdleHandler(h)
+        catch _e:
+            val _ = 0
+
+    static sync fn recordStep(stepDone: i32, dtNs: i64) -> void:
+        completedSteps = stepDone
+        totalWarmupNs = totalWarmupNs + dtNs
+
+    static sync fn onFinished(h: _RaisinWarmupIdle) -> void:
+        if activeHandler == h:
+            activeHandler = null
+            if RaisinDebug.enabled:
+                RaisinDebug.d("RaisinWarmup", f"Idle micro-warmup done: steps={completedSteps} total={RaisinDebug.profFormatUs(totalWarmupNs)}")
+
+    static sync fn stats() -> String:
+        return f"steps={completedSteps} total={RaisinDebug.profFormatUs(totalWarmupNs)} active={activeHandler != null}"

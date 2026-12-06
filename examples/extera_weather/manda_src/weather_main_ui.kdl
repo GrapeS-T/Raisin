@@ -1,0 +1,154 @@
+include "weather_components.kdl"
+
+state {
+    loadingState #false
+    hasSnap #false
+    city "Москва"
+    cityKey ""
+    stormWarning ""
+    tempStr "—°"
+    condition ""
+    hiLoSummary ""
+    summaryText ""
+    windVal ""
+    windSub ""
+    humidityVal ""
+    humiditySub ""
+    pressureVal ""
+    pressureSub ""
+    metric4Title "УФ-ИНДЕКС"
+    metric4Val ""
+    metric4Sub ""
+    precipDesc ""
+    aqiTitle ""
+    aqiDesc ""
+    aqiStart 0.1
+    aqiEnd 0.9
+    daylightStr ""
+    sunriseStr ""
+    sunsetStr ""
+    visibilityStr ""
+    moonPhaseStr ""
+    sunArcBmp #null type="Object"
+    iconTint "#F0FFFFFF"
+}
+
+zstack fillWidth=#true fillHeight=#true {
+    scroll id="mainScroll" fillWidth=#true fillHeight=#true clipToPadding=#false padL=14 padT="sb+70" padR=14 padB="nav+36" spacing=0 {
+        if "loadingState" {
+            vstack align="center" padT=32 padB=28 spacing=0 transition="fadeSlide" spring="quint" animDuration=320 {
+                text "ОБНОВЛЕНИЕ ДАННЫХ" size=11.5 bold=#true color="#B8FFFFFF"
+                text "—°" size=78 weight="light" color="#E6FFFFFF" marT=6
+                text "Загружаем прогноз для ${city}…" size=15.5 color="#CCFFFFFF" marT=6
+            }
+        }
+
+        if "hasSnap" {
+            vstack fillWidth=#true align="center" padT=10 padB=22 spacing=0 {
+                if "stormWarning" {
+                    text "${stormWarning}" size=11 bold=#true color="#DDFFFFFF"
+                }
+                text "${tempStr}" id="heroTemp" size=82 weight="light" color="#FFFFFFFF" shadowRadius=14 shadowDy=4 shadowColor="#55000000" marT=2
+                text "${condition}" size=20.5 bold=#true color="#FFFFFFFF" shadowRadius=8 shadowDy=2 shadowColor="#55000000" marT=2
+                text "${hiLoSummary}" size=13.5 color="#DEFFFFFF" lines=1 marT=6
+                hscroll alignSelf="center" marT=16 spacing=7 {
+                    each "heroChips" as="chip" {
+                        glass-card key="chip-${cityKey}-${index}" preset="neutral" radius=18 paddingH=11 paddingV=7 width=-1 {
+                            text "${chip.label}" size=12 bold=#true color="#FFF5F9FF" lines=1
+                        }
+                    }
+                }
+            }
+
+            section-glass-card cardKey="hourly-${cityKey}" animDuration=420 {
+                text "${summaryText}" size=13.5 color="#E6FFFFFF" fillWidth=#true
+                rect bg="#24FFFFFF" height=1 fillWidth=#true marginV=12
+                hscroll fillWidth=#true spacing=6 {
+                    each "hourly" as="hp" {
+                        hourly-forecast-tile tileKey="hr-${cityKey}-${index}" hour="${hp.hour}" icon="@hp.icon" temp="${hp.temp}" active="@hp.active" activeBg="@hp.activeBg" hourColor="@hp.hourColor" stagger="@hp.stagger"
+                    }
+                }
+            }
+
+            section-glass-card cardKey="daily-${cityKey}" stagger=1 padB=12 {
+                text "ПРОГНОЗ НА 7 ДНЕЙ" size=11.5 bold=#true color="#B0FFFFFF" marB=8 fillWidth=#true
+                each "daily" as="dp" {
+                    daily-forecast-row rowKey="dy-${cityKey}-${index}" day="${dp.day}" icon="@dp.icon" isToday="@dp.isToday" minStr="${dp.minStr}" maxStr="${dp.maxStr}" hasLead="@dp.hasLead" barStart="@dp.barStart" barWidth="@dp.barWidth" hasTrail="@dp.hasTrail" barEnd="@dp.barEnd" grad="@dp.grad" stagger="@dp.stagger" hasSep="@dp.hasSep"
+                }
+            }
+
+            hstack fillWidth=#true spacing=12 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=2 {
+                metric-card cardKey="m-wind-${cityKey}" icon="msg_location_solar" title="ВЕТЕР" valText="${windVal}" subText="${windSub}"
+                metric-card cardKey="m-hum-${cityKey}" icon="menu_night_mode_24_solar" title="ВЛАЖНОСТЬ" valText="${humidityVal}" subText="${humiditySub}"
+            }
+
+            hstack fillWidth=#true spacing=12 marB=12 transition="fadeSlide" spring="quint" animDuration=430 stagger=3 {
+                metric-card cardKey="m-press-${cityKey}" icon="extera_outline_solar" title="ДАВЛЕНИЕ" valText="${pressureVal}" subText="${pressureSub}"
+                metric-card cardKey="m-extra-${cityKey}" icon="menu_day_mode_solar" title="${metric4Title}" valText="${metric4Val}" subText="${metric4Sub}"
+            }
+
+            section-glass-card cardKey="precip-${cityKey}" stagger=4 {
+                text "ОСАДКИ ПО ЧАСАМ" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
+                text "${precipDesc}" size=13 color="#CCFFFFFF" fillWidth=#true marT=4
+                hstack fillWidth=#true gravity="bottom" spacing=0 marT=14 {
+                    each "precipBars" as="bp" {
+                        precip-bar-column colKey="pb-${cityKey}-${index}" pctStr="${bp.pctStr}" bold="@bp.bold" fillDp="@bp.fillDp" grad="@bp.grad" hour="${bp.hour}" stagger="@bp.stagger"
+                    }
+                }
+            }
+
+            section-glass-card cardKey="aqi-${cityKey}" stagger=5 padB=18 {
+                text "КАЧЕСТВО ВОЗДУХА" size=11.5 bold=#true color="#B0FFFFFF" fillWidth=#true
+                text "${aqiTitle}" size=22 bold=#true color="#FFFFFFFF" fillWidth=#true marT=6
+                text "${aqiDesc}" size=13 color="#CCFFFFFF" fillWidth=#true marB=12
+                zstack fillWidth=#true height=14 {
+                    rect fillWidth=#true height=7 radius=4 alignSelf="center" gradient="#34D399,#FBBF24,#EF4444" gradientDir="lr"
+                    hstack fillWidth=#true fillHeight=#true gravity="centerVertical" spacing=0 {
+                        spacer grow=@aqiStart
+                        rect width=12 height=12 radius=6 bg="#FFFFFFFF"
+                        spacer grow=@aqiEnd
+                    }
+                }
+            }
+
+            section-glass-card cardKey="sun-${cityKey}" stagger=6 marB=0 padB=18 {
+                hstack fillWidth=#true gravity="centerVertical" marB=8 spacing=0 {
+                    text "СОЛНЦЕ И ГОРИЗОНТ" size=11.5 bold=#true color="#B0FFFFFF" grow=1
+                    text "${daylightStr}" size=11.5 color="#B8FFFFFF"
+                }
+                image bitmap="@sunArcBmp" fillWidth=#true height=84 scaleType="fitXY"
+                hstack fillWidth=#true marT=4 spacing=0 {
+                    vstack grow=1 spacing=0 {
+                        text "Восход" size=11.5 color="#A8FFFFFF"
+                        text "${sunriseStr}" size=17 bold=#true color="#FFFFFFFF" marT=2
+                    }
+                    vstack grow=1 align="end" spacing=0 {
+                        text "Закат" size=11.5 color="#A8FFFFFF"
+                        text "${sunsetStr}" size=17 bold=#true color="#FFFFFFFF" marT=2
+                    }
+                }
+                rect bg="#22FFFFFF" height=1 fillWidth=#true marT=14 marB=12
+                hstack fillWidth=#true spacing=0 {
+                    vstack grow=1 spacing=0 {
+                        text "ВИДИМОСТЬ" size=10.5 bold=#true color="#A8FFFFFF"
+                        text "${visibilityStr}" size=14.5 bold=#true color="#FFFFFFFF" marT=3
+                    }
+                    vstack grow=1 align="end" spacing=0 {
+                        text "ФАЗА ЛУНЫ" size=10.5 bold=#true color="#A8FFFFFF"
+                        text "${moonPhaseStr}" size=14.5 bold=#true color="#FFFFFFFF" marT=3
+                    }
+                }
+            }
+        }
+    }
+
+    header-fade id="headerFade" target="mainScroll" height="sb+94" overlayAlpha=52 layoutGravity="top"
+
+    hstack id="topBar" fillWidth=#true padL=14 padT="sb+10" padR=14 padB=8 layoutGravity="top" gravity="centerVertical" spacing=0 {
+        header-icon-button btnId="backBtn" icon="ic_ab_back_solar" iconSize=22 tapEvent="nav_back"
+        spacer
+        header-city-pill cityText="${city}" tapEvent="open_locs"
+        spacer
+        header-icon-button btnId="searchBtn" icon="msg_search_solar" iconSize=21 tapEvent="open_search"
+    }
+}

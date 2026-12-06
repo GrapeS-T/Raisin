@@ -1,0 +1,3 @@
+raisin-gen package="org.grapesnt.demo" {
+    gen "src/counter_ui.kdl" out="gen/counter_ui_gen.manda" mode="ui" direct=#true module="CounterUiGen"
+}

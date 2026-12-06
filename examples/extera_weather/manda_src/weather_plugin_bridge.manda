@@ -7,7 +7,6 @@ import android:
     util.Log
     view: Gravity, View, Window
     widget: FrameLayout, FrameLayout$LayoutParams as FrameLp, TextView
-    window: BackEvent, OnBackAnimationCallback, OnBackInvokedDispatcher
 import com.exteragram.messenger:
     drawer:
         DrawerMenuItemView
@@ -29,40 +28,11 @@ import org.telegram:
 from org.grapesnt.raisin import Raisin, RaisinCallbackScope, RaisinWarmup
 from org.grapesnt.weather import WeatherApi, WeatherModels.WeatherCity, WeatherCfg.WeatherConfig, WeatherModels.WeatherFormat, WeatherModels.WeatherStore, WeatherUi.WeatherScreenController, WeatherUi._WUi
 
-class _WeatherPredictiveBackCb implements OnBackAnimationCallback:
-    host: _WeatherFragmentHost
-
-    init(host: _WeatherFragmentHost):
-        self.host = host
-
-    @override
-    sync fn onBackStarted(backEvent: BackEvent) -> void:
-        val _ = backEvent
-        if self.host != null and self.host.ctrl != null:
-            self.host.ctrl.onPredictiveBackStart()
-
-    @override
-    sync fn onBackProgressed(backEvent: BackEvent) -> void:
-        if self.host != null and self.host.ctrl != null and backEvent != null:
-            self.host.ctrl.onPredictiveBackProgress(backEvent.getProgress(), backEvent.getSwipeEdge())
-
-    @override
-    sync fn onBackCancelled() -> void:
-        if self.host != null and self.host.ctrl != null:
-            self.host.ctrl.onPredictiveBackCancel()
-
-    @override
-    sync fn onBackInvoked() -> void:
-        if self.host != null and self.host.ctrl != null:
-            self.host.ctrl.onPredictiveBackCommit()
-
 class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
     frag: PluginUniversalFragment
     fragScope: RaisinCallbackScope
     ctrl: WeatherScreenController
     mediaDir: String
-    backAnimCb: Object = null
-    backAnimRegistered: bool = false
 
     init(frag: PluginUniversalFragment, mediaDir: String):
         self.frag = frag
@@ -76,46 +46,6 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
                 self.frag.finishFragment()
             catch _e:
                 return
-
-    sync fn syncPredictiveBack() -> void:
-        guard BuildVersion.SDK_INT >= 34 and self.frag != null else: return
-        val act: Activity = self.frag.getParentActivity()
-        guard act != null else: return
-        val want = self.ctrl != null and self.ctrl.hasOpenOverlay()
-        if want == self.backAnimRegistered:
-            return
-        try:
-            val empty: [Object] = []
-            val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
-            guard disp != null else: return
-            if want:
-                if self.backAnimCb == null:
-                    self.backAnimCb = _WeatherPredictiveBackCb(self)
-                val cb = self.backAnimCb as? OnBackAnimationCallback
-                if cb != null:
-                    disp.registerOnBackInvokedCallback(1000000, cb)
-                    self.backAnimRegistered = true
-            else:
-                val cb = self.backAnimCb as? OnBackAnimationCallback
-                if cb != null:
-                    disp.unregisterOnBackInvokedCallback(cb)
-                self.backAnimRegistered = false
-        catch _e:
-            self.backAnimRegistered = false
-
-    sync fn unregisterPredictiveBack() -> void:
-        guard BuildVersion.SDK_INT >= 34 and self.backAnimRegistered and self.frag != null else: return
-        try:
-            val act: Activity = self.frag.getParentActivity()
-            val cb = self.backAnimCb as? OnBackAnimationCallback
-            if act != null and cb != null:
-                val empty: [Object] = []
-                val disp = MandaBridge.callMethod(act, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
-                if disp != null:
-                    disp.unregisterOnBackInvokedCallback(cb)
-        catch _e:
-            val _ = 0
-        self.backAnimRegistered = false
 
     @override
     sync fn beforeCreateView() -> View:
@@ -134,9 +64,8 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
 
         val backRun: Runnable = || => self.finishHostFragment()
         val updRun: Runnable = || => ExteraWeatherBridge.notifyDrawerRefresh()
-        val ovRun: Runnable = || => self.syncPredictiveBack()
         val ctrl = WeatherScreenController(ctx, self.frag.getResourceProvider(), self.mediaDir, true, backRun, updRun)
-        ctrl.onOverlayChangedCb = ovRun
+        ctrl.attachToFragment(self.frag)
         self.ctrl = ctrl
         ExteraWeatherBridge.activeFrag = self.frag
         ExteraWeatherBridge.activeCtrl = ctrl
@@ -177,7 +106,6 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
 
     @override
     sync fn onFragmentDestroy() -> void:
-        self.unregisterPredictiveBack()
         ExteraWeatherBridge.weatherFrags.remove(self.frag)
         if ExteraWeatherBridge.activeFrag == self.frag:
             ExteraWeatherBridge.activeFrag = null

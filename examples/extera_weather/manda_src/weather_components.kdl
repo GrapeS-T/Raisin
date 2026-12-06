@@ -1,0 +1,132 @@
+// Reusable declarative UI components for ExteraWeather (compiled at codegen time by raisin-gen).
+
+component "HeaderIconButton" props="btnId:String=\"\", icon:String, iconSize:f32=22, tapEvent:String" {
+    glass-pill id="@btnId" preset="neutral" width=44 height=44 radius=22 padding=0 gravity="center" onTap="@tapEvent" pressScale=0.92 ripple=#true {
+        image icon="@icon" size=@iconSize tint="#FFFFFFFF"
+    }
+}
+
+component "HeaderCityPill" props="cityText:String, tapEvent:String" {
+    glass-pill id="cityPill" preset="neutral" height=44 radius=22 padL=16 padT=9 padR=14 padB=9 gravity="center" spacing=5 onTap="@tapEvent" pressScale=0.97 ripple=#true {
+        image icon="msg_location_solar" size=16 tint="#FFFFFFFF" marR=1
+        text "${cityText}" id="cityTitle" size=16 bold=#true color="#FFFFFFFF" lines=1
+        image icon="arrow_more_solar" size=16 tint="#FFFFFFFF"
+    }
+}
+
+component "SectionGlassCard" props="cardKey:String, stagger:i32=0, animDuration:i32=430, marB:f32=12, padB:f32=16" {
+    glass-card key="${cardKey}" preset="neutralFrosted" radius=22 padL=18 padT=16 padR=18 padB=@padB spacing=0 marB=@marB transition="fadeSlide" spring="quint" animDuration=@animDuration stagger=@stagger {
+        slot
+    }
+}
+
+component "MetricCard" props="cardKey:String, icon:String, title:String, valText:String, subText:String" {
+    glass-card key="${cardKey}" preset="neutralFrosted" radius=20 paddingH=16 paddingV=15 grow=1 spacing=0 {
+        hstack fillWidth=#true gravity="centerVertical" spacing=6 {
+            image icon="@icon" size=16 tint="#FFFFFFFF"
+            text "${title}" size=11.5 bold=#true color="#B8FFFFFF" lines=1
+        }
+        text "${valText}" size=23 bold=#true color="#FFFFFFFF" lines=1 marT=10
+        text "${subText}" size=12.5 color="#CCFFFFFF" lines=1 marT=6
+    }
+}
+
+component "HourlyForecastTile" props="tileKey:String, hour:String, icon:String, temp:String, active:bool, activeBg:String, hourColor:String, stagger:i32" {
+    vstack key="${tileKey}" align="center" paddingH=8 paddingV=10 spacing=0 radius=16 bg=@activeBg transition="slideX" spring="quint" stagger=@stagger animDuration=340 {
+        text "${hour}" size=12.5 bold=@active color=@hourColor
+        image icon=@icon size=24 tint="#FFFFFFFF" marginV=10
+        text "${temp}" size=16 bold=#true color="#FFFFFFFF"
+    }
+}
+
+component "DailyForecastRow" props="rowKey:String, day:String, icon:String, isToday:bool, minStr:String, maxStr:String, hasLead:bool, barStart:f32, barWidth:f32, hasTrail:bool, barEnd:f32, grad:String, stagger:i32, hasSep:bool" {
+    vstack key="${rowKey}" spacing=0 fillWidth=#true {
+        hstack fillWidth=#true gravity="centerVertical" paddingV=11 spacing=0 {
+            text "${day}" size=15 bold=@isToday color="#FFFFFFFF" lines=1 width=66
+            image icon=@icon size=20 tint="#FFFFFFFF" marR=8
+            text "${minStr}" size=14.5 color="#B8FFFFFF" lines=1 textAlign="end" width=36 marR=8
+            zstack height=8 grow=1 radius=3.5 bg="#28000000" {
+                hstack fillWidth=#true fillHeight=#true gravity="centerVertical" spacing=0 {
+                    if "hasLead" {
+                        spacer grow=@barStart
+                    }
+                    zstack height=-2 grow=@barWidth {
+                        rect height=6 fillWidth=#true gravity="centerVertical" radius=3.5 gradient=@grad gradientDir="lr" transition="growX" spring="quint" stagger=@stagger animDuration=480
+                        if "isToday" {
+                            rect width=8 height=8 radius=4.5 bg="#FFFFFFFF" alignSelf="center"
+                        }
+                    }
+                    if "hasTrail" {
+                        spacer grow=@barEnd
+                    }
+                }
+            }
+            text "${maxStr}" size=14.5 bold=#true color="#FFFFFFFF" lines=1 textAlign="end" width=38 marL=8
+        }
+        if "hasSep" {
+            rect bg="#20FFFFFF" height=1 fillWidth=#true
+        }
+    }
+}
+
+component "PrecipBarColumn" props="colKey:String, pctStr:String, bold:bool, fillDp:f32, grad:String, hour:String, stagger:i32" {
+    vstack key="${colKey}" grow=1 align="center" spacing=0 {
+        text "${pctStr}" size=11 bold=@bold color="#CCFFFFFF" marB=6
+        zstack width=18 height=68 radius=6 bg="#22FFFFFF" {
+            rect fillWidth=#true height=@fillDp gravity="bottom" radius=6 gradient=@grad gradientDir="tb" transition="growY" spring="quint" stagger=@stagger animDuration=460
+        }
+        text "${hour}" size=11.5 color="#B8FFFFFF" marT=6
+    }
+}
+
+component "SavedCityCard" props="cardKey:String, preset:String, name:String, isActive:bool, hasSub:bool, sub:String, subColor:String, condIcon:String, cond:String, temp:String, hiLo:String, canDelete:bool, idx:String, pickEvent:String, delEvent:String, stagger:i32" {
+    glass-card key="${cardKey}" preset=@preset radius=22 padL=18 padT=15 padR=16 padB=15 padding=0 onTap="@pickEvent" payload="${idx}" pressScale=0.97 ripple=#true transition="fadeSlide" spring="quint" stagger=@stagger animDuration=340 {
+        hstack fillWidth=#true gravity="centerVertical" spacing=0 {
+            vstack grow=1 spacing=0 {
+                hstack fillWidth=#true gravity="centerVertical" spacing=6 {
+                    if "isActive" {
+                        image icon="msg_location_solar" size=17 tint="#FFFFFFFF"
+                    }
+                    text "${name}" size=19.5 bold=#true color="#FFFFFFFF" lines=1 grow=1
+                }
+                if "hasSub" {
+                    text "${sub}" size=12.5 bold=@isActive color=@subColor marT=3
+                }
+                hstack fillWidth=#true gravity="centerVertical" spacing=6 marT=10 {
+                    image icon=@condIcon size=15 tint="#FFFFFFFF"
+                    text "${cond}" size=13.5 color="#E6FFFFFF"
+                }
+            }
+            vstack align="end" marL=8 spacing=0 {
+                text "${temp}" size=36 weight="light" color="#FFFFFFFF"
+                text "${hiLo}" size=11.5 color="#BFFFFFFF" marT=4
+            }
+            if "canDelete" {
+                zstack width=26 height=26 radius=13 bg="#28FFFFFF" marL=10 onTap="@delEvent" payload="${idx}" pressScale=0.90 {
+                    text "×" size=16 bold=#true color="#CCFFFFFF" alignSelf="center"
+                }
+            }
+        }
+    }
+}
+
+component "QuickCityChip" props="chipKey:String, name:String, tapEvent:String" {
+    glass-pill key="${chipKey}" preset="neutral" radius=16 paddingH=14 paddingV=8 onTap="@tapEvent" payload="${name}" pressScale=0.96 ripple=#true {
+        text "${name}" size=13.5 bold=#true color="#F0FFFFFF" lines=1
+    }
+}
+
+component "SearchResultCard" props="cardKey:String, name:String, coordLine:String, actionText:String, actionBg:String, idx:String, tapEvent:String, stagger:i32" {
+    glass-card key="${cardKey}" preset="neutralFrosted" radius=18 paddingH=16 paddingV=14 onTap="@tapEvent" payload="${idx}" pressScale=0.97 ripple=#true transition="fadeSlide" spring="quint" stagger=@stagger animDuration=320 {
+        hstack fillWidth=#true gravity="centerVertical" spacing=0 {
+            zstack width=36 height=36 radius=18 bg="#22FFFFFF" marR=12 {
+                image icon="msg_location_solar" size=18 tint="#FFFFFFFF" alignSelf="center"
+            }
+            vstack grow=1 spacing=0 {
+                text "${name}" size=16.5 bold=#true color="#FFFFFFFF" fillWidth=#true
+                text "${coordLine}" size=12.5 color="#A8FFFFFF" fillWidth=#true marT=3
+            }
+            text "${actionText}" size=12.5 bold=#true color="#FFFFFFFF" bg=@actionBg radius=12 paddingH=11 paddingV=6 marL=8
+        }
+    }
+}

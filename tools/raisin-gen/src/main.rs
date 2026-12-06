@@ -1,15 +1,17 @@
-//! raisin-gen: standalone Raisin `.kdl` -> typed `.manda` codegen.
+//! raisin-gen: standalone Raisin `.kdl` -> typed `.manda` UI compiler.
 //!
 //! ```text
-//! raisin-gen --input <file.kdl> --out <out.manda> --module <Name> --package <pkg> [--mode ui|nodes]
+//! raisin-gen --input <file.kdl> --out <out.manda> --module <Name> --package <pkg> [--mode ui|direct|nodes] [--direct]
 //! raisin-gen --config raisin.kdl
 //! raisin-gen --dir <dir> --out-dir <dir> --package <pkg>
-//! flags: --check (fail if stale, write nothing)   --raisin-package <pkg>   --quiet
+//! flags: --check (fail if stale, write nothing)   --raisin-package <pkg>   --direct   --quiet
 //! ```
 
 #[allow(dead_code)]
 mod kdl;
 mod analyze;
+mod components;
+mod direct;
 mod emit;
 
 use std::fs;
@@ -20,24 +22,26 @@ use emit::{Mode, Spec};
 
 const DEFAULT_RAISIN_PKG: &str = "org.grapesnt.raisin";
 
-const HELP: &str = "raisin-gen - Raisin .kdl -> .manda codegen (deterministic, zero runtime KDL parsing)
+const HELP: &str = "raisin-gen - Raisin .kdl -> typed .manda UI compiler (deterministic, zero runtime KDL parsing)
 
 USAGE:
-  raisin-gen --input <file.kdl> --out <out.manda> --module <Name> --package <pkg> [--mode ui|nodes]
+  raisin-gen --input <file.kdl> --out <out.manda> --module <Name> --package <pkg> [--mode ui|direct|nodes] [--direct]
   raisin-gen --config <raisin.kdl>
   raisin-gen --dir <dir> --out-dir <dir> --package <pkg>
 
 OPTIONS:
-  --mode ui|nodes          ui: validated UI doc (buildDocument + SLOT_*/EV_*); nodes: raw config (buildNodes)
-                           (default: ui for *_ui.kdl, otherwise nodes)
-  --raisin-package <pkg>   package exporting KdlNode/RaisinValue/RaisinKdl (default org.grapesnt.raisin)
+  --mode ui|direct|nodes   ui: validated UI doc + typed State/Actions; direct: direct RaisinNode lowering (zero RaisinKdl);
+                           nodes: raw config (buildNodes). Default: ui for *_ui.kdl, otherwise nodes
+  --direct                 opt-in direct RaisinNode lowering for ui mode (lets DCE strip raisin_kdl.manda)
+  --base <Name>            override base prefix for generated <Name>State and <Name>Actions
+  --raisin-package <pkg>   package exporting Raisin types (default org.grapesnt.raisin)
   --check                  write nothing; exit 1 if any output is missing or stale
   --quiet                  only print errors
 
 raisin.kdl (batch):
   raisin-gen package=\"org.grapesnt.weather\" {
       gen \"manda_src/weather_ui.kdl\" out=\"gen/weather_ui_gen.manda\" mode=\"ui\" module=\"WeatherUiGen\"
-      gen \"manda_src/weather_config.kdl\" out=\"gen/weather_config_gen.manda\" mode=\"nodes\"
+      gen \"manda_src/weather_config.kdl\" out=\"gen/weather_config_gen.manda\" mode=\"nodes\" module=\"WeatherConfigGen\"
   }
 ";
 
@@ -45,9 +49,11 @@ struct Job {
     input: PathBuf,
     out: PathBuf,
     module: String,
+    base_name: Option<String>,
     package: String,
     raisin_package: String,
     mode: Mode,
+    direct: bool,
 }
 
 fn pascal(stem: &str) -> String {
@@ -85,15 +91,22 @@ fn default_module(p: &Path) -> String {
 fn run_job(job: &Job, check: bool, quiet: bool) -> Result<bool, String> {
     let src = fs::read_to_string(&job.input)
         .map_err(|e| format!("cannot read '{}': {}", job.input.display(), e))?;
-    let name = job.input.file_name().and_then(|s| s.to_str()).unwrap_or("input.kdl");
+    let name = job
+        .input
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("input.kdl");
     let out = emit::generate(
         &Spec {
             source_name: name,
             source_text: &src,
+            base_dir: job.input.parent(),
             module: &job.module,
+            base_name: job.base_name.as_deref(),
             package: &job.package,
             raisin_package: &job.raisin_package,
             mode: job.mode,
+            direct: job.direct,
         },
         true,
     )?;
@@ -113,31 +126,39 @@ fn run_job(job: &Job, check: bool, quiet: bool) -> Result<bool, String> {
     }
     if let Some(parent) = job.out.parent() {
         if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|e| format!("mkdir '{}': {}", parent.display(), e))?;
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("mkdir '{}': {}", parent.display(), e))?;
         }
     }
     fs::write(&job.out, out.text.as_bytes())
         .map_err(|e| format!("write '{}': {}", job.out.display(), e))?;
     if !quiet {
         println!(
-            "[raisin-gen] wrote {} ({} nodes, {} slots, {} events)",
+            "[raisin-gen] wrote {} ({} nodes, {} slots, {} events{})",
             job.out.display(),
             out.nodes,
             out.slots,
-            out.events
+            out.events,
+            if job.direct { ", direct" } else { "" }
         );
     }
     Ok(true)
 }
 
-fn jobs_from_config(path: &Path, raisin_pkg_override: Option<&str>) -> Result<Vec<Job>, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("cannot read '{}': {}", path.display(), e))?;
+fn jobs_from_config(
+    path: &Path,
+    raisin_pkg_override: Option<&str>,
+    cli_direct: bool,
+) -> Result<Vec<Job>, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("cannot read '{}': {}", path.display(), e))?;
     let doc = kdl::KdlDocument::parse(&text).map_err(|e| format!("{}: {}", path.display(), e))?;
     let root = doc
         .first("raisin-gen")
         .ok_or_else(|| format!("{}: missing top-level `raisin-gen` node", path.display()))?;
     let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let top_pkg = root.prop_str("package").map(str::to_string);
+    let top_direct = cli_direct || root.prop_bool("direct").unwrap_or(false);
     let top_rp = raisin_pkg_override
         .map(str::to_string)
         .or_else(|| root.prop_str("raisin-package").map(str::to_string))
@@ -145,24 +166,40 @@ fn jobs_from_config(path: &Path, raisin_pkg_override: Option<&str>) -> Result<Ve
     let mut jobs = Vec::new();
     for g in root.children_named("gen") {
         let input = g.arg_str(0).ok_or("`gen` needs an input path argument")?;
-        let out = g.prop_str("out").ok_or_else(|| format!("gen \"{}\": missing out=", input))?;
+        let out = g
+            .prop_str("out")
+            .ok_or_else(|| format!("gen \"{}\": missing out=", input))?;
         let input_p = base.join(input);
         let package = g
             .prop_str("package")
             .map(str::to_string)
             .or_else(|| top_pkg.clone())
-            .ok_or_else(|| format!("gen \"{}\": missing package (set on `raisin-gen` or on the gen)", input))?;
-        let mode = match g.prop_str("mode") {
+            .ok_or_else(|| {
+                format!(
+                    "gen \"{}\": missing package (set on `raisin-gen` or on the gen)",
+                    input
+                )
+            })?;
+        let (mode, mode_direct) = match g.prop_str("mode") {
             Some(m) => Mode::parse(m)?,
-            None => default_mode(&input_p),
+            None => (default_mode(&input_p), false),
         };
+        let direct = mode_direct || g.prop_bool("direct").unwrap_or(top_direct);
         jobs.push(Job {
-            module: g.prop_str("module").map(str::to_string).unwrap_or_else(|| default_module(&input_p)),
+            module: g
+                .prop_str("module")
+                .map(str::to_string)
+                .unwrap_or_else(|| default_module(&input_p)),
+            base_name: g.prop_str("base").map(str::to_string),
             input: input_p,
             out: base.join(out),
             package,
-            raisin_package: g.prop_str("raisin-package").map(str::to_string).unwrap_or_else(|| top_rp.clone()),
+            raisin_package: g
+                .prop_str("raisin-package")
+                .map(str::to_string)
+                .unwrap_or_else(|| top_rp.clone()),
             mode,
+            direct,
         });
     }
     if jobs.is_empty() {
@@ -173,9 +210,10 @@ fn jobs_from_config(path: &Path, raisin_pkg_override: Option<&str>) -> Result<Ve
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
-    let (mut input, mut out, mut module, mut package) = (None, None, None, None);
+    let (mut input, mut out, mut module, mut base_name, mut package) =
+        (None, None, None, None, None);
     let (mut mode, mut config, mut dir, mut out_dir, mut rpkg) = (None, None, None, None, None);
-    let (mut check, mut quiet) = (false, false);
+    let (mut check, mut quiet, mut direct) = (false, false, false);
     while let Some(a) = args.next() {
         let mut val = |name: &str| -> Result<String, String> {
             args.next().ok_or_else(|| format!("{} needs a value", name))
@@ -189,8 +227,10 @@ fn main() -> ExitCode {
                 "--input" | "-i" => input = Some(val("--input")?),
                 "--out" | "-o" => out = Some(val("--out")?),
                 "--module" | "-m" => module = Some(val("--module")?),
+                "--base" => base_name = Some(val("--base")?),
                 "--package" | "-p" => package = Some(val("--package")?),
                 "--mode" => mode = Some(val("--mode")?),
+                "--direct" => direct = true,
                 "--config" | "-c" => config = Some(val("--config")?),
                 "--dir" => dir = Some(val("--dir")?),
                 "--out-dir" => out_dir = Some(val("--out-dir")?),
@@ -209,10 +249,16 @@ fn main() -> ExitCode {
 
     let built: Result<Vec<Job>, String> = (|| {
         if let Some(cfg) = &config {
-            return jobs_from_config(Path::new(cfg), rpkg.as_deref());
+            return jobs_from_config(Path::new(cfg), rpkg.as_deref(), direct);
         }
-        let package_or = |what: &str| package.clone().ok_or_else(|| format!("--package is required for {}", what));
-        let raisin_package = rpkg.clone().unwrap_or_else(|| DEFAULT_RAISIN_PKG.to_string());
+        let package_or = |what: &str| {
+            package
+                .clone()
+                .ok_or_else(|| format!("--package is required for {}", what))
+        };
+        let raisin_package = rpkg
+            .clone()
+            .unwrap_or_else(|| DEFAULT_RAISIN_PKG.to_string());
         if let Some(d) = &dir {
             let pkg = package_or("--dir")?;
             let od = PathBuf::from(out_dir.clone().ok_or("--out-dir is required with --dir")?);
@@ -234,14 +280,21 @@ fn main() -> ExitCode {
             return Ok(files
                 .into_iter()
                 .map(|f| {
-                    let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("doc").to_string();
+                    let stem = f
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("doc")
+                        .to_string();
+                    let (m, md) = match mode.as_deref().map(Mode::parse) {
+                        Some(Ok(pair)) => pair,
+                        _ => (default_mode(&f), false),
+                    };
                     Job {
                         out: od.join(format!("{}_gen.manda", stem)),
                         module: default_module(&f),
-                        mode: match mode.as_deref().map(Mode::parse) {
-                            Some(Ok(m)) => m,
-                            _ => default_mode(&f),
-                        },
+                        base_name: None,
+                        mode: m,
+                        direct: direct || md,
                         input: f,
                         package: pkg.clone(),
                         raisin_package: raisin_package.clone(),
@@ -249,17 +302,25 @@ fn main() -> ExitCode {
                 })
                 .collect());
         }
-        let input = PathBuf::from(input.clone().ok_or("--input (or --config / --dir) is required")?);
-        let m = match &mode {
-            Some(m) => Mode::parse(m)?,
-            None => default_mode(&input),
+        let input = PathBuf::from(
+            input
+                .clone()
+                .ok_or("--input (or --config / --dir) is required")?,
+        );
+        let (m, md) = match &mode {
+            Some(ms) => Mode::parse(ms)?,
+            None => (default_mode(&input), false),
         };
         Ok(vec![Job {
             out: PathBuf::from(out.clone().ok_or("--out is required")?),
-            module: module.clone().unwrap_or_else(|| default_module(&input)),
+            module: module
+                .clone()
+                .unwrap_or_else(|| default_module(&input)),
+            base_name,
             package: package_or("--input")?,
             raisin_package,
             mode: m,
+            direct: direct || md,
             input,
         }])
     })();
@@ -282,5 +343,9 @@ fn main() -> ExitCode {
             }
         }
     }
-    if ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }

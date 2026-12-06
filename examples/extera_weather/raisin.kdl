@@ -1,6 +1,8 @@
 // raisin-gen batch config: `raisin-gen --config raisin.kdl` (run automatically by build.bat/build.sh and tools/mq.py).
-// Output is plain .manda (checked in or ignored - your call); it is deterministic, so diffs stay meaningful.
+// Output is plain .manda (deterministic, sorted, typed State + Actions).
 raisin-gen package="org.grapesnt.weather" {
-    gen "manda_src/weather_ui.kdl" out="gen/weather_ui_gen.manda" mode="ui" module="WeatherUiGen"
+    gen "manda_src/weather_main_ui.kdl" out="gen/weather_main_ui_gen.manda" mode="ui" module="WeatherMainUiGen"
+    gen "manda_src/weather_locations_ui.kdl" out="gen/weather_locations_ui_gen.manda" mode="ui" module="WeatherLocationsUiGen"
+    gen "manda_src/weather_search_ui.kdl" out="gen/weather_search_ui_gen.manda" mode="ui" module="WeatherSearchUiGen"
     gen "manda_src/weather_config.kdl" out="gen/weather_config_gen.manda" mode="nodes" module="WeatherConfigGen"
 }

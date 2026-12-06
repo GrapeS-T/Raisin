@@ -1,0 +1,184 @@
+module RaisinView alias org.grapesnt.raisin
+
+import android:
+    content.Context
+    view.View
+    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp
+import java.util.ArrayList
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinDebug
+import .RaisinMetrics
+import .RaisinNode
+import .RaisinReconciler
+import .RaisinRenderContextBase
+import .RaisinStore
+import .RaisinThemeBackend
+
+class RaisinView implements RaisinCallbacks.RaisinRenderListener:
+    ctx: Context
+    container: FrameLayout
+    mountedRoot: View
+    store: RaisinStore
+    rc: RaisinRenderContextBase
+    scope: RaisinCallbackScope
+    kdlDocument: RaisinCallbacks.RaisinDocumentSource
+    treeBuilder: RaisinCallbacks.RaisinTreeBuilder
+    staticRootNode: RaisinNode
+    subIndex: RaisinReconciler.RaisinSubscriptionIndex
+    wrapContent: bool
+    ownsRenderContext: bool
+    disposed: bool
+
+    init(
+        ctx: Context,
+        store: RaisinStore,
+        rc: RaisinRenderContextBase,
+        kdlDocument: RaisinCallbacks.RaisinDocumentSource = null,
+        wrapContent: bool = false,
+        treeBuilder: RaisinCallbacks.RaisinTreeBuilder = null,
+        staticRootNode: RaisinNode = null
+    ):
+        self.ctx = ctx
+        if ctx != null:
+            RaisinMetrics.syncFromContext(ctx)
+        self.container = ctx != null ? FrameLayout(ctx) : null
+        self.mountedRoot = null
+        self.store = store != null ? store : RaisinStore.create()
+        self.rc = rc != null ? rc : RaisinRenderContextBase(null, null, null, null)
+        self.scope = RaisinCallbackScope()
+        self.kdlDocument = kdlDocument
+        self.treeBuilder = treeBuilder
+        self.staticRootNode = staticRootNode
+        self.subIndex = RaisinReconciler.RaisinSubscriptionIndex()
+        self.wrapContent = wrapContent
+        self.ownsRenderContext = true
+        self.disposed = false
+
+        if self.kdlDocument != null:
+            self.kdlDocument.initStore(self.store)
+
+        self.store.onRenderListener(self)
+        self.renderNow(false, 0 as i64)
+
+    static sync fn fromKdl(ctx: Context, doc: RaisinCallbacks.RaisinDocumentSource, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
+        val st = store != null ? store : RaisinStore.create()
+        val lv = RaisinView(ctx, st, rc, doc, false, null, null)
+        return lv
+
+    static sync fn fromTreeBuilder(ctx: Context, builder: RaisinCallbacks.RaisinTreeBuilder, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
+        val st = store != null ? store : RaisinStore.create()
+        val lv = RaisinView(ctx, st, rc, null, false, builder, null)
+        return lv
+
+    static sync fn fromNode(ctx: Context, node: RaisinNode, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
+        val st = store != null ? store : RaisinStore.create()
+        val lv = RaisinView(ctx, st, rc, null, false, null, node)
+        return lv
+
+    sync fn getView() -> FrameLayout:
+        return self.container
+
+    sync fn setWrapContent(wrap: bool) -> RaisinView:
+        self.wrapContent = wrap
+        if self.mountedRoot != null:
+            val lp = wrap ? FrameLp(-2, -2) : FrameLp(-1, -1)
+            self.mountedRoot.setLayoutParams(lp)
+        return self
+
+    sync fn findById(nodeId: String) -> View:
+        val found = RaisinReconciler.findById(self.mountedRoot, nodeId)
+        return found
+
+    sync fn registerSlot(name: String, view: View) -> RaisinView:
+        if self.rc != null:
+            self.rc.registerSlot(name, view)
+        if not self.disposed and self.mountedRoot != null:
+            self.renderNow(false, 0 as i64)
+        return self
+
+    sync fn unregisterSlot(name: String) -> void:
+        if self.rc != null:
+            self.rc.unregisterSlot(name)
+        if not self.disposed and self.mountedRoot != null:
+            self.renderNow(false, 0 as i64)
+
+    @override
+    sync fn onRender(st: RaisinStore, dirty: ArrayList, animObj: Object) -> void:
+        val _s = st
+        if self.disposed:
+            return
+        val anim = animObj as? RaisinStore.RaisinAnimationSpec
+        val isAnim = anim != null and anim.active
+        val dur = isAnim ? anim.durationMs : (250 as i64)
+        if self.mountedRoot != null and self.subIndex != null and self.subIndex.canPatchTargeted(dirty):
+            val t0 = RaisinDebug.profNowNs()
+            val patched = self.subIndex.patchTargeted(dirty, self.rc, self.store, self.scope, isAnim)
+            val dt = RaisinDebug.profNowNs() - t0
+            if patched > 0:
+                if RaisinDebug.enabled:
+                    RaisinDebug.d("RaisinPerf", f"Targeted slot patch ({patched} view(s)) in {RaisinDebug.profFormatUs(dt)}")
+                return
+        self.renderNow(isAnim, dur)
+
+    sync fn renderNow(animated: bool = false, animDurationMs: i64 = 250) -> void:
+        if self.disposed or self.ctx == null:
+            return
+        val t0 = RaisinDebug.profNowNs()
+        val isInitialMount = (self.mountedRoot == null)
+        let tree: RaisinNode = null
+        if self.kdlDocument != null:
+            tree = self.kdlDocument.evaluate(self.store)
+        elif self.treeBuilder != null:
+            tree = self.treeBuilder.build(self.store)
+        elif self.staticRootNode != null:
+            tree = self.staticRootNode
+        guard tree != null else: return
+
+        if self.subIndex != null:
+            self.subIndex.clear()
+        val nextRoot = RaisinReconciler.reconcileWithIndex(self.ctx, self.mountedRoot, tree, self.rc, self.store, self.scope, animated, animDurationMs, self.subIndex, false, false, false, false, 0, 0)
+        if nextRoot != null and nextRoot != self.mountedRoot and self.container != null:
+            self.container.removeAllViews()
+            val lp = self.wrapContent ? FrameLp(-2, -2) : FrameLp(-1, -1)
+            self.container.addView(nextRoot, lp)
+            self.mountedRoot = nextRoot
+        val dt = RaisinDebug.profNowNs() - t0
+        if isInitialMount:
+            RaisinDebug.profRecordMount(dt)
+            if RaisinDebug.enabled:
+                RaisinDebug.d("RaisinPerf", f"Initial mount completed in {RaisinDebug.profFormatUs(dt)}")
+        else:
+            RaisinDebug.profRecordReconcile(dt)
+            if RaisinDebug.enabled:
+                RaisinDebug.d("RaisinPerf", f"Incremental reconcile in {RaisinDebug.profFormatUs(dt)}")
+
+    sync fn updateColors(newTheme: RaisinThemeBackend = null) -> void:
+        if self.disposed:
+            return
+        val t0 = RaisinDebug.profNowNs()
+        if newTheme != null and self.rc != null:
+            self.rc.themeBackend = newTheme
+        if self.rc != null:
+            self.rc.themeGeneration = self.rc.themeGeneration + 1
+        RaisinReconciler.updateColors(self.mountedRoot, self.rc, self.store, self.scope)
+        val dt = RaisinDebug.profNowNs() - t0
+        RaisinDebug.profRecordUpdateColors(dt)
+        if RaisinDebug.enabled:
+            RaisinDebug.d("RaisinPerf", f"Live theme updateColors() in {RaisinDebug.profFormatUs(dt)}")
+
+    sync fn dispose() -> void:
+        if self.disposed:
+            return
+        self.disposed = true
+        self.mountedRoot = null
+        if self.subIndex != null:
+            self.subIndex.clear()
+        if self.container != null:
+            self.container.removeAllViews()
+        if self.rc != null and self.ownsRenderContext:
+            self.rc.dispose()
+        if self.scope != null:
+            self.scope.dispose()
+        if self.store != null:
+            self.store.dispose()

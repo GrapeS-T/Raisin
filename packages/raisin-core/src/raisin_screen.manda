@@ -1,0 +1,142 @@
+module RaisinScreen alias org.grapesnt.raisin
+
+import android.content.Context
+import android.view.View
+import .RaisinCallbackScope
+import .RaisinCallbacks
+import .RaisinEffectScope
+import .RaisinStore
+
+class RaisinScreen:
+    static STATE_CREATED: i32 = 0
+    static STATE_MOUNTED: i32 = 1
+    static STATE_RESUMED: i32 = 2
+    static STATE_PAUSED: i32 = 3
+    static STATE_DISPOSED: i32 = 4
+
+    store: RaisinStore
+    callbackScope: RaisinCallbackScope
+    effectScope: RaisinEffectScope
+    rootView: View
+    routerObj: Object
+    screenTitle: String
+    isOverlay: bool
+    lifecycleState: i32
+
+    init(title: String = "", overlay: bool = false):
+        self.store = RaisinStore.create()
+        self.callbackScope = RaisinCallbackScope()
+        self.effectScope = RaisinEffectScope(self.callbackScope)
+        self.rootView = null
+        self.routerObj = null
+        self.screenTitle = title != null ? title : ""
+        self.isOverlay = overlay
+        self.lifecycleState = STATE_CREATED
+
+    sync fn getStore() -> RaisinStore = self.store
+    sync fn getCallbackScope() -> RaisinCallbackScope = self.callbackScope
+    sync fn getEffectScope() -> RaisinEffectScope = self.effectScope
+    sync fn getView() -> View = self.rootView
+    sync fn getTitle() -> String = self.screenTitle
+    sync fn setTitle(t: String) -> void:
+        self.screenTitle = t != null ? t : ""
+    sync fn isDisposed() -> bool = self.lifecycleState == STATE_DISPOSED
+    sync fn isMounted() -> bool = self.lifecycleState >= STATE_MOUNTED and self.lifecycleState < STATE_DISPOSED
+    sync fn isResumed() -> bool = self.lifecycleState == STATE_RESUMED
+
+    sync fn watch(slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinStore.RaisinSlotWatchHandle:
+        guard not self.isDisposed() and self.effectScope != null and self.store != null else: return null
+        return self.effectScope.watch(self.store, slot, watcher)
+
+    sync fn onMount(ctx: Context) -> View:
+        val _ = ctx
+        return null
+
+    sync fn onResume() -> void:
+        val _ = 0
+
+    sync fn onPause() -> void:
+        val _ = 0
+
+    sync fn onThemeChanged() -> void:
+        val _ = 0
+
+    sync fn onBack() -> bool:
+        return false
+
+    sync fn onDispose() -> void:
+        val _ = 0
+
+    sync fn onPredictiveBackStart() -> void:
+        val _ = 0
+
+    sync fn onPredictiveBackProgress(progress: f32, swipeEdge: i32) -> void:
+        val _p = progress
+        val _e = swipeEdge
+
+    sync fn onPredictiveBackCancel() -> void:
+        val _ = 0
+
+    sync fn onPredictiveBackCommit() -> void:
+        val _ = 0
+
+    sync fn _dispatchMount(ctx: Context, routerRef: Object) -> View:
+        if self.lifecycleState == STATE_DISPOSED:
+            return null
+        self.routerObj = routerRef
+        if self.lifecycleState == STATE_CREATED:
+            val v = self.onMount(ctx)
+            self.rootView = v
+            self.lifecycleState = STATE_MOUNTED
+        return self.rootView
+
+    sync fn _dispatchResume() -> void:
+        if self.lifecycleState == STATE_DISPOSED or self.lifecycleState == STATE_RESUMED:
+            return
+        self.lifecycleState = STATE_RESUMED
+        self.onResume()
+
+    sync fn _dispatchPause() -> void:
+        if self.lifecycleState != STATE_RESUMED:
+            return
+        self.lifecycleState = STATE_PAUSED
+        self.onPause()
+
+    sync fn _dispatchThemeChanged() -> void:
+        if self.lifecycleState == STATE_DISPOSED or self.lifecycleState == STATE_CREATED:
+            return
+        self.onThemeChanged()
+
+    sync fn _dispatchDispose() -> void:
+        if self.lifecycleState == STATE_DISPOSED:
+            return
+        if self.lifecycleState == STATE_RESUMED:
+            self.lifecycleState = STATE_PAUSED
+            self.onPause()
+        self.lifecycleState = STATE_DISPOSED
+        try:
+            self.onDispose()
+        catch _e:
+            val _ = 0
+        if self.effectScope != null:
+            self.effectScope.dispose()
+        if self.callbackScope != null:
+            self.callbackScope.dispose()
+        if self.store != null:
+            self.store.dispose()
+        self.rootView = null
+        self.routerObj = null
+
+test "raisin screen lifecycle state transitions":
+    val sc = RaisinScreen("Home", false)
+    assert not sc.isMounted()
+    assert not sc.isDisposed()
+    sc._dispatchMount(null, null)
+    assert sc.isMounted()
+    sc._dispatchResume()
+    assert sc.isResumed()
+    sc._dispatchPause()
+    assert not sc.isResumed()
+    sc._dispatchDispose()
+    assert sc.isDisposed()
+    assert not sc.getEffectScope().isActive()

@@ -1,0 +1,132 @@
+module MainActivity alias org.grapesnt.demo
+
+import android:
+    app.Activity
+    content.Context
+    os.Bundle
+    view.View
+import org.grapesnt.raisin: RaisinCallbacks.RaisinComputeFn, RaisinCallbacks.RaisinSlotWatcher, RaisinRenderContextBase, RaisinScreen, RaisinStore, RaisinValue, RaisinView
+import org.grapesnt.raisin.android.RaisinAndroidApp
+import .CounterUiActions
+import .CounterUiGen
+import .CounterUiState
+
+class _DoubleCompute implements RaisinComputeFn:
+    @override
+    sync fn compute(store: RaisinStore) -> RaisinValue:
+        val c = store.getInt(CounterUiGen.SLOT_COUNT, 0)
+        return RaisinValue.ofInt(c * 2)
+
+class _CountWatcher implements RaisinSlotWatcher:
+    uiState: CounterUiState
+
+    init(uiState: CounterUiState):
+        self.uiState = uiState
+
+    @override
+    sync fn onChanged(slot: String, newValue: RaisinValue, oldValue: RaisinValue) -> void:
+        val _s = slot
+        val _o = oldValue
+        if self.uiState != null and newValue != null:
+            self.uiState.setStatusText(f"Updated count to {newValue.asInt(0)}")
+
+class CounterScreen extends RaisinScreen implements CounterUiActions:
+    rc: RaisinRenderContextBase
+    app: RaisinAndroidApp
+    uiState: CounterUiState = null
+    raisinView: RaisinView = null
+
+    init(app: RaisinAndroidApp):
+        super("Counter", false)
+        self.app = app
+        self.rc = app.getRenderContext()
+
+    @override
+    sync fn onMount(ctx: Context) -> View:
+        CounterUiGen.initStore(self.store)
+        val ui = CounterUiGen.state(self.store)
+        self.uiState = ui
+
+        val deps: [String] = [CounterUiGen.SLOT_COUNT]
+        val compFn: RaisinComputeFn = _DoubleCompute()
+        self.store.computedArr(CounterUiGen.SLOT_DOUBLED, deps, compFn)
+
+        val watcher: RaisinSlotWatcher = _CountWatcher(ui)
+        self.watch(CounterUiGen.SLOT_COUNT, watcher)
+
+        val rv = RaisinView.fromTreeBuilder(ctx, CounterUiGen.treeBuilder(), self.store, self.rc)
+        rv.ownsRenderContext = false
+        self.raisinView = rv
+        CounterUiGen.bindActions(rv, self)
+        return rv.getView()
+
+    @override
+    sync fn onThemeChanged() -> void:
+        if self.raisinView != null and self.app != null:
+            self.raisinView.updateColors(self.app.getTheme())
+
+    @override
+    sync fn onDispose() -> void:
+        if self.raisinView != null:
+            self.raisinView.dispose()
+            self.raisinView = null
+        self.uiState = null
+
+    @override
+    sync fn onInc() -> void:
+        guard self.uiState != null else: return
+        val next = self.uiState.getCount(0) + 1
+        self.uiState.setCount(next)
+
+    @override
+    sync fn onDec() -> void:
+        guard self.uiState != null else: return
+        val next = self.uiState.getCount(0) - 1
+        self.uiState.setCount(next)
+
+    @override
+    sync fn onNoteChanged(payload: String) -> void:
+        guard self.uiState != null else: return
+        self.uiState.setStatusText(f"Note length: {payload.length()}")
+
+    @override
+    sync fn onToast(payload: String) -> void:
+        if self.app != null and self.app.host != null:
+            val msg = payload.length() > 0 ? payload : "Hello from pure Android Raisin!"
+            self.app.host.showBulletin(self.app.ctx, msg, false)
+
+class MainActivity extends Activity:
+    raisinApp: RaisinAndroidApp = null
+
+    @override
+    sync fn onCreate(savedInstanceState: Bundle) -> void:
+        super.onCreate(savedInstanceState)
+        val app = RaisinAndroidApp(self, null)
+        self.raisinApp = app
+        val screen = CounterScreen(app)
+        app.attachToActivity(self, screen)
+
+    @override
+    sync fn onResume() -> void:
+        super.onResume()
+        if self.raisinApp != null:
+            self.raisinApp.onResume()
+
+    @override
+    sync fn onPause() -> void:
+        if self.raisinApp != null:
+            self.raisinApp.onPause()
+        super.onPause()
+
+    @override
+    sync fn onBackPressed() -> void:
+        if self.raisinApp != null and self.raisinApp.onBackPressed():
+            return
+        super.onBackPressed()
+
+    @override
+    sync fn onDestroy() -> void:
+        if self.raisinApp != null:
+            self.raisinApp.dispose()
+            self.raisinApp = null
+        super.onDestroy()

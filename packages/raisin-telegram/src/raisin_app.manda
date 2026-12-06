@@ -1,0 +1,249 @@
+module RaisinApp alias org.grapesnt.raisin
+
+import android:
+    app.Activity
+    content.Context
+    os.Build$VERSION as BuildVersion
+    view.View
+    widget: FrameLayout, FrameLayout$LayoutParams as FrameLp
+    window: BackEvent, OnBackAnimationCallback, OnBackInvokedDispatcher
+import java.lang.Runnable
+import org.telegram.ui.ActionBar: BaseFragment, Theme$ResourcesProvider as ResourcesProvider
+from org.grapesnt.raisin import RaisinCallbackScope, RaisinCallbacks.RaisinDisposable, RaisinCallbacks.RaisinRouterBackObserver, RaisinEffectScope, RaisinMetrics, RaisinRouter, RaisinRouter.RaisinSheetPresenter, RaisinScreen
+import .RaisinHost
+import .RaisinSurface
+import .RaisinTelegramBackend
+import .RaisinTheme
+import .RaisinWarmup
+
+class _TelegramSheetPresenter implements RaisinSheetPresenter:
+    rp: ResourcesProvider
+
+    init(rp: ResourcesProvider = null):
+        self.rp = rp
+
+    @override
+    sync fn presentSheet(ctx: Context, contentView: View, title: String, onDismiss: Runnable) -> Object:
+        val host = RaisinHost.RaisinSheetHost.showCustomView(ctx, contentView, self.rp, title, true)
+        if host != null and host.scope != null and onDismiss != null:
+            host.scope.onDispose(onDismiss)
+        return host
+
+    @override
+    sync fn dismissSheet(handle: Object) -> void:
+        val host = handle as? RaisinHost.RaisinSheetHost
+        if host != null:
+            host.dismiss()
+
+class _AppPredictiveBackCb implements OnBackAnimationCallback:
+    router: RaisinRouter
+
+    init(router: RaisinRouter):
+        self.router = router
+
+    @override
+    sync fn onBackStarted(backEvent: BackEvent) -> void:
+        val _ = backEvent
+        if self.router != null:
+            self.router.onPredictiveBackStart()
+
+    @override
+    sync fn onBackProgressed(backEvent: BackEvent) -> void:
+        if self.router != null and backEvent != null:
+            self.router.onPredictiveBackProgress(backEvent.getProgress(), backEvent.getSwipeEdge())
+
+    @override
+    sync fn onBackCancelled() -> void:
+        if self.router != null:
+            self.router.onPredictiveBackCancel()
+
+    @override
+    sync fn onBackInvoked() -> void:
+        if self.router != null:
+            self.router.onPredictiveBackCommit()
+
+class RaisinApp implements RaisinRouterBackObserver:
+    ctx: Context
+    hostActivity: Activity
+    rp: ResourcesProvider
+    theme: RaisinTheme
+    sharedRc: RaisinSurface.RaisinRenderContext
+    rootContainer: FrameLayout
+    backdropLayer: FrameLayout
+    router: RaisinRouter
+    effectScope: RaisinEffectScope
+    backAnimCb: Object
+    backAnimRegistered: bool
+    disposed: bool
+
+    init(ctx: Context, rp: ResourcesProvider = null, sharedRc: RaisinSurface.RaisinRenderContext = null):
+        self.ctx = ctx
+        self.hostActivity = ctx as? Activity
+        self.rp = rp
+        RaisinTelegramBackend.install(rp)
+        self.theme = RaisinTheme.current(rp)
+        self.sharedRc = sharedRc
+        self.effectScope = RaisinEffectScope(RaisinCallbackScope())
+        self.backAnimCb = null
+        self.backAnimRegistered = false
+        self.disposed = false
+
+        if ctx != null:
+            RaisinMetrics.syncFromContext(ctx)
+
+        val root = ctx != null ? FrameLayout(ctx) : null
+        val backdrop = ctx != null ? FrameLayout(ctx) : null
+        val presenter: RaisinSheetPresenter = _TelegramSheetPresenter(rp)
+        val rtr = RaisinRouter(ctx, presenter)
+        rtr.setBackObserver(self)
+
+        if root != null:
+            if backdrop != null:
+                root.addView(backdrop, FrameLp(-1, -1))
+            val stage = rtr.getView()
+            if stage != null:
+                root.addView(stage, FrameLp(-1, -1))
+
+        self.rootContainer = root
+        self.backdropLayer = backdrop
+        self.router = rtr
+
+    static sync fn create(ctx: Context, rp: ResourcesProvider = null) -> RaisinApp:
+        return RaisinApp(ctx, rp, null)
+
+    sync fn getView() -> FrameLayout = self.rootContainer
+    sync fn getBackdropLayer() -> FrameLayout = self.backdropLayer
+    sync fn getRouter() -> RaisinRouter = self.router
+    sync fn getTheme() -> RaisinTheme = self.theme
+    sync fn getEffectScope() -> RaisinEffectScope = self.effectScope
+    sync fn getRenderContext() -> RaisinSurface.RaisinRenderContext = self.sharedRc
+
+    sync fn setRenderContext(rc: RaisinSurface.RaisinRenderContext) -> void:
+        self.sharedRc = rc
+        if rc != null:
+            val d: RaisinDisposable = rc
+            self.effectScope.trackDisposable(d)
+
+    sync fn start(rootScreen: RaisinScreen) -> FrameLayout:
+        guard not self.disposed and rootScreen != null else: return self.rootContainer
+        self.router.push(rootScreen, false)
+        return self.rootContainer
+
+    sync fn attachToActivity(activity: Activity, rootScreen: RaisinScreen) -> FrameLayout:
+        self.hostActivity = activity
+        val view = self.start(rootScreen)
+        if activity != null and view != null:
+            activity.setContentView(view)
+        self._syncPredictiveBack()
+        return view
+
+    sync fn bindFragment(frag: BaseFragment) -> void:
+        if frag != null:
+            val act = frag.getParentActivity()
+            if act != null:
+                self.hostActivity = act
+        self._syncPredictiveBack()
+
+    sync fn attachToFragment(frag: BaseFragment, rootScreen: RaisinScreen) -> FrameLayout:
+        self.bindFragment(frag)
+        val view = self.start(rootScreen)
+        self._syncPredictiveBack()
+        return view
+
+    sync fn presentAsSheet(rootScreen: RaisinScreen, title: String = "") -> RaisinHost.RaisinSheetHost:
+        val view = self.start(rootScreen)
+        guard view != null else: return null
+        val host = RaisinHost.RaisinSheetHost.showCustomView(self.ctx, view, self.rp, title, true)
+        if host != null and host.scope != null:
+            host.scope.onDispose(|| => self.dispose())
+        return host
+
+    sync fn scheduleWarmup(prewarmHook: Runnable = null, allowGlassWarmup: bool = false) -> bool:
+        return RaisinWarmup.scheduleIdle(self.ctx, prewarmHook, allowGlassWarmup)
+
+    @override
+    sync fn onBackStackChanged(canGoBack: bool) -> void:
+        val _ = canGoBack
+        self._syncPredictiveBack()
+
+    sync fn _syncPredictiveBack() -> void:
+        guard BuildVersion.SDK_INT >= 34 and self.hostActivity != null and not self.disposed else: return
+        val want = self.router != null and self.router.canGoBack()
+        if want == self.backAnimRegistered:
+            return
+        try:
+            val empty: [Object] = []
+            val disp = MandaBridge.callMethod(self.hostActivity, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
+            guard disp != null else: return
+            if want:
+                if self.backAnimCb == null:
+                    self.backAnimCb = _AppPredictiveBackCb(self.router)
+                val cb = self.backAnimCb as? OnBackAnimationCallback
+                if cb != null:
+                    disp.registerOnBackInvokedCallback(1000000, cb)
+                    self.backAnimRegistered = true
+            else:
+                val cb = self.backAnimCb as? OnBackAnimationCallback
+                if cb != null:
+                    disp.unregisterOnBackInvokedCallback(cb)
+                self.backAnimRegistered = false
+        catch _e:
+            self.backAnimRegistered = false
+
+    sync fn _unregisterPredictiveBack() -> void:
+        guard BuildVersion.SDK_INT >= 34 and self.backAnimRegistered and self.hostActivity != null else: return
+        try:
+            val cb = self.backAnimCb as? OnBackAnimationCallback
+            if cb != null:
+                val empty: [Object] = []
+                val disp = MandaBridge.callMethod(self.hostActivity, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
+                if disp != null:
+                    disp.unregisterOnBackInvokedCallback(cb)
+        catch _e:
+            val _ = 0
+        self.backAnimRegistered = false
+
+    sync fn onResume() -> void:
+        guard not self.disposed else: return
+        if self.sharedRc != null:
+            self.sharedRc.setPaused(false)
+        if self.router != null:
+            self.router.onResume()
+
+    sync fn onPause() -> void:
+        guard not self.disposed else: return
+        if self.router != null:
+            self.router.onPause()
+        if self.sharedRc != null:
+            self.sharedRc.setPaused(true)
+
+    sync fn onThemeChanged(newTheme: RaisinTheme = null) -> void:
+        guard not self.disposed else: return
+        self.theme = newTheme != null ? newTheme : RaisinTheme.current(self.rp)
+        if self.sharedRc != null:
+            self.sharedRc.theme = self.theme
+            self.sharedRc.themeBackend = self.theme
+            self.sharedRc.themeGeneration = self.sharedRc.themeGeneration + 1
+        if self.router != null:
+            self.router.onThemeChanged()
+
+    sync fn onBackPressed() -> bool:
+        guard not self.disposed and self.router != null else: return false
+        return self.router.handleBack()
+
+    sync fn canGoBack() -> bool:
+        return not self.disposed and self.router != null and self.router.canGoBack()
+
+    sync fn dispose() -> void:
+        if self.disposed:
+            return
+        self.disposed = true
+        self._unregisterPredictiveBack()
+        if self.router != null:
+            self.router.dispose()
+        if self.effectScope != null:
+            self.effectScope.dispose()
+        if self.rootContainer != null:
+            self.rootContainer.removeAllViews()
+        self.sharedRc = null
+        self.hostActivity = null
