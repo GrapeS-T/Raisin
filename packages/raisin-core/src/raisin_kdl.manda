@@ -938,7 +938,8 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                 node = RaisinNode(RaisinNode.KIND_CUSTOM_VIEW)
                 val slotKey = s0.length() > 0 ? s0 : propDynStr(kn, "name", store, locals, "")
                 node.slotViewName = slotKey
-                node.fillWidth()
+                if not kn.hasProp("fillWidth") and not kn.hasProp("width"):
+                    node.fillWidth()
             "divider":
                 node = RaisinNode(RaisinNode.KIND_DIVIDER)
             "divider-cell", "dividercell":
@@ -1193,12 +1194,16 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
 
         if kn.hasProp("width"):
             node.style.widthDp = propDynFloat(kn, "width", store, locals, -2.0f)
+            if node.style.widthDp > 0.0f and not kn.hasProp("fillWidth"):
+                node.style.fillWidth = false
         if kn.hasProp("height"):
             node.style.heightDp = propDynFloat(kn, "height", store, locals, -2.0f)
-        if resolveBoolProp(kn, "fillWidth", store, false, locals):
-            node.fillWidth()
-        if resolveBoolProp(kn, "fillHeight", store, false, locals):
-            node.fillHeight()
+            if node.style.heightDp > 0.0f and not kn.hasProp("fillHeight"):
+                node.style.fillHeight = false
+        if kn.hasProp("fillWidth"):
+            node.style.fillWidth = resolveBoolProp(kn, "fillWidth", store, false, locals)
+        if kn.hasProp("fillHeight"):
+            node.style.fillHeight = resolveBoolProp(kn, "fillHeight", store, false, locals)
         if kn.hasProp("grow"):
             node.grow(propDynFloat(kn, "grow", store, locals, 1.0f))
 
@@ -1330,6 +1335,26 @@ test "raisin kdl 2.0 parser and compiler":
     assert tree != null
     assert tree.kind == RaisinNode.KIND_SCROLL
     assert tree.childCount() == 3
+
+test "raisin kdl slot width and explicit fillWidth=#false":
+    val kdl = "hstack fillWidth=#true {\n  slot \"fixedIcon\" width=60 height=60\n  slot \"defaultFull\"\n  slot \"explicitNoFill\" fillWidth=#false\n  card fillWidth=#false width=120 {\n    text \"Card\"\n  }\n}\n"
+    val doc = RaisinKdl.compile(kdl)
+    assert doc != null
+    val st = RaisinStore.create()
+    val tree = doc.evaluate(st)
+    assert tree != null
+    assert tree.childCount() == 4
+    val c0 = tree.childAt(0)
+    assert c0.style.widthDp == 60.0f
+    assert c0.style.heightDp == 60.0f
+    assert not c0.style.fillWidth
+    val c1 = tree.childAt(1)
+    assert c1.style.fillWidth
+    val c2 = tree.childAt(2)
+    assert not c2.style.fillWidth
+    val c3 = tree.childAt(3)
+    assert c3.style.widthDp == 120.0f
+    assert not c3.style.fillWidth
 
 test "raisin kdl each loop and gradient rect":
     val kdl = "vstack {\n  each \"items\" as=\"it\" {\n    hstack key=\"row-${index}\" {\n      text \"${it.label}\" bold=@it.hot color=\"#FFFFFFFF\"\n      rect gradient=\"#38BDF8,#FB923C\" gradientDir=\"lr\" height=6 grow=@it.weight\n    }\n  }\n}\n"
