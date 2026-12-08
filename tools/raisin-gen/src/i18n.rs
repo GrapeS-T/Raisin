@@ -393,7 +393,7 @@ pub fn run_locale_job(job: &LocaleJob, check: bool, quiet: bool) -> Result<bool,
     let _ = writeln!(out);
 
     // Split per-locale registration into helper methods so Dalvik register count stays tiny
-    let _ = writeln!(out, "    static sync fn register() -> void:");
+    let _ = writeln!(out, "    static fn register() -> void:");
     let _ = writeln!(out, "        if registered:");
     let _ = writeln!(out, "            return");
     let _ = writeln!(out, "        registered = true");
@@ -404,7 +404,7 @@ pub fn run_locale_job(job: &LocaleJob, check: bool, quiet: bool) -> Result<bool,
     let _ = writeln!(out);
 
     for (loc, entries) in &catalog {
-        let _ = writeln!(out, "    static sync fn _reg_{}() -> void:", camel_ident(loc));
+        let _ = writeln!(out, "    static fn _reg_{}() -> void:", camel_ident(loc));
         let loc_lit = manda_str(loc)?;
         for (k, entry) in entries {
             let k_lit = manda_str(k)?;
@@ -428,11 +428,11 @@ pub fn run_locale_job(job: &LocaleJob, check: bool, quiet: bool) -> Result<bool,
         let _ = writeln!(out);
     }
 
-    let _ = writeln!(out, "    static sync fn get(key: String) -> String:");
+    let _ = writeln!(out, "    static fn get(key: String) -> String:");
     let _ = writeln!(out, "        register()");
     let _ = writeln!(out, "        return RaisinI18n.t(key)");
     let _ = writeln!(out);
-    let _ = writeln!(out, "    static sync fn pluralize(count: i32, key: String) -> String:");
+    let _ = writeln!(out, "    static fn pluralize(count: i32, key: String) -> String:");
     let _ = writeln!(out, "        register()");
     let _ = writeln!(out, "        return RaisinI18n.pluralize(count, key)");
     let _ = writeln!(out);
@@ -449,21 +449,21 @@ pub fn run_locale_job(job: &LocaleJob, check: bool, quiet: bool) -> Result<bool,
         }
         let k_lit = manda_str(k)?;
         if *is_plural {
-            let _ = writeln!(out, "    static sync fn {}(count: i32) -> String:", mname);
+            let _ = writeln!(out, "    static fn {}(count: i32) -> String:", mname);
             let _ = writeln!(out, "        register()");
             let _ = writeln!(out, "        return RaisinI18n.pluralize(count, {})", k_lit);
         } else if phs.is_empty() {
-            let _ = writeln!(out, "    static sync fn {}() -> String:", mname);
+            let _ = writeln!(out, "    static fn {}() -> String:", mname);
             let _ = writeln!(out, "        register()");
             let _ = writeln!(out, "        return RaisinI18n.t({})", k_lit);
         } else if phs.len() == 1 {
             let p0 = &phs[0];
-            let _ = writeln!(out, "    static sync fn {}({}: String) -> String:", mname, p0);
+            let _ = writeln!(out, "    static fn {}({}: String) -> String:", mname, p0);
             let _ = writeln!(out, "        register()");
             let _ = writeln!(out, "        return RaisinI18n.fmt1({}, {}, {})", k_lit, manda_str(p0)?, p0);
         } else if phs.len() == 2 {
             let (p0, p1) = (&phs[0], &phs[1]);
-            let _ = writeln!(out, "    static sync fn {}({}: String, {}: String) -> String:", mname, p0, p1);
+            let _ = writeln!(out, "    static fn {}({}: String, {}: String) -> String:", mname, p0, p1);
             let _ = writeln!(out, "        register()");
             let _ = writeln!(
                 out,
@@ -478,7 +478,7 @@ pub fn run_locale_job(job: &LocaleJob, check: bool, quiet: bool) -> Result<bool,
             let (p0, p1, p2) = (&phs[0], &phs[1], &phs[2]);
             let _ = writeln!(
                 out,
-                "    static sync fn {}({}: String, {}: String, {}: String) -> String:",
+                "    static fn {}({}: String, {}: String, {}: String) -> String:",
                 mname, p0, p1, p2
             );
             let _ = writeln!(out, "        register()");
@@ -499,7 +499,7 @@ pub fn run_locale_job(job: &LocaleJob, check: bool, quiet: bool) -> Result<bool,
                 .map(|p| format!("{}: String", p))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let _ = writeln!(out, "    static sync fn {}({}) -> String:", mname, sig);
+            let _ = writeln!(out, "    static fn {}({}) -> String:", mname, sig);
             let _ = writeln!(out, "        register()");
             let _ = writeln!(out, "        val m = HashMap()");
             for p in phs {

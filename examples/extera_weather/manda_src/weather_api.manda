@@ -12,9 +12,9 @@ from org.grapesnt.weather import WeatherModels.DailyPoint, WeatherModels.HourlyP
 object WeatherApi:
     static TAG: String = "ExteraWeatherApi"
 
-    static sync fn _httpGet(urlStr: String, timeoutMs: i32 = 9000) -> String:
-        let conn: HttpURLConnection = null
-        let br: BufferedReader = null
+    static fn _httpGet(urlStr: String, timeoutMs: i32 = 9000) -> String:
+        var conn: HttpURLConnection = null
+        var br: BufferedReader = null
         try:
             conn = URL(urlStr).openConnection() as? HttpURLConnection
             guard conn != null else: return null
@@ -32,7 +32,7 @@ object WeatherApi:
                 return null
             br = BufferedReader(InputStreamReader(conn.getInputStream(), "UTF-8"), 8192)
             val sb = StringBuilder(4096)
-            let line = br.readLine()
+            var line = br.readLine()
             while line != null:
                 sb.append(line)
                 line = br.readLine()
@@ -55,7 +55,7 @@ object WeatherApi:
                     return null
             return null
 
-    static sync fn searchCitiesSync(query: String) -> ArrayList:
+    static fn searchCitiesSync(query: String) -> ArrayList:
         val out = ArrayList()
         guard query != null else: return out
         val q = query.trim()
@@ -74,7 +74,7 @@ object WeatherApi:
             Log.e(TAG, "Geocoding parse error", e)
         return out
 
-    static sync fn fetchWeatherSync(ctx: Context, city: WeatherCity) -> WeatherSnapshot:
+    static fn fetchWeatherSync(ctx: Context, city: WeatherCity) -> WeatherSnapshot:
         guard city != null else: return null
         val latStr = WeatherStore.formatCoord(city.lat)
         val lonStr = WeatherStore.formatCoord(city.lon)
@@ -84,7 +84,7 @@ object WeatherApi:
         val body = _httpGet(fUrl, WeatherConfig.apiMs("read-ms", 9000))
         guard body != null and body.length() >= 10 else: return null
 
-        let aqiVal = ctx != null ? WeatherStore.loadCachedForecastAqi(ctx, city) : 24
+        var aqiVal = ctx != null ? WeatherStore.loadCachedForecastAqi(ctx, city) : 24
         try:
             val aqiBody = _httpGet(f"{aBase}?latitude={latStr}&longitude={lonStr}&current=european_aqi", WeatherConfig.apiMs("aqi-ms", 3500))
             if aqiBody != null and aqiBody.length() > 5:
@@ -104,7 +104,7 @@ object WeatherApi:
                 WeatherStore.saveCachedForecast(appCtx, city, body, aqiVal)
         return snap
 
-    static sync fn _parseHourly(s: WeatherSnapshot, root: JSONObject, curHourPrefix: String) -> void:
+    static fn _parseHourly(s: WeatherSnapshot, root: JSONObject, curHourPrefix: String) -> void:
         val hourly = root.optJSONObject("hourly")
         guard hourly != null else: return
         val hTimes = hourly.optJSONArray("time")
@@ -117,9 +117,9 @@ object WeatherApi:
         val hDew = hourly.optJSONArray("dew_point_2m")
         val hDay = hourly.optJSONArray("is_day")
 
-        let startIdx = 0
+        var startIdx = 0
         if hTimes != null and curHourPrefix.length() == 13:
-            let matched = false
+            var matched = false
             for i in 0..hTimes.length():
                 val ts = hTimes.optString(i, "")
                 if ts.startsWith(curHourPrefix):
@@ -156,8 +156,8 @@ object WeatherApi:
                         k == 0
                     ))
 
-        let maxP = 0
-        let sumPrecip3h = 0.0f
+        var maxP = 0
+        var sumPrecip3h = 0.0f
         if hTimes != null and hProb != null:
             for k in 0..7:
                 val idx = startIdx + k
@@ -173,7 +173,7 @@ object WeatherApi:
             s.precipMm = sumPrecip3h
         s.precipDesc = maxP >= 60 ? f"Высокая вероятность осадков (до {maxP}%) в ближайшие часы." : (maxP >= 25 ? f"Возможны кратковременные осадки (до {maxP}%)." : "Существенных осадков в ближайшие 6 часов не ожидается.")
 
-    static sync fn _parseDaily(s: WeatherSnapshot, root: JSONObject, curHHMM: String) -> void:
+    static fn _parseDaily(s: WeatherSnapshot, root: JSONObject, curHHMM: String) -> void:
         val daily = root.optJSONObject("daily")
         guard daily != null else: return
         val dTimes = daily.optJSONArray("time")
@@ -211,8 +211,8 @@ object WeatherApi:
 
         guard dTimes != null and dMax != null and dMin != null else: return
         val n = dTimes.length() < 7 ? dTimes.length() : 7
-        let weekMin = 999
-        let weekMax = -999
+        var weekMin = 999
+        var weekMax = -999
         for i in 0..n:
             val mn = JMath.round(dMin.optDouble(i, 0.0)) as i32
             val mx = JMath.round(dMax.optDouble(i, 10.0)) as i32
@@ -237,7 +237,7 @@ object WeatherApi:
                 i == 0
             ))
 
-    static sync fn parseForecastJson(city: WeatherCity, jsonStr: String, aqiVal: i32) -> WeatherSnapshot:
+    static fn parseForecastJson(city: WeatherCity, jsonStr: String, aqiVal: i32) -> WeatherSnapshot:
         try:
             val root = JSONObject(jsonStr)
             val cur = root.optJSONObject("current")

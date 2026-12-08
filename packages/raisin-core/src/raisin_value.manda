@@ -32,68 +32,68 @@ class RaisinValue:
         self.recVal = null
         self.objVal = null
 
-    static sync fn nullVal() -> RaisinValue:
+    static fn nullVal() -> RaisinValue:
         val v = RaisinValue()
         return v
 
-    static sync fn ofBool(b: bool) -> RaisinValue:
+    static fn ofBool(b: bool) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 1
         v.boolVal = b
         return v
 
-    static sync fn ofInt(n: i32) -> RaisinValue:
+    static fn ofInt(n: i32) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 2
         v.intVal = n as i64
         return v
 
-    static sync fn ofLong(n: i64) -> RaisinValue:
+    static fn ofLong(n: i64) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 2
         v.intVal = n
         return v
 
-    static sync fn ofFloat(f: f32) -> RaisinValue:
+    static fn ofFloat(f: f32) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 3
         v.floatVal = f as f64
         return v
 
-    static sync fn ofDouble(d: f64) -> RaisinValue:
+    static fn ofDouble(d: f64) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 3
         v.floatVal = d
         return v
 
-    static sync fn ofString(s: String) -> RaisinValue:
+    static fn ofString(s: String) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 4
         v.strVal = s != null ? s : ""
         return v
 
-    static sync fn ofList(items: ArrayList) -> RaisinValue:
+    static fn ofList(items: ArrayList) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 5
         v.listVal = items != null ? items : ArrayList()
         return v
 
-    static sync fn ofRecord(rec: RaisinRecord) -> RaisinValue:
+    static fn ofRecord(rec: RaisinRecord) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 6
         v.recVal = rec != null ? rec : RaisinRecord()
         return v
 
-    static sync fn ofObject(obj: Object) -> RaisinValue:
+    static fn ofObject(obj: Object) -> RaisinValue:
         val v = RaisinValue()
         v.kind = 7
         v.objVal = obj
         return v
 
-    sync fn isNull() -> bool:
+    fn isNull() -> bool:
         return self.kind == 0
 
-    sync fn isTruthy() -> bool:
+    fn isTruthy() -> bool:
         when self.kind:
             0 -> return false
             1 -> return self.boolVal
@@ -105,7 +105,7 @@ class RaisinValue:
             7 -> return self.objVal != null
             else -> return false
 
-    sync fn asBool(fallback: bool = false) -> bool:
+    fn asBool(fallback: bool = false) -> bool:
         if self.kind == 1:
             return self.boolVal
         if self.kind == 2:
@@ -120,7 +120,7 @@ class RaisinValue:
             return true
         return fallback
 
-    sync fn asInt(fallback: i32 = 0) -> i32:
+    fn asInt(fallback: i32 = 0) -> i32:
         if self.kind == 2:
             return self.intVal as i32
         if self.kind == 3:
@@ -135,7 +135,7 @@ class RaisinValue:
                 return fallback
         return fallback
 
-    sync fn asLong(fallback: i64 = 0) -> i64:
+    fn asLong(fallback: i64 = 0) -> i64:
         if self.kind == 2:
             return self.intVal
         if self.kind == 3:
@@ -150,7 +150,7 @@ class RaisinValue:
                 return fallback
         return fallback
 
-    sync fn asFloat(fallback: f32 = 0.0f) -> f32:
+    fn asFloat(fallback: f32 = 0.0f) -> f32:
         if self.kind == 3:
             return self.floatVal as f32
         if self.kind == 2:
@@ -165,7 +165,7 @@ class RaisinValue:
                 return fallback
         return fallback
 
-    sync fn asDouble(fallback: f64 = 0.0) -> f64:
+    fn asDouble(fallback: f64 = 0.0) -> f64:
         if self.kind == 3:
             return self.floatVal
         if self.kind == 2:
@@ -180,7 +180,7 @@ class RaisinValue:
                 return fallback
         return fallback
 
-    sync fn asText() -> String:
+    fn asText() -> String:
         when self.kind:
             0 -> return ""
             1 -> return self.boolVal ? "true" : "false"
@@ -221,17 +221,17 @@ class RaisinValue:
                 return s != null ? s : ""
             else -> return ""
 
-    sync fn asList() -> ArrayList:
+    fn asList() -> ArrayList:
         if self.kind == 5 and self.listVal != null:
             return self.listVal
         return ArrayList()
 
-    sync fn asRecord() -> RaisinRecord:
+    fn asRecord() -> RaisinRecord:
         if self.kind == 6 and self.recVal != null:
             return self.recVal
         return RaisinRecord()
 
-    sync fn listCount() -> i32:
+    fn listCount() -> i32:
         if self.kind == 5 and self.listVal != null:
             return self.listVal.size()
         if self.kind == 4 and self.strVal != null:
@@ -240,20 +240,20 @@ class RaisinValue:
             return self.recVal.size()
         return 0
 
-    sync fn getAt(idx: i32) -> RaisinValue:
+    fn getAt(idx: i32) -> RaisinValue:
         if self.kind == 5 and self.listVal != null:
             if idx >= 0 and idx < self.listVal.size():
                 val elem = self.listVal.get(idx) as? RaisinValue
                 return elem != null ? elem : RaisinValue.nullVal()
         return RaisinValue.nullVal()
 
-    sync fn getField(fieldName: String) -> RaisinValue:
+    fn getField(fieldName: String) -> RaisinValue:
         if self.kind == 6 and self.recVal != null:
             val f = self.recVal.get(fieldName)
             return f
         return RaisinValue.nullVal()
 
-    sync fn deepEquals(other: RaisinValue) -> bool:
+    fn deepEquals(other: RaisinValue) -> bool:
         if other == null:
             return self.kind == 0
         if self.kind != other.kind:
@@ -305,11 +305,11 @@ class RaisinRecord:
         self.keys = ArrayList()
         self.fields = HashMap()
 
-    static sync fn create() -> RaisinRecord:
+    static fn create() -> RaisinRecord:
         val r = RaisinRecord()
         return r
 
-    sync fn put(k: String, v: RaisinValue) -> RaisinRecord:
+    fn put(k: String, v: RaisinValue) -> RaisinRecord:
         if k == null:
             return self
         val safeVal = v != null ? v : RaisinValue.nullVal()
@@ -318,41 +318,41 @@ class RaisinRecord:
         self.fields.put(k, safeVal)
         return self
 
-    sync fn putString(k: String, s: String) -> RaisinRecord:
+    fn putString(k: String, s: String) -> RaisinRecord:
         val lv = RaisinValue.ofString(s)
         return self.put(k, lv)
 
-    sync fn putInt(k: String, n: i32) -> RaisinRecord:
+    fn putInt(k: String, n: i32) -> RaisinRecord:
         val lv = RaisinValue.ofInt(n)
         return self.put(k, lv)
 
-    sync fn putLong(k: String, n: i64) -> RaisinRecord:
+    fn putLong(k: String, n: i64) -> RaisinRecord:
         val lv = RaisinValue.ofLong(n)
         return self.put(k, lv)
 
-    sync fn putFloat(k: String, f: f32) -> RaisinRecord:
+    fn putFloat(k: String, f: f32) -> RaisinRecord:
         val lv = RaisinValue.ofFloat(f)
         return self.put(k, lv)
 
-    sync fn putBool(k: String, b: bool) -> RaisinRecord:
+    fn putBool(k: String, b: bool) -> RaisinRecord:
         val lv = RaisinValue.ofBool(b)
         return self.put(k, lv)
 
-    sync fn get(k: String) -> RaisinValue:
+    fn get(k: String) -> RaisinValue:
         if k == null:
             return RaisinValue.nullVal()
         val raw = self.fields.get(k) as? RaisinValue
         return raw != null ? raw : RaisinValue.nullVal()
 
-    sync fn has(k: String) -> bool:
+    fn has(k: String) -> bool:
         if k == null:
             return false
         return self.fields.containsKey(k)
 
-    sync fn size() -> i32:
+    fn size() -> i32:
         return self.keys.size()
 
-    sync fn copy() -> RaisinRecord:
+    fn copy() -> RaisinRecord:
         val out = RaisinRecord()
         val n = self.keys.size()
         for i in 0..n:
@@ -362,7 +362,7 @@ class RaisinRecord:
                 out.put(k, v)
         return out
 
-    sync fn deepEquals(other: RaisinRecord) -> bool:
+    fn deepEquals(other: RaisinRecord) -> bool:
         if other == null:
             return false
         val n = self.keys.size()
@@ -380,7 +380,7 @@ class RaisinRecord:
                 return false
         return true
 
-    sync fn formatString() -> String:
+    fn formatString() -> String:
         val sb = StringBuilder()
         sb.append("{")
         val n = self.keys.size()

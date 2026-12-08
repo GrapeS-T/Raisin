@@ -6,9 +6,9 @@ import java.util.ArrayList
 from org.grapesnt.raisin import KdlNode, RaisinCallbacks.RaisinEventListener, RaisinKdl.KdlCompiledDocument, RaisinStore, RaisinValue, RaisinView
 
 interface WeatherMainUiActions:
-    sync fn onNavBack() -> void
-    sync fn onOpenLocs() -> void
-    sync fn onOpenSearch() -> void
+    fn onNavBack() -> void
+    fn onOpenLocs() -> void
+    fn onOpenSearch() -> void
 
 class _WeatherMainUiActionsDispatcher implements RaisinEventListener:
     actions: WeatherMainUiActions
@@ -17,7 +17,7 @@ class _WeatherMainUiActionsDispatcher implements RaisinEventListener:
         self.actions = actions
 
     @override
-    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
+    fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
         val _a1 = arg1
         guard self.actions != null and eventName != null else: return
         val _a0 = arg0
@@ -33,128 +33,128 @@ class WeatherMainUiState:
     init(store: RaisinStore):
         self.store = store != null ? store : RaisinStore.create()
 
-    sync fn getStore() -> RaisinStore = self.store
+    fn getStore() -> RaisinStore = self.store
 
-    sync fn beginBatch() -> void:
+    fn beginBatch() -> void:
         self.store.beginBatch()
 
-    sync fn endBatch() -> void:
+    fn endBatch() -> void:
         self.store.endBatch()
 
-    sync fn flushNow() -> void:
+    fn flushNow() -> void:
         self.store.flushNow()
 
-    sync fn batch(block: Runnable) -> void:
+    fn batch(block: Runnable) -> void:
         guard block != null else: return
         self.store.beginBatch()
         defer self.store.endBatch()
         block.run()
 
-    sync fn batchAndFlush(block: Runnable) -> void:
+    fn batchAndFlush(block: Runnable) -> void:
         self.batch(block)
         self.store.flushNow()
 
-    sync fn getAqiDesc(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_AQI_DESC, fallback)
-    sync fn setAqiDesc(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_AQI_DESC, v)
+    fn getAqiDesc(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_AQI_DESC, fallback)
+    fn setAqiDesc(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_AQI_DESC, v)
 
-    sync fn getAqiEnd(fallback: f32 = 0.0f) -> f32 = self.store.getFloat(WeatherMainUiGen.SLOT_AQI_END, fallback)
-    sync fn setAqiEnd(v: f32) -> bool = self.store.setFloat(WeatherMainUiGen.SLOT_AQI_END, v)
+    fn getAqiEnd(fallback: f32 = 0.0f) -> f32 = self.store.getFloat(WeatherMainUiGen.SLOT_AQI_END, fallback)
+    fn setAqiEnd(v: f32) -> bool = self.store.setFloat(WeatherMainUiGen.SLOT_AQI_END, v)
 
-    sync fn getAqiStart(fallback: f32 = 0.0f) -> f32 = self.store.getFloat(WeatherMainUiGen.SLOT_AQI_START, fallback)
-    sync fn setAqiStart(v: f32) -> bool = self.store.setFloat(WeatherMainUiGen.SLOT_AQI_START, v)
+    fn getAqiStart(fallback: f32 = 0.0f) -> f32 = self.store.getFloat(WeatherMainUiGen.SLOT_AQI_START, fallback)
+    fn setAqiStart(v: f32) -> bool = self.store.setFloat(WeatherMainUiGen.SLOT_AQI_START, v)
 
-    sync fn getAqiTitle(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_AQI_TITLE, fallback)
-    sync fn setAqiTitle(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_AQI_TITLE, v)
+    fn getAqiTitle(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_AQI_TITLE, fallback)
+    fn setAqiTitle(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_AQI_TITLE, v)
 
-    sync fn getCity(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_CITY, fallback)
-    sync fn setCity(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_CITY, v)
+    fn getCity(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_CITY, fallback)
+    fn setCity(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_CITY, v)
 
-    sync fn getCityKey(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_CITY_KEY, fallback)
-    sync fn setCityKey(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_CITY_KEY, v)
+    fn getCityKey(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_CITY_KEY, fallback)
+    fn setCityKey(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_CITY_KEY, v)
 
-    sync fn getCondition(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_CONDITION, fallback)
-    sync fn setCondition(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_CONDITION, v)
+    fn getCondition(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_CONDITION, fallback)
+    fn setCondition(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_CONDITION, v)
 
-    sync fn getDaily() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_DAILY).asList()
-    sync fn setDaily(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_DAILY, v)
+    fn getDaily() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_DAILY).asList()
+    fn setDaily(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_DAILY, v)
 
-    sync fn getDaylightStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_DAYLIGHT_STR, fallback)
-    sync fn setDaylightStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_DAYLIGHT_STR, v)
+    fn getDaylightStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_DAYLIGHT_STR, fallback)
+    fn setDaylightStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_DAYLIGHT_STR, v)
 
-    sync fn getHasSnap(fallback: bool = false) -> bool = self.store.getBool(WeatherMainUiGen.SLOT_HAS_SNAP, fallback)
-    sync fn setHasSnap(v: bool) -> bool = self.store.setBool(WeatherMainUiGen.SLOT_HAS_SNAP, v)
+    fn getHasSnap(fallback: bool = false) -> bool = self.store.getBool(WeatherMainUiGen.SLOT_HAS_SNAP, fallback)
+    fn setHasSnap(v: bool) -> bool = self.store.setBool(WeatherMainUiGen.SLOT_HAS_SNAP, v)
 
-    sync fn getHeroChips() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_HERO_CHIPS).asList()
-    sync fn setHeroChips(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_HERO_CHIPS, v)
+    fn getHeroChips() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_HERO_CHIPS).asList()
+    fn setHeroChips(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_HERO_CHIPS, v)
 
-    sync fn getHiLoSummary(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_HI_LO_SUMMARY, fallback)
-    sync fn setHiLoSummary(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_HI_LO_SUMMARY, v)
+    fn getHiLoSummary(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_HI_LO_SUMMARY, fallback)
+    fn setHiLoSummary(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_HI_LO_SUMMARY, v)
 
-    sync fn getHourly() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_HOURLY).asList()
-    sync fn setHourly(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_HOURLY, v)
+    fn getHourly() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_HOURLY).asList()
+    fn setHourly(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_HOURLY, v)
 
-    sync fn getHumiditySub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_HUMIDITY_SUB, fallback)
-    sync fn setHumiditySub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_HUMIDITY_SUB, v)
+    fn getHumiditySub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_HUMIDITY_SUB, fallback)
+    fn setHumiditySub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_HUMIDITY_SUB, v)
 
-    sync fn getHumidityVal(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_HUMIDITY_VAL, fallback)
-    sync fn setHumidityVal(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_HUMIDITY_VAL, v)
+    fn getHumidityVal(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_HUMIDITY_VAL, fallback)
+    fn setHumidityVal(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_HUMIDITY_VAL, v)
 
-    sync fn getIconTint(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_ICON_TINT, fallback)
-    sync fn setIconTint(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_ICON_TINT, v)
+    fn getIconTint(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_ICON_TINT, fallback)
+    fn setIconTint(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_ICON_TINT, v)
 
-    sync fn getLoadingState(fallback: bool = false) -> bool = self.store.getBool(WeatherMainUiGen.SLOT_LOADING_STATE, fallback)
-    sync fn setLoadingState(v: bool) -> bool = self.store.setBool(WeatherMainUiGen.SLOT_LOADING_STATE, v)
+    fn getLoadingState(fallback: bool = false) -> bool = self.store.getBool(WeatherMainUiGen.SLOT_LOADING_STATE, fallback)
+    fn setLoadingState(v: bool) -> bool = self.store.setBool(WeatherMainUiGen.SLOT_LOADING_STATE, v)
 
-    sync fn getMetric4Sub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_METRIC4_SUB, fallback)
-    sync fn setMetric4Sub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_METRIC4_SUB, v)
+    fn getMetric4Sub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_METRIC4_SUB, fallback)
+    fn setMetric4Sub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_METRIC4_SUB, v)
 
-    sync fn getMetric4Title(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_METRIC4_TITLE, fallback)
-    sync fn setMetric4Title(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_METRIC4_TITLE, v)
+    fn getMetric4Title(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_METRIC4_TITLE, fallback)
+    fn setMetric4Title(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_METRIC4_TITLE, v)
 
-    sync fn getMetric4Val(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_METRIC4_VAL, fallback)
-    sync fn setMetric4Val(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_METRIC4_VAL, v)
+    fn getMetric4Val(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_METRIC4_VAL, fallback)
+    fn setMetric4Val(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_METRIC4_VAL, v)
 
-    sync fn getMoonPhaseStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_MOON_PHASE_STR, fallback)
-    sync fn setMoonPhaseStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_MOON_PHASE_STR, v)
+    fn getMoonPhaseStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_MOON_PHASE_STR, fallback)
+    fn setMoonPhaseStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_MOON_PHASE_STR, v)
 
-    sync fn getPrecipBars() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_PRECIP_BARS).asList()
-    sync fn setPrecipBars(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_PRECIP_BARS, v)
+    fn getPrecipBars() -> ArrayList = self.store.get(WeatherMainUiGen.SLOT_PRECIP_BARS).asList()
+    fn setPrecipBars(v: ArrayList) -> bool = self.store.setList(WeatherMainUiGen.SLOT_PRECIP_BARS, v)
 
-    sync fn getPrecipDesc(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_PRECIP_DESC, fallback)
-    sync fn setPrecipDesc(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_PRECIP_DESC, v)
+    fn getPrecipDesc(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_PRECIP_DESC, fallback)
+    fn setPrecipDesc(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_PRECIP_DESC, v)
 
-    sync fn getPressureSub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_PRESSURE_SUB, fallback)
-    sync fn setPressureSub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_PRESSURE_SUB, v)
+    fn getPressureSub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_PRESSURE_SUB, fallback)
+    fn setPressureSub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_PRESSURE_SUB, v)
 
-    sync fn getPressureVal(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_PRESSURE_VAL, fallback)
-    sync fn setPressureVal(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_PRESSURE_VAL, v)
+    fn getPressureVal(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_PRESSURE_VAL, fallback)
+    fn setPressureVal(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_PRESSURE_VAL, v)
 
-    sync fn getStormWarning(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_STORM_WARNING, fallback)
-    sync fn setStormWarning(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_STORM_WARNING, v)
+    fn getStormWarning(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_STORM_WARNING, fallback)
+    fn setStormWarning(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_STORM_WARNING, v)
 
-    sync fn getSummaryText(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_SUMMARY_TEXT, fallback)
-    sync fn setSummaryText(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_SUMMARY_TEXT, v)
+    fn getSummaryText(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_SUMMARY_TEXT, fallback)
+    fn setSummaryText(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_SUMMARY_TEXT, v)
 
-    sync fn getSunArcBmp() -> Object = self.store.get(WeatherMainUiGen.SLOT_SUN_ARC_BMP).objVal
-    sync fn setSunArcBmp(v: Object) -> bool = self.store.setObject(WeatherMainUiGen.SLOT_SUN_ARC_BMP, v)
+    fn getSunArcBmp() -> Object = self.store.get(WeatherMainUiGen.SLOT_SUN_ARC_BMP).objVal
+    fn setSunArcBmp(v: Object) -> bool = self.store.setObject(WeatherMainUiGen.SLOT_SUN_ARC_BMP, v)
 
-    sync fn getSunriseStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_SUNRISE_STR, fallback)
-    sync fn setSunriseStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_SUNRISE_STR, v)
+    fn getSunriseStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_SUNRISE_STR, fallback)
+    fn setSunriseStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_SUNRISE_STR, v)
 
-    sync fn getSunsetStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_SUNSET_STR, fallback)
-    sync fn setSunsetStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_SUNSET_STR, v)
+    fn getSunsetStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_SUNSET_STR, fallback)
+    fn setSunsetStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_SUNSET_STR, v)
 
-    sync fn getTempStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_TEMP_STR, fallback)
-    sync fn setTempStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_TEMP_STR, v)
+    fn getTempStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_TEMP_STR, fallback)
+    fn setTempStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_TEMP_STR, v)
 
-    sync fn getVisibilityStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_VISIBILITY_STR, fallback)
-    sync fn setVisibilityStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_VISIBILITY_STR, v)
+    fn getVisibilityStr(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_VISIBILITY_STR, fallback)
+    fn setVisibilityStr(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_VISIBILITY_STR, v)
 
-    sync fn getWindSub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_WIND_SUB, fallback)
-    sync fn setWindSub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_WIND_SUB, v)
+    fn getWindSub(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_WIND_SUB, fallback)
+    fn setWindSub(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_WIND_SUB, v)
 
-    sync fn getWindVal(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_WIND_VAL, fallback)
-    sync fn setWindVal(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_WIND_VAL, v)
+    fn getWindVal(fallback: String = "") -> String = self.store.getString(WeatherMainUiGen.SLOT_WIND_VAL, fallback)
+    fn setWindVal(v: String) -> bool = self.store.setString(WeatherMainUiGen.SLOT_WIND_VAL, v)
 
 object WeatherMainUiGen:
     const SLOT_AQI_DESC: String = "aqiDesc"
@@ -195,19 +195,19 @@ object WeatherMainUiGen:
     const EV_OPEN_LOCS: String = "open_locs"
     const EV_OPEN_SEARCH: String = "open_search"
 
-    static sync fn state(store: RaisinStore) -> WeatherMainUiState = WeatherMainUiState(store)
+    static fn state(store: RaisinStore) -> WeatherMainUiState = WeatherMainUiState(store)
 
-    static sync fn bindActions(view: RaisinView, actions: WeatherMainUiActions) -> void:
+    static fn bindActions(view: RaisinView, actions: WeatherMainUiActions) -> void:
         guard view != null and actions != null else: return
         bindActionsToStore(view.store, actions)
 
-    static sync fn bindActionsToStore(store: RaisinStore, actions: WeatherMainUiActions) -> void:
+    static fn bindActionsToStore(store: RaisinStore, actions: WeatherMainUiActions) -> void:
         guard store != null and actions != null else: return
         store.onEvent(_WeatherMainUiActionsDispatcher(actions))
 
     volatile cached: KdlCompiledDocument = null
 
-    static sync fn buildDocument() -> KdlCompiledDocument:
+    static fn buildDocument() -> KdlCompiledDocument:
         val hit = cached
         if hit != null:
             return hit
@@ -276,7 +276,7 @@ object WeatherMainUiGen:
         cached = doc
         return doc
 
-    static sync fn _n0() -> KdlNode:
+    static fn _n0() -> KdlNode:
         val n = KdlNode("zstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("fillHeight", RaisinValue.ofBool(true))
@@ -285,7 +285,7 @@ object WeatherMainUiGen:
         n.addChild(_n115())
         return n
 
-    static sync fn _n1() -> KdlNode:
+    static fn _n1() -> KdlNode:
         val n = KdlNode("scroll", "")
         n.setProp("id", RaisinValue.ofString("mainScroll"))
         n.setProp("fillWidth", RaisinValue.ofBool(true))
@@ -300,13 +300,13 @@ object WeatherMainUiGen:
         n.addChild(_n7())
         return n
 
-    static sync fn _n2() -> KdlNode:
+    static fn _n2() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("loadingState"))
         n.addChild(_n3())
         return n
 
-    static sync fn _n3() -> KdlNode:
+    static fn _n3() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("align", RaisinValue.ofString("center"))
         n.setProp("padT", RaisinValue.ofInt(32))
@@ -320,7 +320,7 @@ object WeatherMainUiGen:
         n.addChild(_n6())
         return n
 
-    static sync fn _n4() -> KdlNode:
+    static fn _n4() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.updating_data}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -328,7 +328,7 @@ object WeatherMainUiGen:
         n.setProp("color", RaisinValue.ofString("#B8FFFFFF"))
         return n
 
-    static sync fn _n5() -> KdlNode:
+    static fn _n5() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("—°"))
         n.setProp("size", RaisinValue.ofInt(78))
@@ -337,7 +337,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n6() -> KdlNode:
+    static fn _n6() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("Загружаем прогноз для ${city}…"))
         n.setProp("size", RaisinValue.ofDouble(15.5))
@@ -345,7 +345,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n7() -> KdlNode:
+    static fn _n7() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("hasSnap"))
         n.addChild(_n8())
@@ -358,7 +358,7 @@ object WeatherMainUiGen:
         n.addChild(_n94())
         return n
 
-    static sync fn _n8() -> KdlNode:
+    static fn _n8() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("align", RaisinValue.ofString("center"))
@@ -372,13 +372,13 @@ object WeatherMainUiGen:
         n.addChild(_n14())
         return n
 
-    static sync fn _n9() -> KdlNode:
+    static fn _n9() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("stormWarning"))
         n.addChild(_n10())
         return n
 
-    static sync fn _n10() -> KdlNode:
+    static fn _n10() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${stormWarning}"))
         n.setProp("size", RaisinValue.ofInt(11))
@@ -386,7 +386,7 @@ object WeatherMainUiGen:
         n.setProp("color", RaisinValue.ofString("#DDFFFFFF"))
         return n
 
-    static sync fn _n11() -> KdlNode:
+    static fn _n11() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${tempStr}"))
         n.setProp("id", RaisinValue.ofString("heroTemp"))
@@ -399,7 +399,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n12() -> KdlNode:
+    static fn _n12() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${condition}"))
         n.setProp("size", RaisinValue.ofDouble(20.5))
@@ -411,7 +411,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n13() -> KdlNode:
+    static fn _n13() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${hiLoSummary}"))
         n.setProp("size", RaisinValue.ofDouble(13.5))
@@ -420,7 +420,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n14() -> KdlNode:
+    static fn _n14() -> KdlNode:
         val n = KdlNode("hscroll", "")
         n.setProp("alignSelf", RaisinValue.ofString("center"))
         n.setProp("marT", RaisinValue.ofInt(16))
@@ -428,14 +428,14 @@ object WeatherMainUiGen:
         n.addChild(_n15())
         return n
 
-    static sync fn _n15() -> KdlNode:
+    static fn _n15() -> KdlNode:
         val n = KdlNode("each", "")
         n.addArg(RaisinValue.ofString("heroChips"))
         n.setProp("as", RaisinValue.ofString("chip"))
         n.addChild(_n16())
         return n
 
-    static sync fn _n16() -> KdlNode:
+    static fn _n16() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("chip-${cityKey}-${index}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -446,7 +446,7 @@ object WeatherMainUiGen:
         n.addChild(_n17())
         return n
 
-    static sync fn _n17() -> KdlNode:
+    static fn _n17() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${chip.label}"))
         n.setProp("size", RaisinValue.ofInt(12))
@@ -455,7 +455,7 @@ object WeatherMainUiGen:
         n.setProp("lines", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n18() -> KdlNode:
+    static fn _n18() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("hourly-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -475,7 +475,7 @@ object WeatherMainUiGen:
         n.addChild(_n21())
         return n
 
-    static sync fn _n19() -> KdlNode:
+    static fn _n19() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${summaryText}"))
         n.setProp("size", RaisinValue.ofDouble(13.5))
@@ -483,7 +483,7 @@ object WeatherMainUiGen:
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         return n
 
-    static sync fn _n20() -> KdlNode:
+    static fn _n20() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("bg", RaisinValue.ofString("#24FFFFFF"))
         n.setProp("height", RaisinValue.ofInt(1))
@@ -491,21 +491,21 @@ object WeatherMainUiGen:
         n.setProp("marginV", RaisinValue.ofInt(12))
         return n
 
-    static sync fn _n21() -> KdlNode:
+    static fn _n21() -> KdlNode:
         val n = KdlNode("hscroll", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("spacing", RaisinValue.ofInt(6))
         n.addChild(_n22())
         return n
 
-    static sync fn _n22() -> KdlNode:
+    static fn _n22() -> KdlNode:
         val n = KdlNode("each", "")
         n.addArg(RaisinValue.ofString("hourly"))
         n.setProp("as", RaisinValue.ofString("hp"))
         n.addChild(_n23())
         return n
 
-    static sync fn _n23() -> KdlNode:
+    static fn _n23() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("key", RaisinValue.ofString("hr-${cityKey}-${index}"))
         n.setProp("align", RaisinValue.ofString("center"))
@@ -523,7 +523,7 @@ object WeatherMainUiGen:
         n.addChild(_n26())
         return n
 
-    static sync fn _n24() -> KdlNode:
+    static fn _n24() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${hp.hour}"))
         n.setProp("size", RaisinValue.ofDouble(12.5))
@@ -531,7 +531,7 @@ object WeatherMainUiGen:
         n.setProp("color", RaisinValue.ofString("@hp.hourColor"))
         return n
 
-    static sync fn _n25() -> KdlNode:
+    static fn _n25() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("@hp.icon"))
         n.setProp("size", RaisinValue.ofInt(24))
@@ -539,7 +539,7 @@ object WeatherMainUiGen:
         n.setProp("marginV", RaisinValue.ofInt(10))
         return n
 
-    static sync fn _n26() -> KdlNode:
+    static fn _n26() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${hp.temp}"))
         n.setProp("size", RaisinValue.ofInt(16))
@@ -547,7 +547,7 @@ object WeatherMainUiGen:
         n.setProp("color", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n27() -> KdlNode:
+    static fn _n27() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("daily-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -566,7 +566,7 @@ object WeatherMainUiGen:
         n.addChild(_n29())
         return n
 
-    static sync fn _n28() -> KdlNode:
+    static fn _n28() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.forecast_7_days}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -576,14 +576,14 @@ object WeatherMainUiGen:
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         return n
 
-    static sync fn _n29() -> KdlNode:
+    static fn _n29() -> KdlNode:
         val n = KdlNode("each", "")
         n.addArg(RaisinValue.ofString("daily"))
         n.setProp("as", RaisinValue.ofString("dp"))
         n.addChild(_n30())
         return n
 
-    static sync fn _n30() -> KdlNode:
+    static fn _n30() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("key", RaisinValue.ofString("dy-${cityKey}-${index}"))
         n.setProp("spacing", RaisinValue.ofInt(0))
@@ -592,7 +592,7 @@ object WeatherMainUiGen:
         n.addChild(_n46())
         return n
 
-    static sync fn _n31() -> KdlNode:
+    static fn _n31() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("centerVertical"))
@@ -605,7 +605,7 @@ object WeatherMainUiGen:
         n.addChild(_n45())
         return n
 
-    static sync fn _n32() -> KdlNode:
+    static fn _n32() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${dp.day}"))
         n.setProp("size", RaisinValue.ofInt(15))
@@ -615,7 +615,7 @@ object WeatherMainUiGen:
         n.setProp("width", RaisinValue.ofInt(66))
         return n
 
-    static sync fn _n33() -> KdlNode:
+    static fn _n33() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("@dp.icon"))
         n.setProp("size", RaisinValue.ofInt(20))
@@ -623,7 +623,7 @@ object WeatherMainUiGen:
         n.setProp("marR", RaisinValue.ofInt(8))
         return n
 
-    static sync fn _n34() -> KdlNode:
+    static fn _n34() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${dp.minStr}"))
         n.setProp("size", RaisinValue.ofDouble(14.5))
@@ -634,7 +634,7 @@ object WeatherMainUiGen:
         n.setProp("marR", RaisinValue.ofInt(8))
         return n
 
-    static sync fn _n35() -> KdlNode:
+    static fn _n35() -> KdlNode:
         val n = KdlNode("zstack", "")
         n.setProp("height", RaisinValue.ofInt(8))
         n.setProp("grow", RaisinValue.ofInt(1))
@@ -643,7 +643,7 @@ object WeatherMainUiGen:
         n.addChild(_n36())
         return n
 
-    static sync fn _n36() -> KdlNode:
+    static fn _n36() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("fillHeight", RaisinValue.ofBool(true))
@@ -654,18 +654,18 @@ object WeatherMainUiGen:
         n.addChild(_n43())
         return n
 
-    static sync fn _n37() -> KdlNode:
+    static fn _n37() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("dp.hasLead"))
         n.addChild(_n38())
         return n
 
-    static sync fn _n38() -> KdlNode:
+    static fn _n38() -> KdlNode:
         val n = KdlNode("spacer", "")
         n.setProp("grow", RaisinValue.ofString("@dp.barStart"))
         return n
 
-    static sync fn _n39() -> KdlNode:
+    static fn _n39() -> KdlNode:
         val n = KdlNode("zstack", "")
         n.setProp("height", RaisinValue.ofInt(-2))
         n.setProp("grow", RaisinValue.ofString("@dp.barWidth"))
@@ -673,7 +673,7 @@ object WeatherMainUiGen:
         n.addChild(_n41())
         return n
 
-    static sync fn _n40() -> KdlNode:
+    static fn _n40() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("height", RaisinValue.ofInt(6))
         n.setProp("fillWidth", RaisinValue.ofBool(true))
@@ -687,13 +687,13 @@ object WeatherMainUiGen:
         n.setProp("animDuration", RaisinValue.ofInt(480))
         return n
 
-    static sync fn _n41() -> KdlNode:
+    static fn _n41() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("dp.isToday"))
         n.addChild(_n42())
         return n
 
-    static sync fn _n42() -> KdlNode:
+    static fn _n42() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("width", RaisinValue.ofInt(8))
         n.setProp("height", RaisinValue.ofInt(8))
@@ -702,18 +702,18 @@ object WeatherMainUiGen:
         n.setProp("alignSelf", RaisinValue.ofString("center"))
         return n
 
-    static sync fn _n43() -> KdlNode:
+    static fn _n43() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("dp.hasTrail"))
         n.addChild(_n44())
         return n
 
-    static sync fn _n44() -> KdlNode:
+    static fn _n44() -> KdlNode:
         val n = KdlNode("spacer", "")
         n.setProp("grow", RaisinValue.ofString("@dp.barEnd"))
         return n
 
-    static sync fn _n45() -> KdlNode:
+    static fn _n45() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${dp.maxStr}"))
         n.setProp("size", RaisinValue.ofDouble(14.5))
@@ -725,20 +725,20 @@ object WeatherMainUiGen:
         n.setProp("marL", RaisinValue.ofInt(8))
         return n
 
-    static sync fn _n46() -> KdlNode:
+    static fn _n46() -> KdlNode:
         val n = KdlNode("if", "")
         n.addArg(RaisinValue.ofString("dp.hasSep"))
         n.addChild(_n47())
         return n
 
-    static sync fn _n47() -> KdlNode:
+    static fn _n47() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("bg", RaisinValue.ofString("#20FFFFFF"))
         n.setProp("height", RaisinValue.ofInt(1))
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         return n
 
-    static sync fn _n48() -> KdlNode:
+    static fn _n48() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("spacing", RaisinValue.ofInt(12))
@@ -751,7 +751,7 @@ object WeatherMainUiGen:
         n.addChild(_n55())
         return n
 
-    static sync fn _n49() -> KdlNode:
+    static fn _n49() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("m-wind-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -765,7 +765,7 @@ object WeatherMainUiGen:
         n.addChild(_n54())
         return n
 
-    static sync fn _n50() -> KdlNode:
+    static fn _n50() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("centerVertical"))
@@ -774,14 +774,14 @@ object WeatherMainUiGen:
         n.addChild(_n52())
         return n
 
-    static sync fn _n51() -> KdlNode:
+    static fn _n51() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("msg_location_solar"))
         n.setProp("size", RaisinValue.ofInt(16))
         n.setProp("tint", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n52() -> KdlNode:
+    static fn _n52() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.metric_wind}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -790,7 +790,7 @@ object WeatherMainUiGen:
         n.setProp("lines", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n53() -> KdlNode:
+    static fn _n53() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${windVal}"))
         n.setProp("size", RaisinValue.ofInt(23))
@@ -800,7 +800,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(10))
         return n
 
-    static sync fn _n54() -> KdlNode:
+    static fn _n54() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${windSub}"))
         n.setProp("size", RaisinValue.ofDouble(12.5))
@@ -809,7 +809,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n55() -> KdlNode:
+    static fn _n55() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("m-hum-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -823,7 +823,7 @@ object WeatherMainUiGen:
         n.addChild(_n60())
         return n
 
-    static sync fn _n56() -> KdlNode:
+    static fn _n56() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("centerVertical"))
@@ -832,14 +832,14 @@ object WeatherMainUiGen:
         n.addChild(_n58())
         return n
 
-    static sync fn _n57() -> KdlNode:
+    static fn _n57() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("menu_night_mode_24_solar"))
         n.setProp("size", RaisinValue.ofInt(16))
         n.setProp("tint", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n58() -> KdlNode:
+    static fn _n58() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.metric_humidity}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -848,7 +848,7 @@ object WeatherMainUiGen:
         n.setProp("lines", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n59() -> KdlNode:
+    static fn _n59() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${humidityVal}"))
         n.setProp("size", RaisinValue.ofInt(23))
@@ -858,7 +858,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(10))
         return n
 
-    static sync fn _n60() -> KdlNode:
+    static fn _n60() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${humiditySub}"))
         n.setProp("size", RaisinValue.ofDouble(12.5))
@@ -867,7 +867,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n61() -> KdlNode:
+    static fn _n61() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("spacing", RaisinValue.ofInt(12))
@@ -880,7 +880,7 @@ object WeatherMainUiGen:
         n.addChild(_n68())
         return n
 
-    static sync fn _n62() -> KdlNode:
+    static fn _n62() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("m-press-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -894,7 +894,7 @@ object WeatherMainUiGen:
         n.addChild(_n67())
         return n
 
-    static sync fn _n63() -> KdlNode:
+    static fn _n63() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("centerVertical"))
@@ -903,14 +903,14 @@ object WeatherMainUiGen:
         n.addChild(_n65())
         return n
 
-    static sync fn _n64() -> KdlNode:
+    static fn _n64() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("extera_outline_solar"))
         n.setProp("size", RaisinValue.ofInt(16))
         n.setProp("tint", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n65() -> KdlNode:
+    static fn _n65() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.metric_pressure}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -919,7 +919,7 @@ object WeatherMainUiGen:
         n.setProp("lines", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n66() -> KdlNode:
+    static fn _n66() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${pressureVal}"))
         n.setProp("size", RaisinValue.ofInt(23))
@@ -929,7 +929,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(10))
         return n
 
-    static sync fn _n67() -> KdlNode:
+    static fn _n67() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${pressureSub}"))
         n.setProp("size", RaisinValue.ofDouble(12.5))
@@ -938,7 +938,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n68() -> KdlNode:
+    static fn _n68() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("m-extra-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -952,7 +952,7 @@ object WeatherMainUiGen:
         n.addChild(_n73())
         return n
 
-    static sync fn _n69() -> KdlNode:
+    static fn _n69() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("centerVertical"))
@@ -961,14 +961,14 @@ object WeatherMainUiGen:
         n.addChild(_n71())
         return n
 
-    static sync fn _n70() -> KdlNode:
+    static fn _n70() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("menu_day_mode_solar"))
         n.setProp("size", RaisinValue.ofInt(16))
         n.setProp("tint", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n71() -> KdlNode:
+    static fn _n71() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${metric4Title}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -977,7 +977,7 @@ object WeatherMainUiGen:
         n.setProp("lines", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n72() -> KdlNode:
+    static fn _n72() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${metric4Val}"))
         n.setProp("size", RaisinValue.ofInt(23))
@@ -987,7 +987,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(10))
         return n
 
-    static sync fn _n73() -> KdlNode:
+    static fn _n73() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${metric4Sub}"))
         n.setProp("size", RaisinValue.ofDouble(12.5))
@@ -996,7 +996,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n74() -> KdlNode:
+    static fn _n74() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("precip-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -1016,7 +1016,7 @@ object WeatherMainUiGen:
         n.addChild(_n77())
         return n
 
-    static sync fn _n75() -> KdlNode:
+    static fn _n75() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.precip_hourly}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -1025,7 +1025,7 @@ object WeatherMainUiGen:
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         return n
 
-    static sync fn _n76() -> KdlNode:
+    static fn _n76() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${precipDesc}"))
         n.setProp("size", RaisinValue.ofInt(13))
@@ -1034,7 +1034,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(4))
         return n
 
-    static sync fn _n77() -> KdlNode:
+    static fn _n77() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("bottom"))
@@ -1043,14 +1043,14 @@ object WeatherMainUiGen:
         n.addChild(_n78())
         return n
 
-    static sync fn _n78() -> KdlNode:
+    static fn _n78() -> KdlNode:
         val n = KdlNode("each", "")
         n.addArg(RaisinValue.ofString("precipBars"))
         n.setProp("as", RaisinValue.ofString("bp"))
         n.addChild(_n79())
         return n
 
-    static sync fn _n79() -> KdlNode:
+    static fn _n79() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("key", RaisinValue.ofString("pb-${cityKey}-${index}"))
         n.setProp("grow", RaisinValue.ofInt(1))
@@ -1061,7 +1061,7 @@ object WeatherMainUiGen:
         n.addChild(_n83())
         return n
 
-    static sync fn _n80() -> KdlNode:
+    static fn _n80() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${bp.pctStr}"))
         n.setProp("size", RaisinValue.ofInt(11))
@@ -1070,7 +1070,7 @@ object WeatherMainUiGen:
         n.setProp("marB", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n81() -> KdlNode:
+    static fn _n81() -> KdlNode:
         val n = KdlNode("zstack", "")
         n.setProp("width", RaisinValue.ofInt(18))
         n.setProp("height", RaisinValue.ofInt(68))
@@ -1079,7 +1079,7 @@ object WeatherMainUiGen:
         n.addChild(_n82())
         return n
 
-    static sync fn _n82() -> KdlNode:
+    static fn _n82() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("height", RaisinValue.ofString("@bp.fillDp"))
@@ -1093,7 +1093,7 @@ object WeatherMainUiGen:
         n.setProp("animDuration", RaisinValue.ofInt(460))
         return n
 
-    static sync fn _n83() -> KdlNode:
+    static fn _n83() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${bp.hour}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -1101,7 +1101,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n84() -> KdlNode:
+    static fn _n84() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("aqi-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -1122,7 +1122,7 @@ object WeatherMainUiGen:
         n.addChild(_n88())
         return n
 
-    static sync fn _n85() -> KdlNode:
+    static fn _n85() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.air_quality}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -1131,7 +1131,7 @@ object WeatherMainUiGen:
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         return n
 
-    static sync fn _n86() -> KdlNode:
+    static fn _n86() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${aqiTitle}"))
         n.setProp("size", RaisinValue.ofInt(22))
@@ -1141,7 +1141,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(6))
         return n
 
-    static sync fn _n87() -> KdlNode:
+    static fn _n87() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${aqiDesc}"))
         n.setProp("size", RaisinValue.ofInt(13))
@@ -1150,7 +1150,7 @@ object WeatherMainUiGen:
         n.setProp("marB", RaisinValue.ofInt(12))
         return n
 
-    static sync fn _n88() -> KdlNode:
+    static fn _n88() -> KdlNode:
         val n = KdlNode("zstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("height", RaisinValue.ofInt(14))
@@ -1158,7 +1158,7 @@ object WeatherMainUiGen:
         n.addChild(_n90())
         return n
 
-    static sync fn _n89() -> KdlNode:
+    static fn _n89() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("height", RaisinValue.ofInt(7))
@@ -1168,7 +1168,7 @@ object WeatherMainUiGen:
         n.setProp("gradientDir", RaisinValue.ofString("lr"))
         return n
 
-    static sync fn _n90() -> KdlNode:
+    static fn _n90() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("fillHeight", RaisinValue.ofBool(true))
@@ -1179,12 +1179,12 @@ object WeatherMainUiGen:
         n.addChild(_n93())
         return n
 
-    static sync fn _n91() -> KdlNode:
+    static fn _n91() -> KdlNode:
         val n = KdlNode("spacer", "")
         n.setProp("grow", RaisinValue.ofString("@aqiStart"))
         return n
 
-    static sync fn _n92() -> KdlNode:
+    static fn _n92() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("width", RaisinValue.ofInt(12))
         n.setProp("height", RaisinValue.ofInt(12))
@@ -1192,12 +1192,12 @@ object WeatherMainUiGen:
         n.setProp("bg", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n93() -> KdlNode:
+    static fn _n93() -> KdlNode:
         val n = KdlNode("spacer", "")
         n.setProp("grow", RaisinValue.ofString("@aqiEnd"))
         return n
 
-    static sync fn _n94() -> KdlNode:
+    static fn _n94() -> KdlNode:
         val n = KdlNode("glass-card", "")
         n.setProp("key", RaisinValue.ofString("sun-${cityKey}"))
         n.setProp("preset", RaisinValue.ofString("neutral"))
@@ -1219,7 +1219,7 @@ object WeatherMainUiGen:
         n.addChild(_n107())
         return n
 
-    static sync fn _n95() -> KdlNode:
+    static fn _n95() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("gravity", RaisinValue.ofString("centerVertical"))
@@ -1229,7 +1229,7 @@ object WeatherMainUiGen:
         n.addChild(_n97())
         return n
 
-    static sync fn _n96() -> KdlNode:
+    static fn _n96() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.sun_and_horizon}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
@@ -1238,14 +1238,14 @@ object WeatherMainUiGen:
         n.setProp("grow", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n97() -> KdlNode:
+    static fn _n97() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${daylightStr}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
         n.setProp("color", RaisinValue.ofString("#B8FFFFFF"))
         return n
 
-    static sync fn _n98() -> KdlNode:
+    static fn _n98() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("bitmap", RaisinValue.ofString("@sunArcBmp"))
         n.setProp("fillWidth", RaisinValue.ofBool(true))
@@ -1253,7 +1253,7 @@ object WeatherMainUiGen:
         n.setProp("scaleType", RaisinValue.ofString("fitXY"))
         return n
 
-    static sync fn _n99() -> KdlNode:
+    static fn _n99() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("marT", RaisinValue.ofInt(4))
@@ -1262,7 +1262,7 @@ object WeatherMainUiGen:
         n.addChild(_n103())
         return n
 
-    static sync fn _n100() -> KdlNode:
+    static fn _n100() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("grow", RaisinValue.ofInt(1))
         n.setProp("spacing", RaisinValue.ofInt(0))
@@ -1270,14 +1270,14 @@ object WeatherMainUiGen:
         n.addChild(_n102())
         return n
 
-    static sync fn _n101() -> KdlNode:
+    static fn _n101() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.sunrise}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
         n.setProp("color", RaisinValue.ofString("#A8FFFFFF"))
         return n
 
-    static sync fn _n102() -> KdlNode:
+    static fn _n102() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${sunriseStr}"))
         n.setProp("size", RaisinValue.ofInt(17))
@@ -1286,7 +1286,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n103() -> KdlNode:
+    static fn _n103() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("grow", RaisinValue.ofInt(1))
         n.setProp("align", RaisinValue.ofString("end"))
@@ -1295,14 +1295,14 @@ object WeatherMainUiGen:
         n.addChild(_n105())
         return n
 
-    static sync fn _n104() -> KdlNode:
+    static fn _n104() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.sunset}"))
         n.setProp("size", RaisinValue.ofDouble(11.5))
         n.setProp("color", RaisinValue.ofString("#A8FFFFFF"))
         return n
 
-    static sync fn _n105() -> KdlNode:
+    static fn _n105() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${sunsetStr}"))
         n.setProp("size", RaisinValue.ofInt(17))
@@ -1311,7 +1311,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n106() -> KdlNode:
+    static fn _n106() -> KdlNode:
         val n = KdlNode("rect", "")
         n.setProp("bg", RaisinValue.ofString("#22FFFFFF"))
         n.setProp("height", RaisinValue.ofInt(1))
@@ -1320,7 +1320,7 @@ object WeatherMainUiGen:
         n.setProp("marB", RaisinValue.ofInt(12))
         return n
 
-    static sync fn _n107() -> KdlNode:
+    static fn _n107() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("fillWidth", RaisinValue.ofBool(true))
         n.setProp("spacing", RaisinValue.ofInt(0))
@@ -1328,7 +1328,7 @@ object WeatherMainUiGen:
         n.addChild(_n111())
         return n
 
-    static sync fn _n108() -> KdlNode:
+    static fn _n108() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("grow", RaisinValue.ofInt(1))
         n.setProp("spacing", RaisinValue.ofInt(0))
@@ -1336,7 +1336,7 @@ object WeatherMainUiGen:
         n.addChild(_n110())
         return n
 
-    static sync fn _n109() -> KdlNode:
+    static fn _n109() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.visibility}"))
         n.setProp("size", RaisinValue.ofDouble(10.5))
@@ -1344,7 +1344,7 @@ object WeatherMainUiGen:
         n.setProp("color", RaisinValue.ofString("#A8FFFFFF"))
         return n
 
-    static sync fn _n110() -> KdlNode:
+    static fn _n110() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${visibilityStr}"))
         n.setProp("size", RaisinValue.ofDouble(14.5))
@@ -1353,7 +1353,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(3))
         return n
 
-    static sync fn _n111() -> KdlNode:
+    static fn _n111() -> KdlNode:
         val n = KdlNode("vstack", "")
         n.setProp("grow", RaisinValue.ofInt(1))
         n.setProp("align", RaisinValue.ofString("end"))
@@ -1362,7 +1362,7 @@ object WeatherMainUiGen:
         n.addChild(_n113())
         return n
 
-    static sync fn _n112() -> KdlNode:
+    static fn _n112() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${t.moon_phase}"))
         n.setProp("size", RaisinValue.ofDouble(10.5))
@@ -1370,7 +1370,7 @@ object WeatherMainUiGen:
         n.setProp("color", RaisinValue.ofString("#A8FFFFFF"))
         return n
 
-    static sync fn _n113() -> KdlNode:
+    static fn _n113() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${moonPhaseStr}"))
         n.setProp("size", RaisinValue.ofDouble(14.5))
@@ -1379,7 +1379,7 @@ object WeatherMainUiGen:
         n.setProp("marT", RaisinValue.ofInt(3))
         return n
 
-    static sync fn _n114() -> KdlNode:
+    static fn _n114() -> KdlNode:
         val n = KdlNode("header-fade", "")
         n.setProp("id", RaisinValue.ofString("headerFade"))
         n.setProp("target", RaisinValue.ofString("mainScroll"))
@@ -1388,7 +1388,7 @@ object WeatherMainUiGen:
         n.setProp("layoutGravity", RaisinValue.ofString("top"))
         return n
 
-    static sync fn _n115() -> KdlNode:
+    static fn _n115() -> KdlNode:
         val n = KdlNode("hstack", "")
         n.setProp("id", RaisinValue.ofString("topBar"))
         n.setProp("fillWidth", RaisinValue.ofBool(true))
@@ -1406,7 +1406,7 @@ object WeatherMainUiGen:
         n.addChild(_n124())
         return n
 
-    static sync fn _n116() -> KdlNode:
+    static fn _n116() -> KdlNode:
         val n = KdlNode("glass-pill", "")
         n.setProp("id", RaisinValue.ofString("backBtn"))
         n.setProp("preset", RaisinValue.ofString("headerNeutral"))
@@ -1421,18 +1421,18 @@ object WeatherMainUiGen:
         n.addChild(_n117())
         return n
 
-    static sync fn _n117() -> KdlNode:
+    static fn _n117() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("ic_ab_back_solar"))
         n.setProp("size", RaisinValue.ofInt(22))
         n.setProp("tint", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n118() -> KdlNode:
+    static fn _n118() -> KdlNode:
         val n = KdlNode("spacer", "")
         return n
 
-    static sync fn _n119() -> KdlNode:
+    static fn _n119() -> KdlNode:
         val n = KdlNode("glass-pill", "")
         n.setProp("id", RaisinValue.ofString("cityPill"))
         n.setProp("preset", RaisinValue.ofString("headerNeutral"))
@@ -1452,7 +1452,7 @@ object WeatherMainUiGen:
         n.addChild(_n122())
         return n
 
-    static sync fn _n120() -> KdlNode:
+    static fn _n120() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("msg_location_solar"))
         n.setProp("size", RaisinValue.ofInt(16))
@@ -1460,7 +1460,7 @@ object WeatherMainUiGen:
         n.setProp("marR", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n121() -> KdlNode:
+    static fn _n121() -> KdlNode:
         val n = KdlNode("text", "")
         n.addArg(RaisinValue.ofString("${city}"))
         n.setProp("id", RaisinValue.ofString("cityTitle"))
@@ -1470,18 +1470,18 @@ object WeatherMainUiGen:
         n.setProp("lines", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n122() -> KdlNode:
+    static fn _n122() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("arrow_more_solar"))
         n.setProp("size", RaisinValue.ofInt(16))
         n.setProp("tint", RaisinValue.ofString("#FFFFFFFF"))
         return n
 
-    static sync fn _n123() -> KdlNode:
+    static fn _n123() -> KdlNode:
         val n = KdlNode("spacer", "")
         return n
 
-    static sync fn _n124() -> KdlNode:
+    static fn _n124() -> KdlNode:
         val n = KdlNode("glass-pill", "")
         n.setProp("id", RaisinValue.ofString("searchBtn"))
         n.setProp("preset", RaisinValue.ofString("headerNeutral"))
@@ -1496,7 +1496,7 @@ object WeatherMainUiGen:
         n.addChild(_n125())
         return n
 
-    static sync fn _n125() -> KdlNode:
+    static fn _n125() -> KdlNode:
         val n = KdlNode("image", "")
         n.setProp("icon", RaisinValue.ofString("msg_search_solar"))
         n.setProp("size", RaisinValue.ofInt(21))

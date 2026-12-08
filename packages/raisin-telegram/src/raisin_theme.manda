@@ -21,16 +21,16 @@ class RaisinTheme implements RaisinThemeBackend:
         self.forceDark = -1
         self.themeListeners = null
 
-    static sync fn current(rp: ResourcesProvider = null) -> RaisinTheme:
+    static fn current(rp: ResourcesProvider = null) -> RaisinTheme:
         val t = RaisinTheme(rp, false)
         return t
 
-    static sync fn dialog(rp: ResourcesProvider = null) -> RaisinTheme:
+    static fn dialog(rp: ResourcesProvider = null) -> RaisinTheme:
         val t = RaisinTheme(rp, true)
         return t
 
     @override
-    sync fn isDark() -> bool:
+    fn isDark() -> bool:
         if self.forceDark == 1:
             return true
         if self.forceDark == 0:
@@ -45,7 +45,7 @@ class RaisinTheme implements RaisinThemeBackend:
         catch _e:
             return false
 
-    sync fn getColorByKey(colorKey: i32, fallback: i32 = 0) -> i32:
+    fn getColorByKey(colorKey: i32, fallback: i32 = 0) -> i32:
         try:
             if self.rp != null:
                 return Theme.getColor(colorKey, self.rp)
@@ -54,11 +54,11 @@ class RaisinTheme implements RaisinThemeBackend:
             return fallback
 
     @override
-    sync fn resolveColorKey(colorKey: i32, fallback: i32 = 0) -> i32:
+    fn resolveColorKey(colorKey: i32, fallback: i32 = 0) -> i32:
         return self.getColorByKey(colorKey, fallback)
 
     @override
-    sync fn resolveColor(spec: String, fallback: i32 = 0) -> i32:
+    fn resolveColor(spec: String, fallback: i32 = 0) -> i32:
         if spec == null or spec.length() == 0:
             return fallback
         val trimmed = spec.trim()
@@ -74,7 +74,7 @@ class RaisinTheme implements RaisinThemeBackend:
             val baseSpec = trimmed.substring(0, atIdx)
             val alphaStr = trimmed.substring(atIdx + 1)
             val baseColor = self.resolveColor(baseSpec, fallback)
-            let factor = 1.0f
+            var factor = 1.0f
             try:
                 val parsed = JDouble.parseDouble(alphaStr)
                 factor = parsed as f32
@@ -116,7 +116,7 @@ class RaisinTheme implements RaisinThemeBackend:
         val tokCol = self.resolveToken(token, fallback)
         return tokCol
 
-    sync fn resolveToken(token: String, fallback: i32 = 0) -> i32:
+    fn resolveToken(token: String, fallback: i32 = 0) -> i32:
         if token == null or token.length() == 0:
             return fallback
         val dark = self.isDark()
@@ -163,7 +163,7 @@ class RaisinTheme implements RaisinThemeBackend:
             else -> return fallback
 
     @override
-    sync fn sectionRadiusDp() -> f32:
+    fn sectionRadiusDp() -> f32:
         try:
             val r = ExteraConfig.getSectionRadiusDp()
             return r > 0 ? (r as f32) : 14.0f
@@ -171,15 +171,15 @@ class RaisinTheme implements RaisinThemeBackend:
             return 14.0f
 
     @override
-    sync fn resolveFontSizeDp(styleName: String) -> f32:
+    fn resolveFontSizeDp(styleName: String) -> f32:
         return RaisinTheme.fontSizeDp(styleName)
 
     @override
-    sync fn resolveTypeface(styleName: String, weight: String, monospaced: bool) -> Typeface:
+    fn resolveTypeface(styleName: String, weight: String, monospaced: bool) -> Typeface:
         return RaisinTheme.typefaceFor(styleName, weight, monospaced)
 
     @override
-    sync fn subscribeThemeChanges(listener: Runnable, scope: RaisinCallbackScope) -> void:
+    fn subscribeThemeChanges(listener: Runnable, scope: RaisinCallbackScope) -> void:
         guard listener != null else: return
         if self.themeListeners == null:
             self.themeListeners = ArrayList()
@@ -188,11 +188,11 @@ class RaisinTheme implements RaisinThemeBackend:
             val cb: Runnable = || => self.unsubscribeThemeListener(listener)
             scope.onDispose(cb)
 
-    sync fn unsubscribeThemeListener(listener: Runnable) -> void:
+    fn unsubscribeThemeListener(listener: Runnable) -> void:
         if self.themeListeners != null and listener != null:
             self.themeListeners.remove(listener)
 
-    sync fn notifyThemeChanged() -> void:
+    fn notifyThemeChanged() -> void:
         guard self.themeListeners != null else: return
         val snap = ArrayList(self.themeListeners)
         for i in 0..snap.size():
@@ -200,13 +200,13 @@ class RaisinTheme implements RaisinThemeBackend:
             if r != null:
                 r.run()
 
-    sync fn avatarCornerPx(sizeDp: f32) -> i32:
+    fn avatarCornerPx(sizeDp: f32) -> i32:
         try:
             return ExteraConfig.getAvatarCorners(sizeDp, true, false)
         catch _e:
             return AndroidUtilities.dp(sizeDp * 0.5f)
 
-    static sync fn fontSizeDp(styleName: String) -> f32:
+    static fn fontSizeDp(styleName: String) -> f32:
         if styleName == null:
             return 15.0f
         val s = styleName.startsWith(".") ? styleName.substring(1) : styleName
@@ -222,13 +222,13 @@ class RaisinTheme implements RaisinThemeBackend:
             "footnote" -> return 12.0f
             else -> return 15.0f
 
-    static sync fn isStyleBold(styleName: String) -> bool:
+    static fn isStyleBold(styleName: String) -> bool:
         if styleName == null:
             return false
         val s = styleName.startsWith(".") ? styleName.substring(1) : styleName
         return s == "largeTitle" or s == "title" or s == "title2" or s == "headline"
 
-    static sync fn typefaceFor(styleName: String, weight: String, monospaced: bool) -> Typeface:
+    static fn typefaceFor(styleName: String, weight: String, monospaced: bool) -> Typeface:
         if monospaced:
             try:
                 val mono = AndroidUtilities.getTypeface("fonts/rmono.ttf")
@@ -262,7 +262,7 @@ class RaisinTheme implements RaisinThemeBackend:
             val _ = 0
         return Typeface.DEFAULT
 
-    static sync fn parseHexColor(hexStr: String, fallback: i32 = 0) -> i32:
+    static fn parseHexColor(hexStr: String, fallback: i32 = 0) -> i32:
         if hexStr == null or hexStr.length() < 4:
             return fallback
         val clean = hexStr.startsWith("#") ? hexStr.substring(1) : hexStr

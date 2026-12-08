@@ -78,33 +78,33 @@ class RaisinUniversalBuilder:
     init():
         self.entries = ArrayList()
 
-    sync fn sectionStart() -> RaisinUniversalBuilder:
+    fn sectionStart() -> RaisinUniversalBuilder:
         self.entries.add(RaisinListEntry(RaisinListEntry.TYPE_SECTION_START, 0))
         return self
 
-    sync fn sectionEnd() -> RaisinUniversalBuilder:
+    fn sectionEnd() -> RaisinUniversalBuilder:
         self.entries.add(RaisinListEntry(RaisinListEntry.TYPE_SECTION_END, 0))
         return self
 
-    sync fn header(title: String, id: i32 = 0) -> RaisinUniversalBuilder:
+    fn header(title: String, id: i32 = 0) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_HEADER, id)
         e.title = title != null ? title : ""
         self.entries.add(e)
         return self
 
-    sync fn animatedHeader(id: i32, title: String) -> RaisinUniversalBuilder:
+    fn animatedHeader(id: i32, title: String) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_ANIMATED_HEADER, id)
         e.title = title != null ? title : ""
         self.entries.add(e)
         return self
 
-    sync fn graySection(title: String, id: i32 = 0) -> RaisinUniversalBuilder:
+    fn graySection(title: String, id: i32 = 0) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_GRAY_SECTION, id)
         e.title = title != null ? title : ""
         self.entries.add(e)
         return self
 
-    sync fn settingCell(
+    fn settingCell(
         id: i32,
         colorTop: i32,
         colorBottom: i32,
@@ -125,7 +125,7 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-    sync fn button(id: i32, title: String, valueText: String = "", iconRes: i32 = 0, eventName: String = "", destructive: bool = false, accent: bool = false, showDivider: bool = true) -> RaisinUniversalBuilder:
+    fn button(id: i32, title: String, valueText: String = "", iconRes: i32 = 0, eventName: String = "", destructive: bool = false, accent: bool = false, showDivider: bool = true) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_BUTTON, id)
         e.title = title != null ? title : ""
         e.valueText = valueText != null ? valueText : ""
@@ -137,7 +137,7 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-    sync fn setting(id: i32, title: String, valueText: String = "", iconRes: i32 = 0, eventName: String = "", showDivider: bool = true) -> RaisinUniversalBuilder:
+    fn setting(id: i32, title: String, valueText: String = "", iconRes: i32 = 0, eventName: String = "", showDivider: bool = true) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_SETTINGS, id)
         e.title = title != null ? title : ""
         e.valueText = valueText != null ? valueText : ""
@@ -147,7 +147,7 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-    sync fn toggle(id: i32, title: String, subtitle: String, checked: bool, slotName: String = "", eventName: String = "", iconRes: i32 = 0, showDivider: bool = true) -> RaisinUniversalBuilder:
+    fn toggle(id: i32, title: String, subtitle: String, checked: bool, slotName: String = "", eventName: String = "", iconRes: i32 = 0, showDivider: bool = true) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_CHECK, id)
         e.title = title != null ? title : ""
         e.valueText = subtitle != null ? subtitle : ""
@@ -159,7 +159,7 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-    sync fn radio(id: i32, title: String, subtitle: String, selected: bool, eventName: String = "") -> RaisinUniversalBuilder:
+    fn radio(id: i32, title: String, subtitle: String, selected: bool, eventName: String = "") -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_RADIO, id)
         e.title = title != null ? title : ""
         e.valueText = subtitle != null ? subtitle : ""
@@ -168,7 +168,7 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-    sync fn slideChoices(id: i32, options: [String], chosen: i32, slotName: String = "", eventName: String = "") -> RaisinUniversalBuilder:
+    fn slideChoices(id: i32, options: [String], chosen: i32, slotName: String = "", eventName: String = "") -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_SLIDER, id)
         e.options = options
         e.intArg = chosen
@@ -177,31 +177,31 @@ class RaisinUniversalBuilder:
         self.entries.add(e)
         return self
 
-    sync fn shadow(text: String = "", id: i32 = 0) -> RaisinUniversalBuilder:
+    fn shadow(text: String = "", id: i32 = 0) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_SHADOW, id)
         e.title = text != null ? text : ""
         self.entries.add(e)
         return self
 
-    sync fn space(heightDp: i32) -> RaisinUniversalBuilder:
+    fn space(heightDp: i32) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_SPACE, 0)
         e.intArg = heightDp
         self.entries.add(e)
         return self
 
-    sync fn flicker(id: i32, flickerType: i32) -> RaisinUniversalBuilder:
+    fn flicker(id: i32, flickerType: i32) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_FLICKER, id)
         e.intArg = flickerType
         self.entries.add(e)
         return self
 
-    sync fn custom(id: i32, v: View) -> RaisinUniversalBuilder:
+    fn custom(id: i32, v: View) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_CUSTOM, id)
         e.customView = v
         self.entries.add(e)
         return self
 
-    sync fn customShadow(id: i32, v: View, heightDp: i32 = 0) -> RaisinUniversalBuilder:
+    fn customShadow(id: i32, v: View, heightDp: i32 = 0) -> RaisinUniversalBuilder:
         val e = RaisinListEntry(RaisinListEntry.TYPE_CUSTOM_SHADOW, id)
         e.customView = v
         e.intArg = heightDp
@@ -223,7 +223,7 @@ class RaisinSlideCallback implements Callback1:
         self.scope = scope
 
     @override
-    sync fn run(arg: Object) -> void:
+    fn run(arg: Object) -> void:
         if self.scope != null and not self.scope.active:
             return
         val idxObj = arg as? JInt
@@ -241,7 +241,7 @@ class _RaisinListClick implements Callback5:
         self.list = list
 
     @override
-    sync fn run(arg0: Object, arg1: Object, arg2: Object, arg3: Object, arg4: Object) -> void:
+    fn run(arg0: Object, arg1: Object, arg2: Object, arg3: Object, arg4: Object) -> void:
         val _1 = arg1
         val _2 = arg2
         val _3 = arg3
@@ -256,7 +256,7 @@ class _RaisinListLongClick implements Callback5Return:
         self.list = list
 
     @override
-    sync fn run(arg0: Object, arg1: Object, arg2: Object, arg3: Object, arg4: Object) -> Object:
+    fn run(arg0: Object, arg1: Object, arg2: Object, arg3: Object, arg4: Object) -> Object:
         val _1 = arg1
         val _2 = arg2
         val _3 = arg3
@@ -266,7 +266,7 @@ class _RaisinListLongClick implements Callback5Return:
         return JBoolean.FALSE
 
 interface RaisinListBuilder:
-    sync fn fill(builder: RaisinUniversalBuilder, store: RaisinStore) -> void
+    fn fill(builder: RaisinUniversalBuilder, store: RaisinStore) -> void
 
 class RaisinUniversalList implements Callback2, RaisinRenderListener:
     recyclerView: UniversalRecyclerView
@@ -311,16 +311,16 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
         val rl: RaisinRenderListener = self
         self.store.onRenderListener(rl)
 
-    sync fn getView() -> UniversalRecyclerView:
+    fn getView() -> UniversalRecyclerView:
         return self.recyclerView
 
-    sync fn update(animated: bool = true) -> void:
+    fn update(animated: bool = true) -> void:
         if self.recyclerView != null and self.recyclerView.adapter != null:
             self.recyclerView.adapter.update(animated)
 
-    sync fn applyDividerStyle(mode: i32) -> void:
+    fn applyDividerStyle(mode: i32) -> void:
         try:
-            let ds = DividerStyle.LINE
+            var ds = DividerStyle.LINE
             if mode == 0:
                 ds = DividerStyle.HIDDEN
             elif mode == 2:
@@ -339,7 +339,7 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
         catch e:
             RaisinDebug.e("RaisinDividers", f"applyDividerStyle({mode}) failed", e)
 
-    sync fn updateColors() -> void:
+    fn updateColors() -> void:
         if self.recyclerView == null:
             return
         val bgKey = self.isDialog ? Theme.key_dialogBackgroundGray : Theme.key_windowBackgroundGray
@@ -354,14 +354,14 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
         self.recyclerView.invalidate()
 
     @override
-    sync fn onRender(st: RaisinStore, dirty: ArrayList, anim: Object) -> void:
+    fn onRender(st: RaisinStore, dirty: ArrayList, anim: Object) -> void:
         val _ = st
         val _d = dirty
         val _a = anim
         self.update(true)
 
     @override
-    sync fn run(arg0: Object, arg1: Object) -> void:
+    fn run(arg0: Object, arg1: Object) -> void:
         if self.scope != null and not self.scope.active:
             return
         val items = arg0 as? ArrayList
@@ -391,9 +391,9 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
             if uitem != null:
                 items.add(uitem)
 
-    sync fn toUItem(e: RaisinListEntry) -> UItem:
+    fn toUItem(e: RaisinListEntry) -> UItem:
         val k = e.kind
-        let item: UItem = null
+        var item: UItem = null
         when k:
             RaisinListEntry.TYPE_HEADER:
                 item = e.id != 0 ? UItem.asHeader(e.id, e.title) : UItem.asHeader(e.title)
@@ -477,7 +477,7 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
                 item.hideDivider = true
         return item
 
-    sync fn findEntryById(itemId: i32) -> RaisinListEntry:
+    fn findEntryById(itemId: i32) -> RaisinListEntry:
         val n = self.lastEntries.size()
         for i in 0..n:
             val e = self.lastEntries.get(i) as? RaisinListEntry
@@ -485,7 +485,7 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
                 return e
         return null
 
-    sync fn handleItemClick(arg0: Object) -> void:
+    fn handleItemClick(arg0: Object) -> void:
         if self.scope != null and not self.scope.active:
             return
         val uitem = arg0 as? UItem
@@ -510,7 +510,7 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
             val ev = entry.eventName.length() > 0 ? entry.eventName : "list_click"
             self.store.emit(ev, RaisinValue.ofInt(entry.id), RaisinValue.ofString(entry.title))
 
-    sync fn handleItemLongClick(arg0: Object) -> Object:
+    fn handleItemLongClick(arg0: Object) -> Object:
         if self.scope != null and not self.scope.active:
             return JBoolean.FALSE
         val uitem = arg0 as? UItem
@@ -519,6 +519,6 @@ class RaisinUniversalList implements Callback2, RaisinRenderListener:
             self.store.emit("list_long_click", RaisinValue.ofInt(uitem.id), null)
         return JBoolean.TRUE
 
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         if self.scope != null:
             self.scope.dispose()

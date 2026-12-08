@@ -10,38 +10,38 @@ import .RaisinStore
 import .RaisinValue
 
 interface RaisinEventListener:
-    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void
+    fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void
 
 interface RaisinRenderListener:
-    sync fn onRender(store: RaisinStore, dirty: ArrayList, anim: Object) -> void
+    fn onRender(store: RaisinStore, dirty: ArrayList, anim: Object) -> void
 
 interface RaisinTreeBuilder:
-    sync fn build(store: RaisinStore) -> RaisinNode
+    fn build(store: RaisinStore) -> RaisinNode
 
 interface RaisinDocumentSource:
-    sync fn initStore(store: RaisinStore) -> void
-    sync fn evaluate(store: RaisinStore) -> RaisinNode
+    fn initStore(store: RaisinStore) -> void
+    fn evaluate(store: RaisinStore) -> RaisinNode
 
 interface RaisinTimerCallback:
-    sync fn onTimer(key: String) -> void
+    fn onTimer(key: String) -> void
 
 interface RaisinBitmapBlurrer:
-    sync fn blur(src: Bitmap) -> Bitmap
+    fn blur(src: Bitmap) -> Bitmap
 
 interface RaisinDisposable:
-    sync fn dispose() -> void
+    fn dispose() -> void
 
 interface RaisinSlotWatcher:
-    sync fn onChanged(slot: String, newValue: RaisinValue, oldValue: RaisinValue) -> void
+    fn onChanged(slot: String, newValue: RaisinValue, oldValue: RaisinValue) -> void
 
 interface RaisinComputeFn:
-    sync fn compute(store: RaisinStore) -> RaisinValue
+    fn compute(store: RaisinStore) -> RaisinValue
 
 interface RaisinNodePatcher:
-    sync fn rebuildNode(store: RaisinStore) -> RaisinNode
+    fn rebuildNode(store: RaisinStore) -> RaisinNode
 
 interface RaisinRouterBackObserver:
-    sync fn onBackStackChanged(canGoBack: bool) -> void
+    fn onBackStackChanged(canGoBack: bool) -> void
 
 class RaisinAnimatorEndListener implements AnimatorListener:
     onEnd: Runnable
@@ -53,7 +53,7 @@ class RaisinAnimatorEndListener implements AnimatorListener:
         self.scope = scope
         self.fired = false
 
-    sync fn fireOnce() -> void:
+    fn fireOnce() -> void:
         if self.fired:
             return
         if self.scope != null and not self.scope.active:
@@ -67,28 +67,28 @@ class RaisinAnimatorEndListener implements AnimatorListener:
             r.run()
 
     @override
-    sync fn onAnimationStart(anim: Animator) -> void:
+    fn onAnimationStart(anim: Animator) -> void:
         val _ = anim
 
     @override
-    sync fn onAnimationEnd(anim: Animator) -> void:
-        val _ = anim
-        self.fireOnce()
-
-    @override
-    sync fn onAnimationCancel(anim: Animator) -> void:
+    fn onAnimationEnd(anim: Animator) -> void:
         val _ = anim
         self.fireOnce()
 
     @override
-    sync fn onAnimationRepeat(anim: Animator) -> void:
+    fn onAnimationCancel(anim: Animator) -> void:
+        val _ = anim
+        self.fireOnce()
+
+    @override
+    fn onAnimationRepeat(anim: Animator) -> void:
         val _ = anim
 
 object RaisinCallbacks:
-    sync fn clearAll() -> void:
+    fn clearAll() -> void:
         val _ = 0
 
-    static sync fn onAnimatorEnd(onEnd: Runnable, scope: RaisinCallbackScope = null) -> AnimatorListener:
+    static fn onAnimatorEnd(onEnd: Runnable, scope: RaisinCallbackScope = null) -> AnimatorListener:
         guard onEnd != null else: return null
         if scope != null and not scope.active:
             return null

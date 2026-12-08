@@ -14,7 +14,7 @@ object RaisinI18n:
     static localeLocked: bool = false
     static initialized: bool = false
 
-    static sync fn normalizeLocale(raw: String) -> String:
+    static fn normalizeLocale(raw: String) -> String:
         if raw == null:
             return "en"
         val trimmed = raw.trim().toLowerCase()
@@ -22,7 +22,7 @@ object RaisinI18n:
             return "en"
         val dash = trimmed.indexOf("-")
         val under = trimmed.indexOf("_")
-        let cut = trimmed.length()
+        var cut = trimmed.length()
         if dash > 0 and dash < cut:
             cut = dash
         if under > 0 and under < cut:
@@ -30,10 +30,10 @@ object RaisinI18n:
         val code = trimmed.substring(0, cut)
         return code.length() > 0 ? code : "en"
 
-    static sync fn localeFromFilename(filename: String) -> String:
+    static fn localeFromFilename(filename: String) -> String:
         if filename == null or filename.length() == 0:
             return "en"
-        let base = filename
+        var base = filename
         val slash1 = base.lastIndexOf("/")
         if slash1 >= 0:
             base = base.substring(slash1 + 1)
@@ -48,7 +48,7 @@ object RaisinI18n:
             return normalizeLocale(base.substring(under + 1))
         return "en"
 
-    static sync fn detectSystemLocale() -> String:
+    static fn detectSystemLocale() -> String:
         try:
             val loc = Locale.getDefault()
             if loc != null:
@@ -57,17 +57,17 @@ object RaisinI18n:
             return "en"
         return "en"
 
-    static sync fn ensureInit() -> void:
+    static fn ensureInit() -> void:
         if not initialized:
             initialized = true
             if not localeLocked:
                 activeLocale = detectSystemLocale()
 
-    static sync fn setLocale(code: String) -> void:
+    static fn setLocale(code: String) -> void:
         initialized = true
         activeLocale = normalizeLocale(code)
 
-    static sync fn setLocaleOverride(code: String) -> void:
+    static fn setLocaleOverride(code: String) -> void:
         initialized = true
         if code == null or code.trim().length() == 0:
             localeLocked = false
@@ -76,34 +76,34 @@ object RaisinI18n:
             localeLocked = true
             activeLocale = normalizeLocale(code)
 
-    static sync fn syncDetectedLocale(code: String) -> void:
+    static fn syncDetectedLocale(code: String) -> void:
         initialized = true
         if not localeLocked and code != null and code.trim().length() > 0:
             activeLocale = normalizeLocale(code)
 
-    static sync fn getLocale() -> String:
+    static fn getLocale() -> String:
         ensureInit()
         return activeLocale
 
-    static sync fn setFallbackLocale(code: String) -> void:
+    static fn setFallbackLocale(code: String) -> void:
         fallbackLocale = normalizeLocale(code)
 
-    static sync fn getFallbackLocale() -> String = fallbackLocale
+    static fn getFallbackLocale() -> String = fallbackLocale
 
-    static sync fn _getOrCreateTable(root: HashMap, locCode: String) -> HashMap:
+    static fn _getOrCreateTable(root: HashMap, locCode: String) -> HashMap:
         val norm = normalizeLocale(locCode)
-        let tbl = root.get(norm) as? HashMap
+        var tbl = root.get(norm) as? HashMap
         if tbl == null:
             tbl = HashMap()
             root.put(norm, tbl)
         return tbl
 
-    static sync fn put(localeCode: String, key: String, value: String) -> void:
+    static fn put(localeCode: String, key: String, value: String) -> void:
         guard key != null and key.length() > 0 and value != null else: return
         val tbl = _getOrCreateTable(locales, localeCode)
         tbl.put(key, value)
 
-    static sync fn putPlural(localeCode: String, key: String, formOne: String, formFew: String, formMany: String) -> void:
+    static fn putPlural(localeCode: String, key: String, formOne: String, formFew: String, formMany: String) -> void:
         guard key != null and key.length() > 0 else: return
         val tbl = _getOrCreateTable(plurals, localeCode)
         val list = ArrayList()
@@ -112,9 +112,9 @@ object RaisinI18n:
         list.add(formMany != null ? formMany : (formFew != null ? formFew : ""))
         tbl.put(key, list)
 
-    static sync fn _loadNodesInto(targetLocale: String, nodes: ArrayList, prefix: String = "") -> i32:
+    static fn _loadNodesInto(targetLocale: String, nodes: ArrayList, prefix: String = "") -> i32:
         guard nodes != null else: return 0
-        let loaded = 0
+        var loaded = 0
         val n = nodes.size()
         for i in 0..n:
             val kn = nodes.get(i) as? KdlNode
@@ -146,17 +146,17 @@ object RaisinI18n:
                     put(targetLocale, fullKey, v0.asText())
                     loaded = loaded + 1
             elif kn.children.size() > 0:
-                // Recursively resolve arbitrarily nested sections: a { b { c "val" } } -> "a.b.c"
+                # Recursively resolve arbitrarily nested sections: a { b { c "val" } } -> "a.b.c"
                 loaded = loaded + _loadNodesInto(targetLocale, kn.children, fullKey)
         return loaded
 
-    static sync fn loadKdl(defaultLocale: String, kdlSource: String) -> i32:
+    static fn loadKdl(defaultLocale: String, kdlSource: String) -> i32:
         if kdlSource == null or kdlSource.length() == 0:
             return 0
         val nodes = RaisinKdl.parse(kdlSource)
         return _loadNodesInto(normalizeLocale(defaultLocale), nodes)
 
-    static sync fn loadKdlFile(path: String) -> i32:
+    static fn loadKdlFile(path: String) -> i32:
         guard path != null and path.length() > 0 else: return 0
         try:
             val f = File(path)
@@ -164,7 +164,7 @@ object RaisinI18n:
                 return 0
             val br = BufferedReader(InputStreamReader(FileInputStream(f), "UTF-8"))
             val sb = StringBuilder()
-            let line = br.readLine()
+            var line = br.readLine()
             while line != null:
                 sb.append(line)
                 sb.append("\n")
@@ -174,7 +174,7 @@ object RaisinI18n:
         catch _e:
             return 0
 
-    static sync fn loadKdlDir(dirPath: String) -> i32:
+    static fn loadKdlDir(dirPath: String) -> i32:
         guard dirPath != null and dirPath.length() > 0 else: return 0
         try:
             val dir = File(dirPath)
@@ -183,7 +183,7 @@ object RaisinI18n:
             val files = dir.listFiles()
             if files == null:
                 return 0
-            let total = 0
+            var total = 0
             for i in 0..files.length:
                 val f = files[i]
                 if f != null and f.isFile():
@@ -194,7 +194,7 @@ object RaisinI18n:
         catch _e:
             return 0
 
-    static sync fn _lookupRaw(localeCode: String, key: String) -> String:
+    static fn _lookupRaw(localeCode: String, key: String) -> String:
         val tbl = locales.get(localeCode) as? HashMap
         if tbl != null:
             val found = tbl.get(key) as? String
@@ -202,7 +202,7 @@ object RaisinI18n:
                 return found
         return null
 
-    static sync fn tFor(key: String, forcedLocale: String) -> String:
+    static fn tFor(key: String, forcedLocale: String) -> String:
         if key == null or key.length() == 0:
             return ""
         val norm = normalizeLocale(forcedLocale)
@@ -215,11 +215,11 @@ object RaisinI18n:
                 return fb
         return key
 
-    static sync fn t(key: String) -> String:
+    static fn t(key: String) -> String:
         ensureInit()
         return tFor(key, activeLocale)
 
-    static sync fn tOr(key: String, defaultVal: String) -> String:
+    static fn tOr(key: String, defaultVal: String) -> String:
         ensureInit()
         if key == null or key.length() == 0:
             return defaultVal != null ? defaultVal : ""
@@ -232,7 +232,7 @@ object RaisinI18n:
                 return fb
         return defaultVal != null ? defaultVal : key
 
-    static sync fn hasKey(key: String) -> bool:
+    static fn hasKey(key: String) -> bool:
         ensureInit()
         if key == null or key.length() == 0:
             return false
@@ -240,16 +240,16 @@ object RaisinI18n:
             return true
         return _lookupRaw(fallbackLocale, key) != null
 
-    static sync fn replacePlaceholder(template: String, name: String, valStr: String) -> String:
+    static fn replacePlaceholder(template: String, name: String, valStr: String) -> String:
         if template == null or name == null:
             return template != null ? template : ""
         val safeVal = valStr != null ? valStr : ""
         val token = "{" + name + "}"
-        let out = template
-        let idx = out.indexOf(token)
+        var out = template
+        var idx = out.indexOf(token)
         if idx >= 0:
             val sb = StringBuilder()
-            let pos = 0
+            var pos = 0
             while idx >= 0:
                 sb.append(out.substring(pos, idx))
                 sb.append(safeVal)
@@ -262,21 +262,21 @@ object RaisinI18n:
             out = out.substring(0, posIdx) + safeVal + out.substring(posIdx + 2)
         return out
 
-    static sync fn fmt1(key: String, k1: String, v1: String) -> String:
+    static fn fmt1(key: String, k1: String, v1: String) -> String:
         return replacePlaceholder(t(key), k1, v1)
 
-    static sync fn fmt2(key: String, k1: String, v1: String, k2: String, v2: String) -> String:
+    static fn fmt2(key: String, k1: String, v1: String, k2: String, v2: String) -> String:
         return replacePlaceholder(replacePlaceholder(t(key), k1, v1), k2, v2)
 
-    static sync fn fmt3(key: String, k1: String, v1: String, k2: String, v2: String, k3: String, v3: String) -> String:
+    static fn fmt3(key: String, k1: String, v1: String, k2: String, v2: String, k3: String, v3: String) -> String:
         return replacePlaceholder(replacePlaceholder(replacePlaceholder(t(key), k1, v1), k2, v2), k3, v3)
 
-    static sync fn fmtMap(key: String, args: HashMap) -> String:
+    static fn fmtMap(key: String, args: HashMap) -> String:
         val raw = t(key)
         if args == null or args.size() == 0 or raw.indexOf("{") < 0:
             return raw
         val sb = StringBuilder()
-        let i = 0
+        var i = 0
         val n = raw.length()
         while i < n:
             val ch = raw.charAt(i) as i32
@@ -293,7 +293,7 @@ object RaisinI18n:
             i = i + 1
         return sb.toString()
 
-    static sync fn _lookupPluralForms(localeCode: String, key: String) -> ArrayList:
+    static fn _lookupPluralForms(localeCode: String, key: String) -> ArrayList:
         val tbl = plurals.get(localeCode) as? HashMap
         if tbl != null:
             val forms = tbl.get(key) as? ArrayList
@@ -301,10 +301,10 @@ object RaisinI18n:
                 return forms
         return null
 
-    static sync fn pluralIndex(count: i32, localeCode: String) -> i32:
+    static fn pluralIndex(count: i32, localeCode: String) -> i32:
         val absN = count < 0 ? -count : count
         val norm = normalizeLocale(localeCode)
-        // Slavic 3-form rules (ru/uk/be/sr/hr/bs/pl) matching Elyx Strings.pluralize
+        # Slavic 3-form rules (ru/uk/be/sr/hr/bs/pl) matching Elyx Strings.pluralize
         if norm == "ru" or norm == "uk" or norm == "be" or norm == "sr" or norm == "hr" or norm == "bs":
             val mod100 = absN % 100
             val mod10 = absN % 10
@@ -317,26 +317,26 @@ object RaisinI18n:
             return 2
         return absN == 1 ? 0 : 1
 
-    static sync fn pluralWord(count: i32, key: String) -> String:
+    static fn pluralWord(count: i32, key: String) -> String:
         ensureInit()
-        let forms = _lookupPluralForms(activeLocale, key)
-        let usedLoc = activeLocale
+        var forms = _lookupPluralForms(activeLocale, key)
+        var usedLoc = activeLocale
         if forms == null and activeLocale != fallbackLocale:
             forms = _lookupPluralForms(fallbackLocale, key)
             usedLoc = fallbackLocale
         if forms == null or forms.size() == 0:
             return key != null ? key : ""
-        let idx = pluralIndex(count, usedLoc)
+        var idx = pluralIndex(count, usedLoc)
         if idx >= forms.size():
             idx = forms.size() - 1
         val word = forms.get(idx) as? String
         return word != null ? word : ""
 
-    static sync fn pluralize(count: i32, key: String) -> String:
+    static fn pluralize(count: i32, key: String) -> String:
         val word = pluralWord(count, key)
         return f"{count} {word}"
 
-    static sync fn clear() -> void:
+    static fn clear() -> void:
         locales.clear()
         plurals.clear()
         activeLocale = "en"

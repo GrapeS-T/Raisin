@@ -29,7 +29,7 @@ object RaisinAnim:
     static EFFECTS_DAMPING: f32 = 1.0f
     static MIN_VISIBLE_CHANGE: f32 = 0.002f
 
-    static sync fn stiffnessFor(preset: String) -> f32:
+    static fn stiffnessFor(preset: String) -> f32:
         val p = preset != null ? preset : "defaultSpatial"
         when p:
             "fastSpatial", "snappy", "press" -> return 800.0f
@@ -42,7 +42,7 @@ object RaisinAnim:
             "sheet", "gentle" -> return 350.0f
             else -> return 380.0f
 
-    static sync fn dampingFor(preset: String) -> f32:
+    static fn dampingFor(preset: String) -> f32:
         val p = preset != null ? preset : "defaultSpatial"
         when p:
             "fastSpatial", "snappy", "press" -> return 0.6f
@@ -55,19 +55,19 @@ object RaisinAnim:
             "sheet", "gentle" -> return 0.75f
             else -> return 0.8f
 
-    static sync fn animationsAllowed() -> bool:
+    static fn animationsAllowed() -> bool:
         try:
             return SharedConfig.animationsEnabled()
         catch _e:
             return true
 
-    static sync fn springsPreferred() -> bool:
+    static fn springsPreferred() -> bool:
         try:
             return ExteraConfig.getSpringAnimations()
         catch _e:
             return true
 
-    static sync fn curve(name: String) -> TimeInterpolator:
+    static fn curve(name: String) -> TimeInterpolator:
         val n = name != null ? name : "easeOutQuint"
         when n:
             "easeOutQuint", "quint" -> return CubicBezierInterpolator.EASE_OUT_QUINT
@@ -81,7 +81,7 @@ object RaisinAnim:
             "standard" -> return CubicBezierInterpolator.Standard
             else -> return CubicBezierInterpolator.DEFAULT
 
-    static sync fn springProperty(
+    static fn springProperty(
         view: View,
         prop: ViewProperty,
         tagKey: i32,
@@ -94,7 +94,7 @@ object RaisinAnim:
         if not animationsAllowed():
             prop.setValue(view, targetVal)
             return null
-        let anim = view.getTag(tagKey) as? SpringAnimation
+        var anim = view.getTag(tagKey) as? SpringAnimation
         if anim == null:
             anim = SpringAnimation(view, prop, targetVal)
             if minChange > 0.0f:
@@ -108,25 +108,25 @@ object RaisinAnim:
         anim.animateToFinalPosition(targetVal)
         return anim
 
-    static sync fn springX(view: View, targetPx: f32, preset: String = "defaultSpatial") -> SpringAnimation:
+    static fn springX(view: View, targetPx: f32, preset: String = "defaultSpatial") -> SpringAnimation:
         return springProperty(view, DynamicAnimation.TRANSLATION_X, TAG_SPRING_TX, targetPx, stiffnessFor(preset), dampingFor(preset), 0.5f)
 
-    static sync fn springY(view: View, targetPx: f32, preset: String = "defaultSpatial") -> SpringAnimation:
+    static fn springY(view: View, targetPx: f32, preset: String = "defaultSpatial") -> SpringAnimation:
         return springProperty(view, DynamicAnimation.TRANSLATION_Y, TAG_SPRING_TY, targetPx, stiffnessFor(preset), dampingFor(preset), 0.5f)
 
-    static sync fn springScale(view: View, targetScale: f32, preset: String = "fastSpatial") -> void:
+    static fn springScale(view: View, targetScale: f32, preset: String = "fastSpatial") -> void:
         val st = stiffnessFor(preset)
         val dp = dampingFor(preset)
         springProperty(view, DynamicAnimation.SCALE_X, TAG_SPRING_SX, targetScale, st, dp, MIN_VISIBLE_CHANGE)
         springProperty(view, DynamicAnimation.SCALE_Y, TAG_SPRING_SY, targetScale, st, dp, MIN_VISIBLE_CHANGE)
 
-    static sync fn springAlpha(view: View, targetAlpha: f32) -> SpringAnimation:
+    static fn springAlpha(view: View, targetAlpha: f32) -> SpringAnimation:
         return springProperty(view, DynamicAnimation.ALPHA, TAG_SPRING_AL, targetAlpha, EFFECTS_STIFFNESS, EFFECTS_DAMPING, MIN_VISIBLE_CHANGE)
 
-    static sync fn springRotation(view: View, targetDeg: f32, preset: String = "defaultSpatial") -> SpringAnimation:
+    static fn springRotation(view: View, targetDeg: f32, preset: String = "defaultSpatial") -> SpringAnimation:
         return springProperty(view, DynamicAnimation.ROTATION, TAG_SPRING_RT, targetDeg, stiffnessFor(preset), dampingFor(preset), 0.25f)
 
-    static sync fn _animateFloat(view: View, prop: String, fromV: f32, toV: f32, dur: i64, delayMs: i64, interp: TimeInterpolator) -> void:
+    static fn _animateFloat(view: View, prop: String, fromV: f32, toV: f32, dur: i64, delayMs: i64, interp: TimeInterpolator) -> void:
         val vals: [f32] = [fromV, toV]
         val anim = ObjectAnimator.ofFloat(view, prop, vals)
         anim.setDuration(dur)
@@ -134,7 +134,7 @@ object RaisinAnim:
         anim.setInterpolator(interp)
         anim.start()
 
-    static sync fn playEnter(
+    static fn playEnter(
         view: View,
         transitionKind: String,
         durationMs: i64 = 280,
@@ -225,35 +225,35 @@ object RaisinAnim:
                     _animateFloat(view, "alpha", 0.0f, 1.0f, dur, delayMs, quint)
             else -> val _ = 0
 
-    static sync fn shakeError(view: View, shiftDp: f32 = 6.0f) -> void:
+    static fn shakeError(view: View, shiftDp: f32 = 6.0f) -> void:
         guard view != null else: return
         try:
             AndroidUtilities.shakeViewSpring(view, shiftDp)
         catch e:
             RaisinDebug.w("RaisinAnim", f"shakeViewSpring failed: {e}")
 
-    static sync fn attachAutoVerticalSpring(view: View, stiffness: f32 = 350.0f) -> void:
+    static fn attachAutoVerticalSpring(view: View, stiffness: f32 = 350.0f) -> void:
         guard view != null else: return
         try:
             VerticalPositionAutoAnimator.attach(view, stiffness)
         catch e:
             RaisinDebug.w("RaisinAnim", f"VerticalPositionAutoAnimator.attach failed: {e}")
 
-    static sync fn attachPressBounce(view: View, scaleDelta: f32 = 0.04f, tension: f32 = 1.5f) -> void:
+    static fn attachPressBounce(view: View, scaleDelta: f32 = 0.04f, tension: f32 = 1.5f) -> void:
         guard view != null else: return
         try:
             ScaleStateListAnimator.apply(view, scaleDelta, tension)
         catch e:
             RaisinDebug.w("RaisinAnim", f"ScaleStateListAnimator.apply failed: {e}")
 
-    static sync fn applyTelegramSpring(anim: Animator, stiffness: f64 = 260.0, damping: f64 = 30.0, mass: f64 = 1.0) -> void:
+    static fn applyTelegramSpring(anim: Animator, stiffness: f64 = 260.0, damping: f64 = 30.0, mass: f64 = 1.0) -> void:
         guard anim != null else: return
         try:
             AndroidUtilities.applySpring(anim, stiffness, damping, mass)
         catch e:
             RaisinDebug.w("RaisinAnim", f"AndroidUtilities.applySpring failed: {e}")
 
-    static sync fn popIn(
+    static fn popIn(
         view: View,
         fromScale: f32 = 0.88f,
         shiftYPx: f32 = 0.0f,
@@ -285,7 +285,7 @@ object RaisinAnim:
         val runner = _RaisinPopInRun(view, fromScale, shiftYPx, dur, scope)
         view.post(runner)
 
-    static sync fn popOutWithCallback(
+    static fn popOutWithCallback(
         view: View,
         toScale: f32 = 0.90f,
         shiftYPx: f32 = 0.0f,
@@ -328,7 +328,7 @@ object RaisinAnim:
         aY.start()
         view.postDelayed(fin, dur + (110 as i64))
 
-    static sync fn popOut(
+    static fn popOut(
         view: View,
         toScale: f32 = 0.90f,
         shiftYPx: f32 = 0.0f,
@@ -381,7 +381,7 @@ class _RaisinLayerReset implements AnimatorListener, Runnable:
         self.scope = scope
         self.done = false
 
-    sync fn resetOnce() -> void:
+    fn resetOnce() -> void:
         if self.done:
             return
         self.done = true
@@ -394,23 +394,23 @@ class _RaisinLayerReset implements AnimatorListener, Runnable:
                 val _ = 0
 
     @override
-    sync fn onAnimationStart(anim: Animator) -> void:
+    fn onAnimationStart(anim: Animator) -> void:
         val _ = anim
 
     @override
-    sync fn onAnimationEnd(anim: Animator) -> void:
+    fn onAnimationEnd(anim: Animator) -> void:
         self.resetOnce()
 
     @override
-    sync fn onAnimationCancel(anim: Animator) -> void:
+    fn onAnimationCancel(anim: Animator) -> void:
         self.resetOnce()
 
     @override
-    sync fn onAnimationRepeat(anim: Animator) -> void:
+    fn onAnimationRepeat(anim: Animator) -> void:
         val _ = anim
 
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         self.resetOnce()
 
 class _RaisinPopInRun implements Runnable:
@@ -427,7 +427,7 @@ class _RaisinPopInRun implements Runnable:
         self.durationMs = durationMs
         self.scope = scope
 
-    sync fn execute() -> void:
+    fn execute() -> void:
         if self.view == null:
             return
         if self.scope != null and not self.scope.active:
@@ -457,7 +457,7 @@ class _RaisinPopInRun implements Runnable:
         self.view.postDelayed(reset, self.durationMs + (120 as i64))
 
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         self.execute()
 
 class _RaisinPopOutFinish implements AnimatorListener, Runnable:
@@ -472,7 +472,7 @@ class _RaisinPopOutFinish implements AnimatorListener, Runnable:
         self.scope = scope
         self.done = false
 
-    sync fn finishOnce() -> void:
+    fn finishOnce() -> void:
         if self.done:
             return
         self.done = true
@@ -491,23 +491,23 @@ class _RaisinPopOutFinish implements AnimatorListener, Runnable:
             cb.run()
 
     @override
-    sync fn onAnimationStart(anim: Animator) -> void:
+    fn onAnimationStart(anim: Animator) -> void:
         val _ = anim
 
     @override
-    sync fn onAnimationEnd(anim: Animator) -> void:
+    fn onAnimationEnd(anim: Animator) -> void:
         self.finishOnce()
 
     @override
-    sync fn onAnimationCancel(anim: Animator) -> void:
+    fn onAnimationCancel(anim: Animator) -> void:
         self.finishOnce()
 
     @override
-    sync fn onAnimationRepeat(anim: Animator) -> void:
+    fn onAnimationRepeat(anim: Animator) -> void:
         val _ = anim
 
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         self.finishOnce()
 
 class RaisinSpringDelayRun implements Runnable:
@@ -520,7 +520,7 @@ class RaisinSpringDelayRun implements Runnable:
         self.mode = mode
         self.preset = preset != null ? preset : "defaultSpatial"
 
-    sync fn execute() -> void:
+    fn execute() -> void:
         if self.view == null:
             return
         if self.mode == 1:
@@ -533,10 +533,10 @@ class RaisinSpringDelayRun implements Runnable:
             RaisinAnim.springAlpha(self.view, 1.0f)
 
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         self.execute()
 
-    sync fn toRunnable() -> Runnable:
+    fn toRunnable() -> Runnable:
         return self
 
 test "raisin animations spring presets":

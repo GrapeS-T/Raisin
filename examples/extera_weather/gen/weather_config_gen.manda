@@ -7,7 +7,7 @@ from org.grapesnt.raisin import KdlNode, RaisinValue
 object WeatherConfigGen:
     volatile cached: ArrayList = null
 
-    static sync fn buildNodes() -> ArrayList:
+    static fn buildNodes() -> ArrayList:
         val hit = cached
         if hit != null:
             return hit
@@ -23,7 +23,7 @@ object WeatherConfigGen:
         cached = list
         return list
 
-    static sync fn _n0() -> KdlNode:
+    static fn _n0() -> KdlNode:
         val n = KdlNode("plugin", "")
         n.setProp("id", RaisinValue.ofString("extera_weather"))
         n.setProp("item-id", RaisinValue.ofInt(707))
@@ -33,7 +33,7 @@ object WeatherConfigGen:
         n.setProp("prefetch-delay-ms", RaisinValue.ofInt(350))
         return n
 
-    static sync fn _n1() -> KdlNode:
+    static fn _n1() -> KdlNode:
         val n = KdlNode("api", "")
         n.addChild(_n2())
         n.addChild(_n3())
@@ -43,37 +43,37 @@ object WeatherConfigGen:
         n.addChild(_n7())
         return n
 
-    static sync fn _n2() -> KdlNode:
+    static fn _n2() -> KdlNode:
         val n = KdlNode("forecast", "")
         n.addArg(RaisinValue.ofString("https://api.open-meteo.com/v1/forecast"))
         return n
 
-    static sync fn _n3() -> KdlNode:
+    static fn _n3() -> KdlNode:
         val n = KdlNode("aqi", "")
         n.addArg(RaisinValue.ofString("https://air-quality-api.open-meteo.com/v1/air-quality"))
         return n
 
-    static sync fn _n4() -> KdlNode:
+    static fn _n4() -> KdlNode:
         val n = KdlNode("geocoding", "")
         n.addArg(RaisinValue.ofString("https://geocoding-api.open-meteo.com/v1/search"))
         return n
 
-    static sync fn _n5() -> KdlNode:
+    static fn _n5() -> KdlNode:
         val n = KdlNode("connect-ms", "")
         n.addArg(RaisinValue.ofInt(7000))
         return n
 
-    static sync fn _n6() -> KdlNode:
+    static fn _n6() -> KdlNode:
         val n = KdlNode("read-ms", "")
         n.addArg(RaisinValue.ofInt(9000))
         return n
 
-    static sync fn _n7() -> KdlNode:
+    static fn _n7() -> KdlNode:
         val n = KdlNode("aqi-ms", "")
         n.addArg(RaisinValue.ofInt(3500))
         return n
 
-    static sync fn _n8() -> KdlNode:
+    static fn _n8() -> KdlNode:
         val n = KdlNode("glass", "")
         n.addChild(_n9())
         n.addChild(_n10())
@@ -84,42 +84,42 @@ object WeatherConfigGen:
         n.addChild(_n15())
         return n
 
-    static sync fn _n9() -> KdlNode:
+    static fn _n9() -> KdlNode:
         val n = KdlNode("blur-dp", "")
         n.addArg(RaisinValue.ofDouble(11.0))
         return n
 
-    static sync fn _n10() -> KdlNode:
+    static fn _n10() -> KdlNode:
         val n = KdlNode("overscan-dp", "")
         n.addArg(RaisinValue.ofDouble(240.0))
         return n
 
-    static sync fn _n11() -> KdlNode:
+    static fn _n11() -> KdlNode:
         val n = KdlNode("header-height-dp", "")
         n.addArg(RaisinValue.ofDouble(94.0))
         return n
 
-    static sync fn _n12() -> KdlNode:
+    static fn _n12() -> KdlNode:
         val n = KdlNode("header-overlay-alpha", "")
         n.addArg(RaisinValue.ofInt(52))
         return n
 
-    static sync fn _n13() -> KdlNode:
+    static fn _n13() -> KdlNode:
         val n = KdlNode("normal-bg", "")
         n.addArg(RaisinValue.ofInt(771751936))
         return n
 
-    static sync fn _n14() -> KdlNode:
+    static fn _n14() -> KdlNode:
         val n = KdlNode("active-bg", "")
         n.addArg(RaisinValue.ofInt(1207959552))
         return n
 
-    static sync fn _n15() -> KdlNode:
+    static fn _n15() -> KdlNode:
         val n = KdlNode("static-bg", "")
         n.addArg(RaisinValue.ofLong(4282008142))
         return n
 
-    static sync fn _n16() -> KdlNode:
+    static fn _n16() -> KdlNode:
         val n = KdlNode("anim", "")
         n.addChild(_n17())
         n.addChild(_n18())
@@ -129,37 +129,37 @@ object WeatherConfigGen:
         n.addChild(_n22())
         return n
 
-    static sync fn _n17() -> KdlNode:
+    static fn _n17() -> KdlNode:
         val n = KdlNode("dissolve-ms", "")
         n.addArg(RaisinValue.ofInt(740))
         return n
 
-    static sync fn _n18() -> KdlNode:
+    static fn _n18() -> KdlNode:
         val n = KdlNode("reveal-ms", "")
         n.addArg(RaisinValue.ofInt(380))
         return n
 
-    static sync fn _n19() -> KdlNode:
+    static fn _n19() -> KdlNode:
         val n = KdlNode("temp-roll-ms", "")
         n.addArg(RaisinValue.ofInt(520))
         return n
 
-    static sync fn _n20() -> KdlNode:
+    static fn _n20() -> KdlNode:
         val n = KdlNode("card-ms", "")
         n.addArg(RaisinValue.ofInt(430))
         return n
 
-    static sync fn _n21() -> KdlNode:
+    static fn _n21() -> KdlNode:
         val n = KdlNode("stagger-ms", "")
         n.addArg(RaisinValue.ofInt(46))
         return n
 
-    static sync fn _n22() -> KdlNode:
+    static fn _n22() -> KdlNode:
         val n = KdlNode("refresh-ms", "")
         n.addArg(RaisinValue.ofInt(340))
         return n
 
-    static sync fn _n23() -> KdlNode:
+    static fn _n23() -> KdlNode:
         val n = KdlNode("default-cities", "")
         n.addChild(_n24())
         n.addChild(_n25())
@@ -167,7 +167,7 @@ object WeatherConfigGen:
         n.addChild(_n27())
         return n
 
-    static sync fn _n24() -> KdlNode:
+    static fn _n24() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Москва"))
         n.setProp("region", RaisinValue.ofString("Москва"))
@@ -176,7 +176,7 @@ object WeatherConfigGen:
         n.setProp("lon", RaisinValue.ofString("37.6173"))
         return n
 
-    static sync fn _n25() -> KdlNode:
+    static fn _n25() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Санкт-Петербург"))
         n.setProp("region", RaisinValue.ofString("Санкт-Петербург"))
@@ -185,7 +185,7 @@ object WeatherConfigGen:
         n.setProp("lon", RaisinValue.ofString("30.3141"))
         return n
 
-    static sync fn _n26() -> KdlNode:
+    static fn _n26() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Токио"))
         n.setProp("region", RaisinValue.ofString("Токио"))
@@ -194,7 +194,7 @@ object WeatherConfigGen:
         n.setProp("lon", RaisinValue.ofString("139.6503"))
         return n
 
-    static sync fn _n27() -> KdlNode:
+    static fn _n27() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Лондон"))
         n.setProp("region", RaisinValue.ofString("Англия"))
@@ -203,7 +203,7 @@ object WeatherConfigGen:
         n.setProp("lon", RaisinValue.ofString("-0.1276"))
         return n
 
-    static sync fn _n28() -> KdlNode:
+    static fn _n28() -> KdlNode:
         val n = KdlNode("quick-cities", "")
         n.addChild(_n29())
         n.addChild(_n30())
@@ -215,7 +215,7 @@ object WeatherConfigGen:
         n.addChild(_n36())
         return n
 
-    static sync fn _n29() -> KdlNode:
+    static fn _n29() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Москва"))
         n.setProp("region", RaisinValue.ofString("Москва"))
@@ -225,7 +225,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n30() -> KdlNode:
+    static fn _n30() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Санкт-Петербург"))
         n.setProp("region", RaisinValue.ofString("Санкт-Петербург"))
@@ -235,7 +235,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n31() -> KdlNode:
+    static fn _n31() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Казань"))
         n.setProp("region", RaisinValue.ofString("Татарстан"))
@@ -245,7 +245,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n32() -> KdlNode:
+    static fn _n32() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Сочи"))
         n.setProp("region", RaisinValue.ofString("Краснодарский край"))
@@ -255,7 +255,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(1))
         return n
 
-    static sync fn _n33() -> KdlNode:
+    static fn _n33() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Токио"))
         n.setProp("region", RaisinValue.ofString("Токио"))
@@ -265,7 +265,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n34() -> KdlNode:
+    static fn _n34() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Лондон"))
         n.setProp("region", RaisinValue.ofString("Англия"))
@@ -275,7 +275,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n35() -> KdlNode:
+    static fn _n35() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Дубай"))
         n.setProp("region", RaisinValue.ofString("Дубай"))
@@ -285,7 +285,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n36() -> KdlNode:
+    static fn _n36() -> KdlNode:
         val n = KdlNode("city", "")
         n.addArg(RaisinValue.ofString("Нью-Йорк"))
         n.setProp("region", RaisinValue.ofString("Нью-Йорк"))
@@ -295,7 +295,7 @@ object WeatherConfigGen:
         n.setProp("row", RaisinValue.ofInt(2))
         return n
 
-    static sync fn _n37() -> KdlNode:
+    static fn _n37() -> KdlNode:
         val n = KdlNode("header-sigmas", "")
         n.addChild(_n38())
         n.addChild(_n39())
@@ -303,27 +303,27 @@ object WeatherConfigGen:
         n.addChild(_n41())
         return n
 
-    static sync fn _n38() -> KdlNode:
+    static fn _n38() -> KdlNode:
         val n = KdlNode("sigma", "")
         n.addArg(RaisinValue.ofDouble(2.0))
         return n
 
-    static sync fn _n39() -> KdlNode:
+    static fn _n39() -> KdlNode:
         val n = KdlNode("sigma", "")
         n.addArg(RaisinValue.ofDouble(5.0))
         return n
 
-    static sync fn _n40() -> KdlNode:
+    static fn _n40() -> KdlNode:
         val n = KdlNode("sigma", "")
         n.addArg(RaisinValue.ofDouble(9.5))
         return n
 
-    static sync fn _n41() -> KdlNode:
+    static fn _n41() -> KdlNode:
         val n = KdlNode("sigma", "")
         n.addArg(RaisinValue.ofDouble(15.0))
         return n
 
-    static sync fn _n42() -> KdlNode:
+    static fn _n42() -> KdlNode:
         val n = KdlNode("scenes", "")
         n.addChild(_n43())
         n.addChild(_n44())
@@ -336,47 +336,47 @@ object WeatherConfigGen:
         n.addChild(_n51())
         return n
 
-    static sync fn _n43() -> KdlNode:
+    static fn _n43() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("clear_day"))
         return n
 
-    static sync fn _n44() -> KdlNode:
+    static fn _n44() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("clear_night"))
         return n
 
-    static sync fn _n45() -> KdlNode:
+    static fn _n45() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("cloudy"))
         return n
 
-    static sync fn _n46() -> KdlNode:
+    static fn _n46() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("overcast"))
         return n
 
-    static sync fn _n47() -> KdlNode:
+    static fn _n47() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("fog"))
         return n
 
-    static sync fn _n48() -> KdlNode:
+    static fn _n48() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("drizzle"))
         return n
 
-    static sync fn _n49() -> KdlNode:
+    static fn _n49() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("rain"))
         return n
 
-    static sync fn _n50() -> KdlNode:
+    static fn _n50() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("snow"))
         return n
 
-    static sync fn _n51() -> KdlNode:
+    static fn _n51() -> KdlNode:
         val n = KdlNode("scene", "")
         n.addArg(RaisinValue.ofString("thunder"))
         return n

@@ -398,9 +398,9 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         let _ = writeln!(o, "interface {}:", actions_iface);
         for (_, _, pm, has_payload) in &event_methods {
             if *has_payload {
-                let _ = writeln!(o, "    sync fn on{}(payload: String) -> void", pm);
+                let _ = writeln!(o, "    fn on{}(payload: String) -> void", pm);
             } else {
-                let _ = writeln!(o, "    sync fn on{}() -> void", pm);
+                let _ = writeln!(o, "    fn on{}() -> void", pm);
             }
         }
         o.push('\n');
@@ -410,7 +410,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         let _ = writeln!(o, "    init(actions: {}):", actions_iface);
         o.push_str("        self.actions = actions\n\n");
         o.push_str("    @override\n");
-        o.push_str("    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:\n");
+        o.push_str("    fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:\n");
         o.push_str("        val _a1 = arg1\n");
         o.push_str("        guard self.actions != null and eventName != null else: return\n");
         let any_payload = event_methods.iter().any(|(_, _, _, p)| *p);
@@ -437,19 +437,19 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         o.push_str("    store: RaisinStore\n\n");
         o.push_str("    init(store: RaisinStore):\n");
         o.push_str("        self.store = store != null ? store : RaisinStore.create()\n\n");
-        o.push_str("    sync fn getStore() -> RaisinStore = self.store\n\n");
-        o.push_str("    sync fn beginBatch() -> void:\n");
+        o.push_str("    fn getStore() -> RaisinStore = self.store\n\n");
+        o.push_str("    fn beginBatch() -> void:\n");
         o.push_str("        self.store.beginBatch()\n\n");
-        o.push_str("    sync fn endBatch() -> void:\n");
+        o.push_str("    fn endBatch() -> void:\n");
         o.push_str("        self.store.endBatch()\n\n");
-        o.push_str("    sync fn flushNow() -> void:\n");
+        o.push_str("    fn flushNow() -> void:\n");
         o.push_str("        self.store.flushNow()\n\n");
-        o.push_str("    sync fn batch(block: Runnable) -> void:\n");
+        o.push_str("    fn batch(block: Runnable) -> void:\n");
         o.push_str("        guard block != null else: return\n");
         o.push_str("        self.store.beginBatch()\n");
         o.push_str("        defer self.store.endBatch()\n");
         o.push_str("        block.run()\n\n");
-        o.push_str("    sync fn batchAndFlush(block: Runnable) -> void:\n");
+        o.push_str("    fn batchAndFlush(block: Runnable) -> void:\n");
         o.push_str("        self.batch(block)\n");
         o.push_str("        self.store.flushNow()\n");
 
@@ -458,36 +458,36 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
             let key_ref = format!("{}.{}", spec.module, cn);
             match ty {
                 SlotType::String => {
-                    let _ = writeln!(o, "    sync fn get{}(fallback: String = \"\") -> String = self.store.getString({}, fallback)", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: String) -> bool = self.store.setString({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}(fallback: String = \"\") -> String = self.store.getString({}, fallback)", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: String) -> bool = self.store.setString({}, v)", pm, key_ref);
                 }
                 SlotType::Bool => {
-                    let _ = writeln!(o, "    sync fn get{}(fallback: bool = false) -> bool = self.store.getBool({}, fallback)", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: bool) -> bool = self.store.setBool({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}(fallback: bool = false) -> bool = self.store.getBool({}, fallback)", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: bool) -> bool = self.store.setBool({}, v)", pm, key_ref);
                 }
                 SlotType::Int => {
-                    let _ = writeln!(o, "    sync fn get{}(fallback: i32 = 0) -> i32 = self.store.getInt({}, fallback)", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: i32) -> bool = self.store.setInt({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}(fallback: i32 = 0) -> i32 = self.store.getInt({}, fallback)", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: i32) -> bool = self.store.setInt({}, v)", pm, key_ref);
                 }
                 SlotType::Float => {
-                    let _ = writeln!(o, "    sync fn get{}(fallback: f32 = 0.0f) -> f32 = self.store.getFloat({}, fallback)", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: f32) -> bool = self.store.setFloat({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}(fallback: f32 = 0.0f) -> f32 = self.store.getFloat({}, fallback)", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: f32) -> bool = self.store.setFloat({}, v)", pm, key_ref);
                 }
                 SlotType::List => {
-                    let _ = writeln!(o, "    sync fn get{}() -> ArrayList = self.store.get({}).asList()", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: ArrayList) -> bool = self.store.setList({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}() -> ArrayList = self.store.get({}).asList()", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: ArrayList) -> bool = self.store.setList({}, v)", pm, key_ref);
                 }
                 SlotType::Record => {
-                    let _ = writeln!(o, "    sync fn get{}() -> RaisinRecord = self.store.get({}).asRecord()", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: RaisinRecord) -> bool = self.store.setRecord({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}() -> RaisinRecord = self.store.get({}).asRecord()", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: RaisinRecord) -> bool = self.store.setRecord({}, v)", pm, key_ref);
                 }
                 SlotType::Object => {
-                    let _ = writeln!(o, "    sync fn get{}() -> Object = self.store.get({}).objVal", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: Object) -> bool = self.store.setObject({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}() -> Object = self.store.get({}).objVal", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: Object) -> bool = self.store.setObject({}, v)", pm, key_ref);
                 }
                 SlotType::Value => {
-                    let _ = writeln!(o, "    sync fn get{}() -> RaisinValue = self.store.get({})", pm, key_ref);
-                    let _ = writeln!(o, "    sync fn set{}(v: RaisinValue) -> bool = self.store.set({}, v)", pm, key_ref);
+                    let _ = writeln!(o, "    fn get{}() -> RaisinValue = self.store.get({})", pm, key_ref);
+                    let _ = writeln!(o, "    fn set{}(v: RaisinValue) -> bool = self.store.set({}, v)", pm, key_ref);
                 }
             }
         }
@@ -499,7 +499,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         let builder_cls = format!("_{}TreeBuilder", spec.module);
         let _ = writeln!(o, "class {} implements RaisinTreeBuilder:", builder_cls);
         o.push_str("    @override\n");
-        o.push_str("    sync fn build(store: RaisinStore) -> RaisinNode:\n");
+        o.push_str("    fn build(store: RaisinStore) -> RaisinNode:\n");
         let _ = writeln!(o, "        return {}.buildTree(store)", spec.module);
         o.push('\n');
     }
@@ -518,7 +518,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         let state_cls = format!("{}State", base_name);
         let _ = writeln!(
             o,
-            "    static sync fn state(store: RaisinStore) -> {} = {}(store)\n",
+            "    static fn state(store: RaisinStore) -> {} = {}(store)\n",
             state_cls, state_cls
         );
     }
@@ -528,7 +528,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         let disp_cls = format!("_{}ActionsDispatcher", base_name);
         let _ = writeln!(
             o,
-            "    static sync fn bindActions(view: RaisinView, actions: {}) -> void:",
+            "    static fn bindActions(view: RaisinView, actions: {}) -> void:",
             actions_iface
         );
         o.push_str("        guard view != null and actions != null else: return\n");
@@ -536,7 +536,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
 
         let _ = writeln!(
             o,
-            "    static sync fn bindActionsToStore(store: RaisinStore, actions: {}) -> void:",
+            "    static fn bindActionsToStore(store: RaisinStore, actions: {}) -> void:",
             actions_iface
         );
         o.push_str("        guard store != null and actions != null else: return\n");
@@ -547,7 +547,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         o.push_str(&dout.methods_code);
     } else if ui {
         o.push_str("    volatile cached: KdlCompiledDocument = null\n\n");
-        o.push_str("    static sync fn buildDocument() -> KdlCompiledDocument:\n");
+        o.push_str("    static fn buildDocument() -> KdlCompiledDocument:\n");
         o.push_str("        val hit = cached\n        if hit != null:\n            return hit\n");
         o.push_str("        val doc = KdlCompiledDocument()\n");
         for (k, v) in &info.state_entries {
@@ -560,7 +560,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
         o.push_str("        cached = doc\n        return doc\n");
     } else {
         o.push_str("    volatile cached: ArrayList = null\n\n");
-        o.push_str("    static sync fn buildNodes() -> ArrayList:\n");
+        o.push_str("    static fn buildNodes() -> ArrayList:\n");
         o.push_str("        val hit = cached\n        if hit != null:\n            return hit\n");
         o.push_str("        val list = ArrayList()\n");
         for id in &root_ids {
@@ -571,7 +571,7 @@ pub fn generate(spec: &Spec, validate: bool) -> Result<Output, String> {
 
     for (id, (node, kids)) in flat.iter().enumerate() {
         o.push('\n');
-        let _ = writeln!(o, "    static sync fn _n{}() -> KdlNode:", id);
+        let _ = writeln!(o, "    static fn _n{}() -> KdlNode:", id);
         let _ = writeln!(o, "        val n = KdlNode({}, \"\")", manda_str(&node.name)?);
         for a in &node.args {
             let _ = writeln!(o, "        n.addArg({})", value_expr(a)?);
@@ -635,16 +635,16 @@ mod tests {
         let go = a.text.find("EV_GO").unwrap();
         assert!(ba < go, "events must be sorted");
         assert!(a.text.contains("class TState:"));
-        assert!(a.text.contains("sync fn setAlpha(v: String) -> bool"));
-        assert!(a.text.contains("sync fn setZeta(v: i32) -> bool"));
-        assert!(a.text.contains("sync fn setFlag(v: bool) -> bool"));
-        assert!(a.text.contains("sync fn setItems(v: ArrayList) -> bool"));
-        assert!(a.text.contains("sync fn batch(block: Runnable) -> void:"));
+        assert!(a.text.contains("fn setAlpha(v: String) -> bool"));
+        assert!(a.text.contains("fn setZeta(v: i32) -> bool"));
+        assert!(a.text.contains("fn setFlag(v: bool) -> bool"));
+        assert!(a.text.contains("fn setItems(v: ArrayList) -> bool"));
+        assert!(a.text.contains("fn batch(block: Runnable) -> void:"));
         assert!(a.text.contains("interface TActions:"));
-        assert!(a.text.contains("sync fn onBack() -> void"));
-        assert!(a.text.contains("sync fn onGo(payload: String) -> void"));
-        assert!(a.text.contains("static sync fn bindActions(view: RaisinView, actions: TActions) -> void:"));
-        assert!(a.text.contains("static sync fn buildDocument() -> KdlCompiledDocument:"));
+        assert!(a.text.contains("fn onBack() -> void"));
+        assert!(a.text.contains("fn onGo(payload: String) -> void"));
+        assert!(a.text.contains("static fn bindActions(view: RaisinView, actions: TActions) -> void:"));
+        assert!(a.text.contains("static fn buildDocument() -> KdlCompiledDocument:"));
         assert!(!a.text.contains("comptime"));
     }
 
@@ -654,9 +654,9 @@ mod tests {
         let o = generate(&spec(src, Mode::Ui, true), true).unwrap();
         assert!(!o.text.contains("RaisinKdl"), "direct mode must not import RaisinKdl:\n{}", o.text);
         assert!(!o.text.contains("KdlNode"), "direct mode must not import KdlNode:\n{}", o.text);
-        assert!(o.text.contains("static sync fn initStore(store: RaisinStore) -> void:"));
-        assert!(o.text.contains("static sync fn buildTree(store: RaisinStore) -> RaisinNode:"));
-        assert!(o.text.contains("static sync fn treeBuilder() -> RaisinTreeBuilder:"));
+        assert!(o.text.contains("static fn initStore(store: RaisinStore) -> void:"));
+        assert!(o.text.contains("static fn buildTree(store: RaisinStore) -> RaisinNode:"));
+        assert!(o.text.contains("static fn treeBuilder() -> RaisinTreeBuilder:"));
         assert!(o.text.contains("RaisinMetrics.statusBarDp()"));
     }
 
@@ -664,7 +664,7 @@ mod tests {
     fn nodes_mode_and_literals() {
         let src = "cfg \"a\\n\\\"q\\\"\" ratio=1.5 big=5000000000 neg=-3 flag=#true empty=#null tiny=0.0000001\n";
         let o = generate(&spec(src, Mode::Nodes, false), true).unwrap();
-        assert!(o.text.contains("static sync fn buildNodes() -> ArrayList:"));
+        assert!(o.text.contains("static fn buildNodes() -> ArrayList:"));
         assert!(o.text.contains("RaisinValue.ofString(\"a\\n\\\"q\\\"\")"));
         assert!(o.text.contains("RaisinValue.ofLong(5000000000)"));
         assert!(o.text.contains("RaisinValue.ofInt(-3)"));

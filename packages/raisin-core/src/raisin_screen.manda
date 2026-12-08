@@ -33,54 +33,54 @@ class RaisinScreen:
         self.isOverlay = overlay
         self.lifecycleState = STATE_CREATED
 
-    sync fn getStore() -> RaisinStore = self.store
-    sync fn getCallbackScope() -> RaisinCallbackScope = self.callbackScope
-    sync fn getEffectScope() -> RaisinEffectScope = self.effectScope
-    sync fn getView() -> View = self.rootView
-    sync fn getTitle() -> String = self.screenTitle
-    sync fn setTitle(t: String) -> void:
+    fn getStore() -> RaisinStore = self.store
+    fn getCallbackScope() -> RaisinCallbackScope = self.callbackScope
+    fn getEffectScope() -> RaisinEffectScope = self.effectScope
+    fn getView() -> View = self.rootView
+    fn getTitle() -> String = self.screenTitle
+    fn setTitle(t: String) -> void:
         self.screenTitle = t != null ? t : ""
-    sync fn isDisposed() -> bool = self.lifecycleState == STATE_DISPOSED
-    sync fn isMounted() -> bool = self.lifecycleState >= STATE_MOUNTED and self.lifecycleState < STATE_DISPOSED
-    sync fn isResumed() -> bool = self.lifecycleState == STATE_RESUMED
+    fn isDisposed() -> bool = self.lifecycleState == STATE_DISPOSED
+    fn isMounted() -> bool = self.lifecycleState >= STATE_MOUNTED and self.lifecycleState < STATE_DISPOSED
+    fn isResumed() -> bool = self.lifecycleState == STATE_RESUMED
 
-    sync fn watch(slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinStore.RaisinSlotWatchHandle:
+    fn watch(slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinStore.RaisinSlotWatchHandle:
         guard not self.isDisposed() and self.effectScope != null and self.store != null else: return null
         return self.effectScope.watch(self.store, slot, watcher)
 
-    sync fn onMount(ctx: Context) -> View:
+    fn onMount(ctx: Context) -> View:
         val _ = ctx
         return null
 
-    sync fn onResume() -> void:
+    fn onResume() -> void:
         val _ = 0
 
-    sync fn onPause() -> void:
+    fn onPause() -> void:
         val _ = 0
 
-    sync fn onThemeChanged() -> void:
+    fn onThemeChanged() -> void:
         val _ = 0
 
-    sync fn onBack() -> bool:
+    fn onBack() -> bool:
         return false
 
-    sync fn onDispose() -> void:
+    fn onDispose() -> void:
         val _ = 0
 
-    sync fn onPredictiveBackStart() -> void:
+    fn onPredictiveBackStart() -> void:
         val _ = 0
 
-    sync fn onPredictiveBackProgress(progress: f32, swipeEdge: i32) -> void:
+    fn onPredictiveBackProgress(progress: f32, swipeEdge: i32) -> void:
         val _p = progress
         val _e = swipeEdge
 
-    sync fn onPredictiveBackCancel() -> void:
+    fn onPredictiveBackCancel() -> void:
         val _ = 0
 
-    sync fn onPredictiveBackCommit() -> void:
+    fn onPredictiveBackCommit() -> void:
         val _ = 0
 
-    sync fn _dispatchMount(ctx: Context, routerRef: Object) -> View:
+    fn _dispatchMount(ctx: Context, routerRef: Object) -> View:
         if self.lifecycleState == STATE_DISPOSED:
             return null
         self.routerObj = routerRef
@@ -90,24 +90,24 @@ class RaisinScreen:
             self.lifecycleState = STATE_MOUNTED
         return self.rootView
 
-    sync fn _dispatchResume() -> void:
+    fn _dispatchResume() -> void:
         if self.lifecycleState == STATE_DISPOSED or self.lifecycleState == STATE_RESUMED:
             return
         self.lifecycleState = STATE_RESUMED
         self.onResume()
 
-    sync fn _dispatchPause() -> void:
+    fn _dispatchPause() -> void:
         if self.lifecycleState != STATE_RESUMED:
             return
         self.lifecycleState = STATE_PAUSED
         self.onPause()
 
-    sync fn _dispatchThemeChanged() -> void:
+    fn _dispatchThemeChanged() -> void:
         if self.lifecycleState == STATE_DISPOSED or self.lifecycleState == STATE_CREATED:
             return
         self.onThemeChanged()
 
-    sync fn _dispatchDispose() -> void:
+    fn _dispatchDispose() -> void:
         if self.lifecycleState == STATE_DISPOSED:
             return
         if self.lifecycleState == STATE_RESUMED:

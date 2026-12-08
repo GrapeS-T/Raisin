@@ -11,10 +11,10 @@ class RaisinCallbackScope:
         self.disposers = CopyOnWriteArrayList()
         self.active = true
 
-    sync fn isActive() -> bool:
+    fn isActive() -> bool:
         return self.active
 
-    sync fn onDispose(cleanup: Runnable) -> void:
+    fn onDispose(cleanup: Runnable) -> void:
         guard cleanup != null else: return
         if not self.active:
             try:
@@ -25,7 +25,7 @@ class RaisinCallbackScope:
         if self.disposers != null:
             self.disposers.add(cleanup)
 
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         self.active = false
         if self.disposers == null:
             return

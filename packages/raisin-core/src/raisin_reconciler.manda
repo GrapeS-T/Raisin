@@ -59,16 +59,16 @@ class RaisinSubscriptionIndex:
         self.hasSubscriptions = false
         self.indexed = false
 
-    sync fn clear() -> void:
+    fn clear() -> void:
         self.slotBindings.clear()
         self.structuralSlots.clear()
         self.hasSubscriptions = false
         self.indexed = false
 
-    sync fn markIndexed() -> void:
+    fn markIndexed() -> void:
         self.indexed = true
 
-    sync fn registerStructuralSlots(slots: ArrayList) -> void:
+    fn registerStructuralSlots(slots: ArrayList) -> void:
         guard slots != null else: return
         val n = slots.size()
         for i in 0..n:
@@ -76,7 +76,7 @@ class RaisinSubscriptionIndex:
             if s != null and s.length() > 0:
                 self.structuralSlots.add(s)
 
-    sync fn registerNode(
+    fn registerNode(
         view: View,
         meta: RaisinMountedMeta,
         node: RaisinNode,
@@ -99,14 +99,14 @@ class RaisinSubscriptionIndex:
             val slot = deps.get(i) as? String
             if slot == null or slot.length() == 0:
                 continue
-            let list = self.slotBindings.get(slot) as? ArrayList
+            var list = self.slotBindings.get(slot) as? ArrayList
             if list == null:
                 list = ArrayList()
                 self.slotBindings.put(slot, list)
             list.add(binding)
             self.hasSubscriptions = true
 
-    sync fn canPatchTargeted(dirtySlots: ArrayList) -> bool:
+    fn canPatchTargeted(dirtySlots: ArrayList) -> bool:
         if (not self.indexed and not self.hasSubscriptions) or dirtySlots == null or dirtySlots.size() == 0:
             return false
         val n = dirtySlots.size()
@@ -116,10 +116,10 @@ class RaisinSubscriptionIndex:
                 continue
             if self.structuralSlots.contains(slot):
                 return false
-        // Non-UI slots (not in structuralSlots and not in slotBindings) require 0 view patches and must NOT trigger a full renderNow()
+        # Non-UI slots (not in structuralSlots and not in slotBindings) require 0 view patches and must NOT trigger a full renderNow()
         return true
 
-    sync fn patchTargeted(
+    fn patchTargeted(
         dirtySlots: ArrayList,
         rc: RaisinRenderContextBase,
         store: RaisinStore,
@@ -131,7 +131,7 @@ class RaisinSubscriptionIndex:
         val sb = rc.surfaceBackend
         guard vb != null else: return 0
         val seen = IdentityHashMap()
-        let patched = 0
+        var patched = 0
         val n = dirtySlots.size()
         for i in 0..n:
             val slot = dirtySlots.get(i) as? String
@@ -152,7 +152,7 @@ class RaisinSubscriptionIndex:
                 if nextNode == null:
                     continue
                 val meta = b.meta
-                // If this view skipped initial mount due to hidden=#true and is now becoming visible, request a single full reconcile to inflate it & its children
+                # If this view skipped initial mount due to hidden=#true and is now becoming visible, request a single full reconcile to inflate it & its children
                 if meta.neverMounted:
                     if nextNode.style.hidden:
                         continue
@@ -213,13 +213,13 @@ class RaisinMountedMeta:
 object RaisinReconciler:
     static TAG_MOUNTED: i32 = 0x7E4C4F4D
 
-    static sync fn getMeta(v: View) -> RaisinMountedMeta:
+    static fn getMeta(v: View) -> RaisinMountedMeta:
         if v == null:
             return null
         val m = v.getTag(TAG_MOUNTED) as? RaisinMountedMeta
         return m
 
-    static sync fn findById(root: View, targetId: String) -> View:
+    static fn findById(root: View, targetId: String) -> View:
         if root == null or targetId == null or targetId.length() == 0:
             return null
         val meta = getMeta(root)
@@ -234,7 +234,7 @@ object RaisinReconciler:
                     return found
         return null
 
-    static sync fn reconcile(
+    static fn reconcile(
         ctx: Context,
         existingView: View,
         node: RaisinNode,
@@ -246,7 +246,7 @@ object RaisinReconciler:
     ) -> View:
         return reconcileWithIndex(ctx, existingView, node, rc, store, scope, animated, animDurationMs, null, false, false, false, false, 0, 0)
 
-    static sync fn reconcileWithIndex(
+    static fn reconcileWithIndex(
         ctx: Context,
         existingView: View,
         node: RaisinNode,
@@ -276,10 +276,10 @@ object RaisinReconciler:
         val customOk = node.kind != RaisinNode.KIND_CUSTOM_VIEW or (node.customView != null and existingView == node.customView)
         val canReuse = existingView != null and existingMeta != null and existingMeta.kind == node.kind and customOk
 
-        let view: View = existingView
-        let meta: RaisinMountedMeta = existingMeta
-        let isNew = false
-        let prevNode: RaisinNode = null
+        var view: View = existingView
+        var meta: RaisinMountedMeta = existingMeta
+        var isNew = false
+        var prevNode: RaisinNode = null
 
         if canReuse:
             prevNode = meta.lastNode
@@ -302,7 +302,7 @@ object RaisinReconciler:
         if node.id.length() > 0 and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
             rc.registerSlot(node.id, view)
 
-        // First-frame fast-path: skip inflating deep children of hidden subtrees until first shown
+        # First-frame fast-path: skip inflating deep children of hidden subtrees until first shown
         if (isNew or meta.neverMounted) and node.style.hidden and node.kind != RaisinNode.KIND_CUSTOM_VIEW:
             view.setVisibility(View.GONE)
             meta.neverMounted = true
@@ -312,7 +312,7 @@ object RaisinReconciler:
                 subIndex.registerNode(view, meta, node, hasParentLayout, isVertical, isHorizontal, isZStack, childIndex, spacingPx)
             return view
 
-        // First transition out of hidden=#true -> treat as fresh mount so patchView, applyStyle, and children all run
+        # First transition out of hidden=#true -> treat as fresh mount so patchView, applyStyle, and children all run
         if meta.neverMounted:
             isNew = true
             prevNode = null
@@ -355,7 +355,7 @@ object RaisinReconciler:
 
         return view
 
-    static sync fn resolveContainerGroup(view: View, kind: i32) -> ViewGroup:
+    static fn resolveContainerGroup(view: View, kind: i32) -> ViewGroup:
         if kind == RaisinNode.KIND_SCROLL:
             val sv = view as? ScrollView
             if sv != null and sv.getChildCount() > 0:
@@ -369,10 +369,10 @@ object RaisinReconciler:
         val vg = view as? ViewGroup
         return vg
 
-    static sync fn isContainerKind(kind: i32) -> bool:
+    static fn isContainerKind(kind: i32) -> bool:
         return kind == RaisinNode.KIND_VSTACK or kind == RaisinNode.KIND_HSTACK or kind == RaisinNode.KIND_ZSTACK or kind == RaisinNode.KIND_SCROLL or kind == RaisinNode.KIND_HSCROLL or kind == RaisinNode.KIND_GROUP or kind == RaisinNode.KIND_WRAP or kind == RaisinNode.KIND_GRID
 
-    static sync fn applyChildLayoutParamsIfNeeded(
+    static fn applyChildLayoutParamsIfNeeded(
         view: View,
         node: RaisinNode,
         rc: RaisinRenderContextBase,
@@ -394,7 +394,7 @@ object RaisinReconciler:
             meta.lastLpHash = lpHash
         RaisinDebug.profIncLayoutExecuted()
 
-    static sync fn computeLayoutHash(
+    static fn computeLayoutHash(
         node: RaisinNode,
         isVertical: bool,
         isHorizontal: bool,
@@ -403,7 +403,7 @@ object RaisinReconciler:
         spacingPx: i32
     ) -> i64:
         val st = node.style
-        let h: i64 = 19 as i64
+        var h: i64 = 19 as i64
         h = h * (31 as i64) + (node.kind as i64)
         h = h * (31 as i64) + ((isVertical ? 1 : 0) as i64)
         h = h * (31 as i64) + ((isHorizontal ? 1 : 0) as i64)
@@ -424,7 +424,7 @@ object RaisinReconciler:
         h = h * (31 as i64) + ((st.fontSizeDp * 10.0f) as i64)
         return h
 
-    static sync fn reconcileChildren(
+    static fn reconcileChildren(
         ctx: Context,
         containerView: View,
         parentNode: RaisinNode,
@@ -452,12 +452,12 @@ object RaisinReconciler:
         val spacingPx = RaisinMetrics.dp(parentNode.style.spacingDp)
 
         if childCount == oldCount and childCount > 0:
-            let fastOk = true
+            var fastOk = true
             for i in 0..childCount:
                 val cn = parentNode.childAt(i)
                 val ov = vg.getChildAt(i)
                 val om = getMeta(ov)
-                let effCustom: View = cn != null ? cn.customView : null
+                var effCustom: View = cn != null ? cn.customView : null
                 if cn != null and cn.kind == RaisinNode.KIND_CUSTOM_VIEW and effCustom == null and cn.slotViewName != null and cn.slotViewName.length() > 0:
                     effCustom = rc.resolveSlot(cn.slotViewName)
                 val customMismatch = (cn != null and cn.kind == RaisinNode.KIND_CUSTOM_VIEW and ov != effCustom)
@@ -492,7 +492,7 @@ object RaisinReconciler:
             val childNode = parentNode.childAt(i)
             if childNode == null:
                 continue
-            let candidate: View = null
+            var candidate: View = null
             if childNode.key.length() > 0:
                 candidate = existingByKey.get(childNode.key) as? View
             elif i < existingList.size():
@@ -512,7 +512,7 @@ object RaisinReconciler:
                         if oi >= 0 and oi < oldCount:
                             usedFlags[oi] = true
 
-        let sameOrder = (nextViews.size() == oldCount)
+        var sameOrder = (nextViews.size() == oldCount)
         if sameOrder:
             for i in 0..oldCount:
                 val curChild = vg.getChildAt(i)
@@ -522,7 +522,7 @@ object RaisinReconciler:
                     break
 
         if not sameOrder:
-            let remIdx = oldCount - 1
+            var remIdx = oldCount - 1
             while remIdx >= 0:
                 if not usedFlags[remIdx]:
                     vg.removeViewAt(remIdx)
@@ -548,7 +548,7 @@ object RaisinReconciler:
                 else:
                     vg.addView(targetV)
 
-    static sync fn reconcileGrid(
+    static fn reconcileGrid(
         ctx: Context,
         vg: ViewGroup,
         gridNode: RaisinNode,
@@ -568,7 +568,7 @@ object RaisinReconciler:
             vg.removeViewAt(vg.getChildCount() - 1)
 
         for r in 0..rowCount:
-            let row: LinearLayout = null
+            var row: LinearLayout = null
             if r < vg.getChildCount():
                 row = vg.getChildAt(r) as? LinearLayout
             if row == null:
@@ -606,7 +606,7 @@ object RaisinReconciler:
                         else:
                             row.addView(View(ctx), cellLp)
 
-    static sync fn buildChildLayoutParams(
+    static fn buildChildLayoutParams(
         existingLp: ViewGroupLayoutParams,
         node: RaisinNode,
         rc: RaisinRenderContextBase,
@@ -617,8 +617,8 @@ object RaisinReconciler:
         spacingPx: i32
     ) -> ViewGroupLayoutParams:
         val st = node.style
-        let w = ViewGroup.LayoutParams.WRAP_CONTENT
-        let h = ViewGroup.LayoutParams.WRAP_CONTENT
+        var w = ViewGroup.LayoutParams.WRAP_CONTENT
+        var h = ViewGroup.LayoutParams.WRAP_CONTENT
 
         if st.fillWidth or st.widthDp == -2.0f:
             w = ViewGroup.LayoutParams.MATCH_PARENT
@@ -658,7 +658,7 @@ object RaisinReconciler:
         val mb = RaisinMetrics.dp(st.marB)
 
         if isZStack:
-            let flp = existingLp as? FrameLayoutParams
+            var flp = existingLp as? FrameLayoutParams
             if flp == null:
                 flp = FrameLayoutParams(w, h)
             else:
@@ -678,7 +678,7 @@ object RaisinReconciler:
                 flp.gravity = -1
             return flp
 
-        let weight = st.growWeight
+        var weight = st.growWeight
         if k == RaisinNode.KIND_SPACER and weight <= 0.0f:
             weight = 1.0f
         if weight > 0.0f:
@@ -687,7 +687,7 @@ object RaisinReconciler:
             elif isVertical:
                 h = 0
 
-        let llp = existingLp as? LinearLayoutParams
+        var llp = existingLp as? LinearLayoutParams
         if llp == null:
             llp = LinearLayoutParams(w, h, weight)
         else:
@@ -706,7 +706,7 @@ object RaisinReconciler:
             llp.gravity = -1
         return llp
 
-    static sync fn updateColors(
+    static fn updateColors(
         root: View,
         rc: RaisinRenderContextBase,
         store: RaisinStore,

@@ -36,7 +36,7 @@ class RaisinNavPopFinishTag implements AnimatorListener:
         self.scope = scope
         self.done = false
 
-    sync fn finishOnce() -> void:
+    fn finishOnce() -> void:
         if self.done:
             return
         self.done = true
@@ -48,21 +48,21 @@ class RaisinNavPopFinishTag implements AnimatorListener:
             self.removingRaisin.dispose()
 
     @override
-    sync fn onAnimationStart(anim: Animator) -> void:
+    fn onAnimationStart(anim: Animator) -> void:
         val _ = anim
 
     @override
-    sync fn onAnimationEnd(anim: Animator) -> void:
-        val _ = anim
-        self.finishOnce()
-
-    @override
-    sync fn onAnimationCancel(anim: Animator) -> void:
+    fn onAnimationEnd(anim: Animator) -> void:
         val _ = anim
         self.finishOnce()
 
     @override
-    sync fn onAnimationRepeat(anim: Animator) -> void:
+    fn onAnimationCancel(anim: Animator) -> void:
+        val _ = anim
+        self.finishOnce()
+
+    @override
+    fn onAnimationRepeat(anim: Animator) -> void:
         val _ = anim
 
 class RaisinNavigator:
@@ -99,21 +99,21 @@ class RaisinNavigator:
         self.stage = stageFl
         root.addView(stageFl, LayoutHelper.createLinear(-1, 0, 1.0f))
 
-    sync fn getView() -> View:
+    fn getView() -> View:
         return self.rootLayout
 
-    sync fn depth() -> i32:
+    fn depth() -> i32:
         return self.views.size()
 
-    sync fn push(screen: RaisinView, title: String = "", animated: bool = true) -> void:
+    fn push(screen: RaisinView, title: String = "", animated: bool = true) -> void:
         guard screen != null else: return
         self.pushEntry(screen, screen.getView(), title, animated)
 
-    sync fn pushView(v: View, title: String = "", animated: bool = true) -> void:
+    fn pushView(v: View, title: String = "", animated: bool = true) -> void:
         guard v != null else: return
         self.pushEntry(null, v, title, animated)
 
-    sync fn pushEntry(screen: RaisinView, v: View, title: String, animated: bool) -> void:
+    fn pushEntry(screen: RaisinView, v: View, title: String, animated: bool) -> void:
         val prevCount = self.views.size()
         val prevV = prevCount > 0 ? (self.views.get(prevCount - 1) as? View) : null
         val isFirst = (prevCount == 0)
@@ -156,7 +156,7 @@ class RaisinNavigator:
             if prevV != null:
                 prevV.setTranslationX(0.0f)
 
-    sync fn pop(animated: bool = true) -> bool:
+    fn pop(animated: bool = true) -> bool:
         val n = self.views.size()
         if n <= 1:
             return false
@@ -203,7 +203,7 @@ class RaisinNavigator:
         a1.start()
         return true
 
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         val n = self.stack.size()
         for i in 0..n:
             val sc = self.stack.get(i) as? RaisinView
@@ -231,7 +231,7 @@ class RaisinSheetHost:
             val dismissRun: Runnable = || => self.onSheetDismiss()
             sheet.setOnDismissListener(dismissRun)
 
-    static sync fn show(
+    static fn show(
         ctx: Context,
         raisinView: RaisinView,
         rp: ResourcesProvider = null,
@@ -253,7 +253,7 @@ class RaisinSheetHost:
         sheet.show()
         return host
 
-    static sync fn showNavigator(
+    static fn showNavigator(
         ctx: Context,
         nav: RaisinNavigator,
         rp: ResourcesProvider = null,
@@ -270,7 +270,7 @@ class RaisinSheetHost:
         sheet.show()
         return host
 
-    static sync fn showCustomView(
+    static fn showCustomView(
         ctx: Context,
         contentView: View,
         rp: ResourcesProvider = null,
@@ -290,7 +290,7 @@ class RaisinSheetHost:
         sheet.show()
         return host
 
-    sync fn getOverlayContainer() -> ViewGroup:
+    fn getOverlayContainer() -> ViewGroup:
         if self.sheet != null:
             val cont = self.sheet.getContainer()
             if cont != null:
@@ -299,17 +299,17 @@ class RaisinSheetHost:
             return self.raisinView.getView()
         return null
 
-    sync fn getBulletinFactory() -> BulletinFactory:
+    fn getBulletinFactory() -> BulletinFactory:
         if self.sheet != null:
             val bf = self.sheet.getBulletinFactory()
             return bf
         return null
 
-    sync fn dismiss() -> void:
+    fn dismiss() -> void:
         if self.sheet != null:
             self.sheet.dismiss()
 
-    sync fn onSheetDismiss() -> void:
+    fn onSheetDismiss() -> void:
         if self.raisinView != null:
             self.raisinView.dispose()
             self.raisinView = null
@@ -329,10 +329,10 @@ class RaisinChatOverlayHost:
         self.raisinView = raisinView
         self.attached = false
 
-    static sync fn createChatRenderContext(chat: ChatActivity) -> RaisinSurface.RaisinRenderContext:
-        let rp: ResourcesProvider = null
-        let factory: BlurredBackgroundDrawableViewFactory = null
-        let colorProv: BlurredBackgroundColorProvider = null
+    static fn createChatRenderContext(chat: ChatActivity) -> RaisinSurface.RaisinRenderContext:
+        var rp: ResourcesProvider = null
+        var factory: BlurredBackgroundDrawableViewFactory = null
+        var colorProv: BlurredBackgroundColorProvider = null
         if chat != null:
             try:
                 rp = MandaBridge.getField(chat, "themeDelegate") as? ResourcesProvider
@@ -350,11 +350,11 @@ class RaisinChatOverlayHost:
         val rc = RaisinSurface.RaisinRenderContext(theme, factory, colorProv)
         return rc
 
-    static sync fn createChatSnapshotContext(chat: ChatActivity, blurRadiusDp: f32 = 8.0f) -> RaisinSurface.RaisinRenderContext:
+    static fn createChatSnapshotContext(chat: ChatActivity, blurRadiusDp: f32 = 8.0f) -> RaisinSurface.RaisinRenderContext:
         guard chat != null else: return RaisinSurface.RaisinRenderContext(RaisinTheme.current(null), null, null)
-        let rp: ResourcesProvider = null
-        let colorProv: BlurredBackgroundColorProvider = null
-        let contentView: FrameLayout = null
+        var rp: ResourcesProvider = null
+        var colorProv: BlurredBackgroundColorProvider = null
+        var contentView: FrameLayout = null
         try:
             rp = MandaBridge.getField(chat, "themeDelegate") as? ResourcesProvider
         catch _e:
@@ -372,7 +372,7 @@ class RaisinChatOverlayHost:
             return RaisinSurface.RaisinRenderContext.createSnapshotGlass(theme, contentView, colorProv, blurRadiusDp)
         return RaisinSurface.RaisinRenderContext(theme, null, colorProv)
 
-    static sync fn attachToChat(
+    static fn attachToChat(
         chat: ChatActivity,
         raisinView: RaisinView,
         widthDp: i32 = -2,
@@ -401,14 +401,14 @@ class RaisinChatOverlayHost:
         host.attached = true
         return host
 
-    sync fn updateColors() -> void:
+    fn updateColors() -> void:
         if self.raisinView != null:
             val rc = RaisinChatOverlayHost.createChatRenderContext(self.chat)
             self.raisinView.rc = rc
             val tb: RaisinThemeBackend = rc.theme
             self.raisinView.updateColors(tb)
 
-    sync fn detach() -> void:
+    fn detach() -> void:
         if not self.attached:
             return
         self.attached = false
@@ -422,7 +422,7 @@ class RaisinChatOverlayHost:
             self.raisinView = null
 
 object RaisinNativeHeader:
-    static sync fn createActionBar(ctx: Context, title: String, rp: ResourcesProvider = null, showSearch: bool = true) -> ActionBar:
+    static fn createActionBar(ctx: Context, title: String, rp: ResourcesProvider = null, showSearch: bool = true) -> ActionBar:
         val ab = ActionBar(ctx, rp)
         val backRes = ctx.getResources().getIdentifier("ic_ab_back", "drawable", ctx.getPackageName())
         if backRes != 0:
@@ -463,7 +463,7 @@ class _RaisinPopupScrimHandler implements OnTouchListener:
         self.bubble = bubble
         self.scope = scope
 
-    sync fn isPointInsideBubble(ex: f32, ey: f32) -> bool:
+    fn isPointInsideBubble(ex: f32, ey: f32) -> bool:
         if self.bubble == null:
             return false
         val bx = self.bubble.getX()
@@ -481,7 +481,7 @@ class _RaisinPopupScrimHandler implements OnTouchListener:
         return true
 
     @override
-    sync fn onTouch(v: View, ev: MotionEvent) -> bool:
+    fn onTouch(v: View, ev: MotionEvent) -> bool:
         val _ = v
         if self.scope != null and not self.scope.active:
             return false
@@ -513,10 +513,10 @@ class RaisinAnchoredPopup:
         self.showing = false
         self.dismissing = false
 
-    sync fn isShowing() -> bool:
+    fn isShowing() -> bool:
         return self.showing and not self.dismissing
 
-    sync fn showAt(
+    fn showAt(
         host: FrameLayout,
         content: View,
         anchorX: f32,
@@ -566,7 +566,7 @@ class RaisinAnchoredPopup:
 
         val spaceAbove = anchorYTop - (marginPx as f32)
         val placeAbove = spaceAbove >= (bh as f32) or anchorYTop > ((hostH as f32) * 0.55f)
-        let bx = anchorX - ((bw as f32) * 0.5f)
+        var bx = anchorX - ((bw as f32) * 0.5f)
         val minBx = marginPx as f32
         val maxBx = (hostW - marginPx - bw) as f32
         if bx < minBx:
@@ -576,7 +576,7 @@ class RaisinAnchoredPopup:
         if bx < minBx:
             bx = minBx
 
-        let by = placeAbove ? (anchorYTop - (bh as f32)) : anchorYBottom
+        var by = placeAbove ? (anchorYTop - (bh as f32)) : anchorYBottom
         val minBy = marginPx as f32
         val maxBy = (hostH - marginPx - bh) as f32
         if by < minBy:
@@ -584,7 +584,7 @@ class RaisinAnchoredPopup:
         if by > maxBy:
             by = maxBy
 
-        let arrowPosX = anchorX - bx
+        var arrowPosX = anchorX - bx
         val minArrowX = AndroidUtilities.dpf2(22.0f)
         val maxArrowX = (bw as f32) - minArrowX
         if arrowPosX < minArrowX:
@@ -619,7 +619,7 @@ class RaisinAnchoredPopup:
         RaisinAnimations.RaisinAnim.popIn(bubble, 0.88f, shiftY, arrowPosX, pivY, 200 as i64, self.scope)
         return true
 
-    sync fn dismiss(animated: bool = true) -> void:
+    fn dismiss(animated: bool = true) -> void:
         if not self.showing and self.scrim == null:
             return
         self.showing = false
@@ -637,7 +637,7 @@ class RaisinAnchoredPopup:
         self.dismissing = true
         RaisinAnimations.RaisinAnim.popOutWithCallback(oldBubble, 0.90f, 0.0f, 150 as i64, || => self.finishDetach(oldBubble), self.scope)
 
-    sync fn finishDetach(viewObj: Object) -> void:
+    fn finishDetach(viewObj: Object) -> void:
         self.dismissing = false
         if self.scrim != null:
             val p = self.scrim.getParent() as? ViewGroup

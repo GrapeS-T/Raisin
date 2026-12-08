@@ -2,7 +2,7 @@
 //!
 //! Bypasses runtime `KdlNode` interpretation and `RaisinKdl` completely so standard `manda` DCE
 //! strips `raisin_kdl.manda` and `raisin_kdl_node.manda` when unused.
-//! Each UI node is emitted as a small `static sync fn _dn<id>(...) -> RaisinNode` helper so
+//! Each UI node is emitted as a small `static fn _dn<id>(...) -> RaisinNode` helper so
 //! even large screens stay well within Dalvik's fast low-register window.
 
 use std::fmt::Write;
@@ -409,7 +409,7 @@ impl Emitter {
         let mut buf = String::new();
         let _ = writeln!(
             buf,
-            "    static sync fn _dn{}({}) -> RaisinNode:",
+            "    static fn _dn{}({}) -> RaisinNode:",
             fn_id,
             params.join(", ")
         );
@@ -1170,7 +1170,7 @@ pub fn emit_direct(info: &Info, module: &str) -> Result<DirectOutput, String> {
     let mut em = Emitter::new();
     let mut out = String::new();
 
-    out.push_str("    static sync fn initStore(store: RaisinStore) -> void:\n");
+    out.push_str("    static fn initStore(store: RaisinStore) -> void:\n");
     out.push_str("        guard store != null else: return\n");
     if info.state_entries.is_empty() {
         out.push_str("        val _ = 0\n");
@@ -1193,7 +1193,7 @@ pub fn emit_direct(info: &Info, module: &str) -> Result<DirectOutput, String> {
         em.emit_child_stmt(&mut root_body, r, "_built", "add", "        ", &[])?;
     }
 
-    out.push_str("    static sync fn buildTree(store: RaisinStore) -> RaisinNode:\n");
+    out.push_str("    static fn buildTree(store: RaisinStore) -> RaisinNode:\n");
     out.push_str("        val _built = ArrayList()\n");
     out.push_str(&root_body);
     out.push_str("        if _built.size() == 1:\n");
@@ -1204,7 +1204,7 @@ pub fn emit_direct(info: &Info, module: &str) -> Result<DirectOutput, String> {
     out.push_str("        return _root\n\n");
 
     let builder_cls = format!("_{}TreeBuilder", module);
-    let _ = writeln!(out, "    static sync fn treeBuilder() -> RaisinTreeBuilder:");
+    let _ = writeln!(out, "    static fn treeBuilder() -> RaisinTreeBuilder:");
     let _ = writeln!(out, "        return {}()", builder_cls);
 
     for h in &em.helpers {

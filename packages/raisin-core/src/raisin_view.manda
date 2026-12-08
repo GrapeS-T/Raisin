@@ -61,50 +61,50 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
         self.store.onRenderListener(self)
         self.renderNow(false, 0 as i64)
 
-    static sync fn fromKdl(ctx: Context, doc: RaisinCallbacks.RaisinDocumentSource, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
+    static fn fromKdl(ctx: Context, doc: RaisinCallbacks.RaisinDocumentSource, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
         val lv = RaisinView(ctx, st, rc, doc, false, null, null)
         return lv
 
-    static sync fn fromTreeBuilder(ctx: Context, builder: RaisinCallbacks.RaisinTreeBuilder, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
+    static fn fromTreeBuilder(ctx: Context, builder: RaisinCallbacks.RaisinTreeBuilder, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
         val lv = RaisinView(ctx, st, rc, null, false, builder, null)
         return lv
 
-    static sync fn fromNode(ctx: Context, node: RaisinNode, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
+    static fn fromNode(ctx: Context, node: RaisinNode, store: RaisinStore = null, rc: RaisinRenderContextBase = null) -> RaisinView:
         val st = store != null ? store : RaisinStore.create()
         val lv = RaisinView(ctx, st, rc, null, false, null, node)
         return lv
 
-    sync fn getView() -> FrameLayout:
+    fn getView() -> FrameLayout:
         return self.container
 
-    sync fn setWrapContent(wrap: bool) -> RaisinView:
+    fn setWrapContent(wrap: bool) -> RaisinView:
         self.wrapContent = wrap
         if self.mountedRoot != null:
             val lp = wrap ? FrameLp(-2, -2) : FrameLp(-1, -1)
             self.mountedRoot.setLayoutParams(lp)
         return self
 
-    sync fn findById(nodeId: String) -> View:
+    fn findById(nodeId: String) -> View:
         val found = RaisinReconciler.findById(self.mountedRoot, nodeId)
         return found
 
-    sync fn registerSlot(name: String, view: View) -> RaisinView:
+    fn registerSlot(name: String, view: View) -> RaisinView:
         if self.rc != null:
             self.rc.registerSlot(name, view)
         if not self.disposed and self.mountedRoot != null:
             self.renderNow(false, 0 as i64)
         return self
 
-    sync fn unregisterSlot(name: String) -> void:
+    fn unregisterSlot(name: String) -> void:
         if self.rc != null:
             self.rc.unregisterSlot(name)
         if not self.disposed and self.mountedRoot != null:
             self.renderNow(false, 0 as i64)
 
     @override
-    sync fn onRender(st: RaisinStore, dirty: ArrayList, animObj: Object) -> void:
+    fn onRender(st: RaisinStore, dirty: ArrayList, animObj: Object) -> void:
         val _s = st
         if self.disposed:
             return
@@ -121,12 +121,12 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
                 return
         self.renderNow(isAnim, dur)
 
-    sync fn renderNow(animated: bool = false, animDurationMs: i64 = 250) -> void:
+    fn renderNow(animated: bool = false, animDurationMs: i64 = 250) -> void:
         if self.disposed or self.ctx == null:
             return
         val t0 = RaisinDebug.profNowNs()
         val isInitialMount = (self.mountedRoot == null)
-        let tree: RaisinNode = null
+        var tree: RaisinNode = null
         if self.kdlDocument != null:
             tree = self.kdlDocument.evaluate(self.store)
         elif self.treeBuilder != null:
@@ -155,7 +155,7 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
             if RaisinDebug.enabled:
                 RaisinDebug.d("RaisinPerf", f"Incremental reconcile in {RaisinDebug.profFormatUs(dt)}")
 
-    sync fn updateColors(newTheme: RaisinThemeBackend = null) -> void:
+    fn updateColors(newTheme: RaisinThemeBackend = null) -> void:
         if self.disposed:
             return
         val t0 = RaisinDebug.profNowNs()
@@ -169,7 +169,7 @@ class RaisinView implements RaisinCallbacks.RaisinRenderListener:
         if RaisinDebug.enabled:
             RaisinDebug.d("RaisinPerf", f"Live theme updateColors() in {RaisinDebug.profFormatUs(dt)}")
 
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         if self.disposed:
             return
         self.disposed = true

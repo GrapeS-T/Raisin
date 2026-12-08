@@ -12,7 +12,7 @@ import .RaisinValue
 object _RaisinUiPoster:
     static volatile uiHandler: Handler = null
 
-    static sync fn ensureHandler() -> Handler:
+    static fn ensureHandler() -> Handler:
         if uiHandler == null:
             try:
                 val looper = Looper.getMainLooper()
@@ -22,7 +22,7 @@ object _RaisinUiPoster:
                 uiHandler = null
         return uiHandler
 
-    static sync fn postUi(r: Runnable, delayMs: i64 = 0) -> bool:
+    static fn postUi(r: Runnable, delayMs: i64 = 0) -> bool:
         guard r != null else: return false
         val h = ensureHandler()
         if h != null:
@@ -34,7 +34,7 @@ object _RaisinUiPoster:
                 return false
         return false
 
-    static sync fn cancel(r: Runnable) -> void:
+    static fn cancel(r: Runnable) -> void:
         guard r != null else: return
         val h = uiHandler
         if h != null:
@@ -68,7 +68,7 @@ class RaisinTimerHandle implements Runnable:
         self.callback = callback
         self.key = key
 
-    sync fn cancel() -> void:
+    fn cancel() -> void:
         if self.cancelled:
             return
         self.cancelled = true
@@ -78,7 +78,7 @@ class RaisinTimerHandle implements Runnable:
             st._unregisterTimer(self)
 
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         if self.cancelled:
             return
         val st = self.store
@@ -132,7 +132,7 @@ class RaisinSlotWatchHandle implements RaisinCallbacks.RaisinDisposable:
         self.disposed = false
 
     @override
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         if self.disposed:
             return
         self.disposed = true
@@ -184,23 +184,23 @@ class RaisinStore:
         self.flushRunnable = null
         self.disposed = false
 
-    static sync fn create() -> RaisinStore:
+    static fn create() -> RaisinStore:
         val st = RaisinStore()
         return st
 
-    sync fn beginTrackReads() -> ArrayList:
+    fn beginTrackReads() -> ArrayList:
         val bag = ArrayList()
         self.readTrackStack.add(bag)
         return bag
 
-    sync fn endTrackReads() -> ArrayList:
+    fn endTrackReads() -> ArrayList:
         val n = self.readTrackStack.size()
         if n == 0:
             return null
         val top = self.readTrackStack.remove(n - 1) as? ArrayList
         return top
 
-    sync fn _recordRead(slotName: String) -> void:
+    fn _recordRead(slotName: String) -> void:
         val n = self.readTrackStack.size()
         if n == 0 or slotName == null or slotName.length() == 0:
             return
@@ -210,7 +210,7 @@ class RaisinStore:
         if top != null and not top.contains(rootKey):
             top.add(rootKey)
 
-    sync fn computed(name: String, deps: ArrayList, computeFn: RaisinCallbacks.RaisinComputeFn) -> RaisinStore:
+    fn computed(name: String, deps: ArrayList, computeFn: RaisinCallbacks.RaisinComputeFn) -> RaisinStore:
         guard name != null and name.length() > 0 and computeFn != null and not self.disposed else: return self
         val depsCopy = ArrayList()
         if deps != null:
@@ -225,7 +225,7 @@ class RaisinStore:
         for i in 0..dn:
             val dep = depsCopy.get(i) as? String
             if dep != null:
-                let list = self.depToComputed.get(dep) as? ArrayList
+                var list = self.depToComputed.get(dep) as? ArrayList
                 if list == null:
                     list = ArrayList()
                     self.depToComputed.put(dep, list)
@@ -233,7 +233,7 @@ class RaisinStore:
                     list.add(name)
         return self
 
-    sync fn computedArr(name: String, deps: [String], computeFn: RaisinCallbacks.RaisinComputeFn) -> RaisinStore:
+    fn computedArr(name: String, deps: [String], computeFn: RaisinCallbacks.RaisinComputeFn) -> RaisinStore:
         val list = ArrayList()
         if deps != null:
             for i in 0..deps.length:
@@ -241,7 +241,7 @@ class RaisinStore:
                     list.add(deps[i])
         return self.computed(name, list, computeFn)
 
-    sync fn _evalComputed(comp: RaisinComputedSlot) -> RaisinValue:
+    fn _evalComputed(comp: RaisinComputedSlot) -> RaisinValue:
         guard comp != null else: return RaisinValue.nullVal()
         if not comp.dirty and comp.hasValue:
             return comp.cachedValue
@@ -249,7 +249,7 @@ class RaisinStore:
             RaisinDebug.w("RaisinStore", f"Cycle detected while computing slot '{comp.name}'; returning cached value")
             return comp.cachedValue != null ? comp.cachedValue : RaisinValue.nullVal()
         self.evaluatingComputed.add(comp.name)
-        let nextVal: RaisinValue = RaisinValue.nullVal()
+        var nextVal: RaisinValue = RaisinValue.nullVal()
         try:
             val computed = comp.computeFn != null ? comp.computeFn.compute(self) : null
             nextVal = computed != null ? computed : RaisinValue.nullVal()
@@ -263,7 +263,7 @@ class RaisinStore:
         self.slots.put(comp.name, nextVal)
         return nextVal
 
-    sync fn _markComputedDirty(changedSlot: String, postOrder: ArrayList, seen: HashSet, prevMap: HashMap) -> void:
+    fn _markComputedDirty(changedSlot: String, postOrder: ArrayList, seen: HashSet, prevMap: HashMap) -> void:
         val dependents = self.depToComputed.get(changedSlot) as? ArrayList
         guard dependents != null and dependents.size() > 0 else: return
         val n = dependents.size()
@@ -281,16 +281,16 @@ class RaisinStore:
             self._markComputedDirty(depName, postOrder, seen, prevMap)
             postOrder.add(depName)
 
-    sync fn _propagateComputedInvalidation(changedSlot: String) -> void:
-        // Two-phase topological invalidation (post-order DFS reversed):
-        // Pass 1 marks all transitive dependents dirty and records post-order;
-        // Pass 2 walks in reverse post-order so parents (B, C) always recompute AND fire watch() strictly before children (D).
+    fn _propagateComputedInvalidation(changedSlot: String) -> void:
+        # Two-phase topological invalidation (post-order DFS reversed):
+        # Pass 1 marks all transitive dependents dirty and records post-order;
+        # Pass 2 walks in reverse post-order so parents (B, C) always recompute AND fire watch() strictly before children (D).
         val postOrder = ArrayList()
         val seen = HashSet()
         val prevMap = HashMap()
         seen.add(changedSlot)
         self._markComputedDirty(changedSlot, postOrder, seen, prevMap)
-        let i = postOrder.size() - 1
+        var i = postOrder.size() - 1
         while i >= 0:
             val depName = postOrder.get(i) as? String
             i = i - 1
@@ -308,23 +308,23 @@ class RaisinStore:
                     self.dirtySlots.add(depName)
                 self._notifyWatchers(depName, nextVal, prevVal != null ? prevVal : RaisinValue.nullVal())
 
-    sync fn watch(slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinSlotWatchHandle:
+    fn watch(slot: String, watcher: RaisinCallbacks.RaisinSlotWatcher) -> RaisinSlotWatchHandle:
         guard slot != null and slot.length() > 0 and watcher != null and not self.disposed else: return null
         val handle = RaisinSlotWatchHandle(self, slot, watcher)
-        let list = self.slotWatchers.get(slot) as? ArrayList
+        var list = self.slotWatchers.get(slot) as? ArrayList
         if list == null:
             list = ArrayList()
             self.slotWatchers.put(slot, list)
         list.add(handle)
         return handle
 
-    sync fn _removeWatcher(slot: String, handle: RaisinSlotWatchHandle) -> void:
+    fn _removeWatcher(slot: String, handle: RaisinSlotWatchHandle) -> void:
         guard slot != null and handle != null else: return
         val list = self.slotWatchers.get(slot) as? ArrayList
         if list != null:
             list.remove(handle)
 
-    sync fn _notifyWatchers(slot: String, newVal: RaisinValue, oldVal: RaisinValue) -> void:
+    fn _notifyWatchers(slot: String, newVal: RaisinValue, oldVal: RaisinValue) -> void:
         guard slot != null and not self.disposed else: return
         val list = self.slotWatchers.get(slot) as? ArrayList
         guard list != null and list.size() > 0 else: return
@@ -335,7 +335,7 @@ class RaisinStore:
             if h != null and not h.disposed and h.watcher != null:
                 h.watcher.onChanged(slot, newVal, oldVal)
 
-    sync fn get(name: String) -> RaisinValue:
+    fn get(name: String) -> RaisinValue:
         if name == null:
             return RaisinValue.nullVal()
         self._recordRead(name)
@@ -349,10 +349,10 @@ class RaisinStore:
         if dot > 0:
             val rootKey = name.substring(0, dot)
             val rootComp = self.computedSlots.get(rootKey) as? RaisinComputedSlot
-            let cur: RaisinValue = rootComp != null ? self._evalComputed(rootComp) : (self.slots.get(rootKey) as? RaisinValue)
+            var cur: RaisinValue = rootComp != null ? self._evalComputed(rootComp) : (self.slots.get(rootKey) as? RaisinValue)
             if cur == null:
                 return RaisinValue.nullVal()
-            let pos = dot + 1
+            var pos = dot + 1
             while pos <= name.length() and cur != null and not cur.isNull():
                 val nextDot = name.indexOf(".", pos)
                 val seg = nextDot >= 0 ? name.substring(pos, nextDot) : name.substring(pos)
@@ -363,43 +363,43 @@ class RaisinStore:
             return cur != null ? cur : RaisinValue.nullVal()
         return RaisinValue.nullVal()
 
-    sync fn has(name: String) -> bool:
+    fn has(name: String) -> bool:
         if name == null:
             return false
         return self.slots.containsKey(name) or self.computedSlots.containsKey(name)
 
-    sync fn getBool(name: String, fallback: bool = false) -> bool:
+    fn getBool(name: String, fallback: bool = false) -> bool:
         val v = self.get(name)
         if v.isNull():
             return fallback
         return v.asBool(fallback)
 
-    sync fn getInt(name: String, fallback: i32 = 0) -> i32:
+    fn getInt(name: String, fallback: i32 = 0) -> i32:
         val v = self.get(name)
         if v.isNull():
             return fallback
         return v.asInt(fallback)
 
-    sync fn getFloat(name: String, fallback: f32 = 0.0f) -> f32:
+    fn getFloat(name: String, fallback: f32 = 0.0f) -> f32:
         val v = self.get(name)
         if v.isNull():
             return fallback
         return v.asFloat(fallback)
 
-    sync fn getString(name: String, fallback: String = "") -> String:
+    fn getString(name: String, fallback: String = "") -> String:
         val v = self.get(name)
         if v.isNull():
             return fallback
         return v.asText()
 
-    sync fn setInitial(name: String, v: RaisinValue) -> RaisinStore:
+    fn setInitial(name: String, v: RaisinValue) -> RaisinStore:
         if name == null or self.slots.containsKey(name):
             return self
         val safeVal = v != null ? v : RaisinValue.nullVal()
         self.slots.put(name, safeVal)
         return self
 
-    sync fn set(name: String, v: RaisinValue) -> bool:
+    fn set(name: String, v: RaisinValue) -> bool:
         if name == null or self.disposed:
             return false
         val nextVal = v != null ? v : RaisinValue.nullVal()
@@ -417,75 +417,75 @@ class RaisinStore:
             self.scheduleFlush()
         return true
 
-    sync fn setBool(name: String, b: bool) -> bool:
+    fn setBool(name: String, b: bool) -> bool:
         val lv = RaisinValue.ofBool(b)
         return self.set(name, lv)
 
-    sync fn setInt(name: String, n: i32) -> bool:
+    fn setInt(name: String, n: i32) -> bool:
         val lv = RaisinValue.ofInt(n)
         return self.set(name, lv)
 
-    sync fn setFloat(name: String, f: f32) -> bool:
+    fn setFloat(name: String, f: f32) -> bool:
         val lv = RaisinValue.ofFloat(f)
         return self.set(name, lv)
 
-    sync fn setString(name: String, s: String) -> bool:
+    fn setString(name: String, s: String) -> bool:
         val lv = RaisinValue.ofString(s)
         return self.set(name, lv)
 
-    sync fn setList(name: String, list: ArrayList) -> bool:
+    fn setList(name: String, list: ArrayList) -> bool:
         val lv = RaisinValue.ofList(list)
         return self.set(name, lv)
 
-    sync fn setRecord(name: String, rec: RaisinRecord) -> bool:
+    fn setRecord(name: String, rec: RaisinRecord) -> bool:
         val lv = RaisinValue.ofRecord(rec)
         return self.set(name, lv)
 
-    sync fn setObject(name: String, obj: Object) -> bool:
+    fn setObject(name: String, obj: Object) -> bool:
         val lv = RaisinValue.ofObject(obj)
         return self.set(name, lv)
 
-    sync fn toggle(name: String) -> bool:
+    fn toggle(name: String) -> bool:
         val nextB = not self.getBool(name, false)
         self.setBool(name, nextB)
         return nextB
 
-    sync fn increment(name: String, delta: i32 = 1) -> i32:
+    fn increment(name: String, delta: i32 = 1) -> i32:
         val nextN = self.getInt(name, 0) + delta
         self.setInt(name, nextN)
         return nextN
 
-    sync fn beginBatch() -> void:
+    fn beginBatch() -> void:
         self.batchDepth += 1
 
-    sync fn endBatch() -> void:
+    fn endBatch() -> void:
         if self.batchDepth > 0:
             self.batchDepth -= 1
         if self.batchDepth == 0 and self.dirtySlots.size() > 0:
             self.scheduleFlush()
 
-    sync fn animateNext(durationMs: i32 = 250, spring: bool = true) -> void:
+    fn animateNext(durationMs: i32 = 250, spring: bool = true) -> void:
         val dur = durationMs > 0 ? (durationMs as i64) : (250 as i64)
         val spec = RaisinAnimationSpec(dur, spring)
         self.pendingAnim = spec
 
-    sync fn consumeAnimation() -> RaisinAnimationSpec:
+    fn consumeAnimation() -> RaisinAnimationSpec:
         val a = self.pendingAnim
         self.pendingAnim = null
         return a
 
-    sync fn onRenderListener(listener: RaisinCallbacks.RaisinRenderListener) -> void:
+    fn onRenderListener(listener: RaisinCallbacks.RaisinRenderListener) -> void:
         guard listener != null else: return
         self.typedRenderListeners.add(listener)
 
-    sync fn onRender(listener: RaisinCallbacks.RaisinRenderListener) -> void:
+    fn onRender(listener: RaisinCallbacks.RaisinRenderListener) -> void:
         self.onRenderListener(listener)
 
-    sync fn onEvent(listener: RaisinCallbacks.RaisinEventListener) -> void:
+    fn onEvent(listener: RaisinCallbacks.RaisinEventListener) -> void:
         guard listener != null else: return
         self.typedEventListeners.add(listener)
 
-    sync fn emit(eventName: String, arg0: RaisinValue = null, arg1: RaisinValue = null) -> void:
+    fn emit(eventName: String, arg0: RaisinValue = null, arg1: RaisinValue = null) -> void:
         if eventName == null or self.disposed:
             return
         val tn = self.typedEventListeners.size()
@@ -494,7 +494,7 @@ class RaisinStore:
             if l != null:
                 l.onEvent(eventName, arg0, arg1)
 
-    sync fn scheduleFlush() -> void:
+    fn scheduleFlush() -> void:
         if self.disposed or self.flushScheduled:
             return
         if self.typedRenderListeners.size() == 0:
@@ -509,7 +509,7 @@ class RaisinStore:
             return
         self.flushNow()
 
-    sync fn flushNow() -> void:
+    fn flushNow() -> void:
         self.flushScheduled = false
         if self.disposed:
             return
@@ -522,7 +522,7 @@ class RaisinStore:
             if l != null:
                 l.onRender(self, dirtyCopy, anim)
 
-    sync fn afterCallback(delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
+    fn afterCallback(delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
         val id = self.nextTimerId.getAndIncrement()
         val clamped = delayMs < 10 ? (10 as i64) : (delayMs as i64)
         val handle = RaisinTimerHandle(id, self, false, clamped, key, callback)
@@ -530,7 +530,7 @@ class RaisinStore:
         _RaisinUiPoster.postUi(handle, clamped)
         return handle
 
-    sync fn everyCallback(intervalMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
+    fn everyCallback(intervalMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
         val id = self.nextTimerId.getAndIncrement()
         val clamped = intervalMs < 100 ? (100 as i64) : (intervalMs as i64)
         val handle = RaisinTimerHandle(id, self, true, clamped, key, callback)
@@ -538,13 +538,13 @@ class RaisinStore:
         _RaisinUiPoster.postUi(handle, clamped)
         return handle
 
-    sync fn after(delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
+    fn after(delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
         return self.afterCallback(delayMs, callback, key)
 
-    sync fn every(intervalMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
+    fn every(intervalMs: i32, callback: RaisinCallbacks.RaisinTimerCallback, key: String = "") -> RaisinTimerHandle:
         return self.everyCallback(intervalMs, callback, key)
 
-    sync fn debounce(key: String, delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback) -> RaisinTimerHandle:
+    fn debounce(key: String, delayMs: i32, callback: RaisinCallbacks.RaisinTimerCallback) -> RaisinTimerHandle:
         if key != null:
             val prev = self.debounceMap.get(key) as? RaisinTimerHandle
             if prev != null:
@@ -554,14 +554,14 @@ class RaisinStore:
             self.debounceMap.put(key, handle)
         return handle
 
-    sync fn _unregisterTimer(handle: RaisinTimerHandle) -> void:
+    fn _unregisterTimer(handle: RaisinTimerHandle) -> void:
         guard handle != null else: return
         self.activeTimers.remove(handle)
         if handle.key != null and handle.key.length() > 0:
             if self.debounceMap.get(handle.key) == handle:
                 self.debounceMap.remove(handle.key)
 
-    sync fn cancelAllTimers() -> void:
+    fn cancelAllTimers() -> void:
         val snap = ArrayList(self.activeTimers)
         self.activeTimers.clear()
         self.debounceMap.clear()
@@ -571,7 +571,7 @@ class RaisinStore:
             if h != null:
                 h.cancel()
 
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         self.disposed = true
         self.cancelAllTimers()
         self.typedRenderListeners.clear()

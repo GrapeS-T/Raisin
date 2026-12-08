@@ -19,42 +19,42 @@ class KdlNode:
         self.propOrder = ArrayList()
         self.children = ArrayList()
 
-    sync fn addArg(v: RaisinValue) -> void:
+    fn addArg(v: RaisinValue) -> void:
         self.args.add(v != null ? v : RaisinValue.nullVal())
 
-    sync fn setProp(k: String, v: RaisinValue) -> void:
+    fn setProp(k: String, v: RaisinValue) -> void:
         if not self.props.containsKey(k):
             self.propOrder.add(k)
         self.props.put(k, v != null ? v : RaisinValue.nullVal())
 
-    sync fn addChild(child: KdlNode) -> void:
+    fn addChild(child: KdlNode) -> void:
         if child != null:
             self.children.add(child)
 
-    sync fn argAt(idx: i32) -> RaisinValue:
+    fn argAt(idx: i32) -> RaisinValue:
         if idx < 0 or idx >= self.args.size():
             return null
         val v = self.args.get(idx) as? RaisinValue
         return v
 
-    sync fn hasProp(key: String) -> bool = self.props.containsKey(key)
+    fn hasProp(key: String) -> bool = self.props.containsKey(key)
 
-    sync fn getProp(key: String) -> RaisinValue:
+    fn getProp(key: String) -> RaisinValue:
         val v = self.props.get(key) as? RaisinValue
         return v
 
-    sync fn propStr(key: String, fallback: String = "") -> String:
+    fn propStr(key: String, fallback: String = "") -> String:
         val v = self.getProp(key)
         return v != null ? v.asText() : fallback
 
-    sync fn propBool(key: String, fallback: bool = false) -> bool:
+    fn propBool(key: String, fallback: bool = false) -> bool:
         val v = self.getProp(key)
         return v != null ? v.asBool(fallback) : fallback
 
-    sync fn propInt(key: String, fallback: i32 = 0) -> i32:
+    fn propInt(key: String, fallback: i32 = 0) -> i32:
         val v = self.getProp(key)
         return v != null ? v.asInt(fallback) : fallback
 
-    sync fn propFloat(key: String, fallback: f32 = 0.0f) -> f32:
+    fn propFloat(key: String, fallback: f32 = 0.0f) -> f32:
         val v = self.getProp(key)
         return v != null ? v.asFloat(fallback) : fallback

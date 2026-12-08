@@ -1,3 +1,3 @@
 manda-lock version=1 {
-    pkg "grapes-t/raisin" path="../.." version="0.4.0" content-hash="sha256:02dfecf74adc13859a51b8059fe40182c00d6aac0ce5a699676878971dade207" stub-hash="sha256:d7dadd9a2870ccae6652c31a7618d45b494b308ffe35c8ebd78e5e7d5105c957" stub=".mstub/abi.kdl"
+    pkg "grapes-t/raisin" path="../.." version="0.4.0" content-hash="sha256:738cad8155e29de30ceb75492e718b0da325f4dbe05389893bc5e4e632656799" stub-hash="sha256:1029f9585bbc55628ca947075b355def817246a04f8a4b30aa7210628d59fa77" stub=".mstub/abi.kdl"
 }

@@ -21,22 +21,22 @@ import .RaisinTelegramViews
 import .RaisinTheme
 
 class RaisinTelegramViewBackend implements RaisinViewBackend:
-    static sync fn _asTgRc(rc: RaisinRenderContextBase) -> RaisinSurface.RaisinRenderContext:
+    static fn _asTgRc(rc: RaisinRenderContextBase) -> RaisinSurface.RaisinRenderContext:
         val tg = rc as? RaisinSurface.RaisinRenderContext
         if tg != null:
             return tg
         return RaisinSurface.RaisinRenderContext(RaisinTheme.current(null), null, null)
 
     @override
-    sync fn createView(ctx: Context, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, scope: RaisinCallbackScope) -> View:
+    fn createView(ctx: Context, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, scope: RaisinCallbackScope) -> View:
         return RaisinTelegramViews.createView(ctx, node, _asTgRc(rc), store, scope)
 
     @override
-    sync fn createEventBinding(store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> Object:
+    fn createEventBinding(store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> Object:
         return RaisinTelegramViews.RaisinViewEventBinding(store, node, _asTgRc(rc), scope)
 
     @override
-    sync fn updateEventBinding(binding: Object, store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> void:
+    fn updateEventBinding(binding: Object, store: RaisinStore, node: RaisinNode, rc: RaisinRenderContextBase, scope: RaisinCallbackScope) -> void:
         val b = binding as? RaisinTelegramViews.RaisinViewEventBinding
         if b != null:
             b.node = node
@@ -45,20 +45,20 @@ class RaisinTelegramViewBackend implements RaisinViewBackend:
             b.scope = scope
 
     @override
-    sync fn patchView(view: View, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, binding: Object, scope: RaisinCallbackScope, isNew: bool, animated: bool) -> void:
+    fn patchView(view: View, node: RaisinNode, rc: RaisinRenderContextBase, store: RaisinStore, binding: Object, scope: RaisinCallbackScope, isNew: bool, animated: bool) -> void:
         val b = binding as? RaisinTelegramViews.RaisinViewEventBinding
         RaisinTelegramViews.patchView(view, node, _asTgRc(rc), store, b, scope, isNew, animated)
 
     @override
-    sync fn ownsBackground(kind: i32) -> bool:
+    fn ownsBackground(kind: i32) -> bool:
         return RaisinTelegramViews.ownsBackground(kind)
 
     @override
-    sync fn resolveGravity(align: i32, isVertical: bool) -> i32:
+    fn resolveGravity(align: i32, isVertical: bool) -> i32:
         return RaisinTelegramViews.resolveGravity(align, isVertical)
 
     @override
-    sync fn defaultHeightPx(node: RaisinNode, rc: RaisinRenderContextBase) -> i32:
+    fn defaultHeightPx(node: RaisinNode, rc: RaisinRenderContextBase) -> i32:
         val _ = rc
         guard node != null else: return 0
         val k = node.kind
@@ -69,7 +69,7 @@ class RaisinTelegramViewBackend implements RaisinViewBackend:
         if k == RaisinNode.KIND_WAVY_SEEKBAR:
             return AndroidUtilities.dp(node.intVal == 1 ? 36.0f : 56.0f)
         if k == RaisinNode.KIND_PROGRESS:
-            let newLoading = true
+            var newLoading = true
             try:
                 newLoading = ExteraConfig.getNewLoadingStyle()
             catch _e:
@@ -83,23 +83,23 @@ class RaisinTelegramViewBackend implements RaisinViewBackend:
 
 class RaisinTelegramSurfaceBackend implements RaisinSurfaceBackend:
     @override
-    sync fn applyStyle(view: View, st: RaisinStyle, rc: RaisinRenderContextBase, existingSurface: Object, skipBg: bool, isNew: bool) -> Object:
+    fn applyStyle(view: View, st: RaisinStyle, rc: RaisinRenderContextBase, existingSurface: Object, skipBg: bool, isNew: bool) -> Object:
         val tgRc = RaisinTelegramViewBackend._asTgRc(rc)
         val existingGlass = existingSurface as? org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable
         return RaisinSurface.applyStyle(view, st, tgRc, existingGlass, skipBg, isNew)
 
     @override
-    sync fn playEnterTransition(view: View, transitionKind: String, durationMs: i64, springPreset: String, staggerIndex: i32) -> void:
+    fn playEnterTransition(view: View, transitionKind: String, durationMs: i64, springPreset: String, staggerIndex: i32) -> void:
         RaisinSurface.playEnterTransition(view, transitionKind, durationMs, springPreset, staggerIndex)
 
     @override
-    sync fn onScrollSync(rc: RaisinRenderContextBase) -> void:
+    fn onScrollSync(rc: RaisinRenderContextBase) -> void:
         val tgRc = rc as? RaisinSurface.RaisinRenderContext
         if tgRc != null:
             tgRc.onScrollSync()
 
     @override
-    sync fn disposeSurface(rc: RaisinRenderContextBase) -> void:
+    fn disposeSurface(rc: RaisinRenderContextBase) -> void:
         val _ = rc
 
 class _TgAlertConfirmListener implements RaisinEventListener:
@@ -109,7 +109,7 @@ class _TgAlertConfirmListener implements RaisinEventListener:
         self.onConfirm = onConfirm
 
     @override
-    sync fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
+    fn onEvent(eventName: String, arg0: RaisinValue, arg1: RaisinValue) -> void:
         val _e = eventName
         val _0 = arg0
         val _1 = arg1
@@ -125,26 +125,26 @@ class RaisinTelegramHostBackend implements RaisinHostBackend:
         self.fragment = fragment
 
     @override
-    sync fn presentRoot(ctx: Context, rootView: View) -> void:
+    fn presentRoot(ctx: Context, rootView: View) -> void:
         val act = ctx as? Activity
         if act != null and rootView != null:
             act.setContentView(rootView)
 
     @override
-    sync fn presentSheet(ctx: Context, contentView: View, title: String, onDismiss: Runnable) -> Object:
+    fn presentSheet(ctx: Context, contentView: View, title: String, onDismiss: Runnable) -> Object:
         val host = RaisinHost.RaisinSheetHost.showCustomView(ctx, contentView, self.rp, title, true)
         if host != null and host.scope != null and onDismiss != null:
             host.scope.onDispose(onDismiss)
         return host
 
     @override
-    sync fn dismissSheet(sheetHandle: Object) -> void:
+    fn dismissSheet(sheetHandle: Object) -> void:
         val host = sheetHandle as? RaisinHost.RaisinSheetHost
         if host != null:
             host.dismiss()
 
     @override
-    sync fn showAlert(ctx: Context, title: String, message: String, positiveText: String, negativeText: String, destructive: bool, onConfirm: Runnable) -> Object:
+    fn showAlert(ctx: Context, title: String, message: String, positiveText: String, negativeText: String, destructive: bool, onConfirm: Runnable) -> Object:
         val st = RaisinStore.create()
         if onConfirm != null:
             val evL: RaisinEventListener = _TgAlertConfirmListener(onConfirm)
@@ -152,7 +152,7 @@ class RaisinTelegramHostBackend implements RaisinHostBackend:
         return RaisinOverlays.showConfirm(ctx, self.rp, title, message, positiveText, negativeText, destructive, st, "confirm", "", "")
 
     @override
-    sync fn showPopupMenu(ctx: Context, anchor: View, items: ArrayList, onPick: RaisinIntCallback) -> void:
+    fn showPopupMenu(ctx: Context, anchor: View, items: ArrayList, onPick: RaisinIntCallback) -> void:
         val _ = ctx
         guard anchor != null and items != null else: return
         val parent = anchor.getRootView() as? ViewGroup
@@ -171,9 +171,9 @@ class RaisinTelegramHostBackend implements RaisinHostBackend:
         opts.show()
 
     @override
-    sync fn showBulletin(ctx: Context, text: String, isError: bool) -> void:
+    fn showBulletin(ctx: Context, text: String, isError: bool) -> void:
         val _ = ctx
-        let f = self.fragment
+        var f = self.fragment
         if f == null:
             try:
                 f = LaunchActivity.getSafeLastFragment()
@@ -192,20 +192,20 @@ object RaisinTelegramBackend:
     static volatile surfaceInst: RaisinTelegramSurfaceBackend = null
     static volatile hostInst: RaisinTelegramHostBackend = null
 
-    static sync fn views() -> RaisinTelegramViewBackend:
+    static fn views() -> RaisinTelegramViewBackend:
         if viewInst == null:
             viewInst = RaisinTelegramViewBackend()
         return viewInst
 
-    static sync fn surface() -> RaisinTelegramSurfaceBackend:
+    static fn surface() -> RaisinTelegramSurfaceBackend:
         if surfaceInst == null:
             surfaceInst = RaisinTelegramSurfaceBackend()
         return surfaceInst
 
-    static sync fn host() -> RaisinTelegramHostBackend:
+    static fn host() -> RaisinTelegramHostBackend:
         if hostInst == null:
             hostInst = RaisinTelegramHostBackend(null, null)
         return hostInst
 
-    static sync fn install(rp: ResourcesProvider = null) -> void:
+    static fn install(rp: ResourcesProvider = null) -> void:
         RaisinBackends.register(views(), RaisinTheme.current(rp), surface(), host())

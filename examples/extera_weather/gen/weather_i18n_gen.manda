@@ -39,7 +39,7 @@ object WeatherL10n:
     const KEY_UPDATING_DATA: String = "updating_data"
     const KEY_VISIBILITY: String = "visibility"
 
-    static sync fn register() -> void:
+    static fn register() -> void:
         if registered:
             return
         registered = true
@@ -47,7 +47,7 @@ object WeatherL10n:
         _reg_en()
         _reg_ru()
 
-    static sync fn _reg_en() -> void:
+    static fn _reg_en() -> void:
         RaisinI18n.put("en", "air_quality", "AIR QUALITY")
         RaisinI18n.put("en", "cancel", "Cancel")
         RaisinI18n.putPlural("en", "days_forms", "day", "days", "days")
@@ -80,7 +80,7 @@ object WeatherL10n:
         RaisinI18n.put("en", "updating_data", "UPDATING DATA")
         RaisinI18n.put("en", "visibility", "VISIBILITY")
 
-    static sync fn _reg_ru() -> void:
+    static fn _reg_ru() -> void:
         RaisinI18n.put("ru", "air_quality", "КАЧЕСТВО ВОЗДУХА")
         RaisinI18n.put("ru", "cancel", "Отмена")
         RaisinI18n.putPlural("ru", "days_forms", "день", "дня", "дней")
@@ -113,104 +113,104 @@ object WeatherL10n:
         RaisinI18n.put("ru", "updating_data", "ОБНОВЛЕНИЕ ДАННЫХ")
         RaisinI18n.put("ru", "visibility", "ВИДИМОСТЬ")
 
-    static sync fn get(key: String) -> String:
+    static fn get(key: String) -> String:
         register()
         return RaisinI18n.t(key)
 
-    static sync fn pluralize(count: i32, key: String) -> String:
+    static fn pluralize(count: i32, key: String) -> String:
         register()
         return RaisinI18n.pluralize(count, key)
 
-    static sync fn airQuality() -> String:
+    static fn airQuality() -> String:
         register()
         return RaisinI18n.t("air_quality")
-    static sync fn cancel() -> String:
+    static fn cancel() -> String:
         register()
         return RaisinI18n.t("cancel")
-    static sync fn daysForms(count: i32) -> String:
+    static fn daysForms(count: i32) -> String:
         register()
         return RaisinI18n.pluralize(count, "days_forms")
-    static sync fn dividerDrawerHint() -> String:
+    static fn dividerDrawerHint() -> String:
         register()
         return RaisinI18n.t("divider_drawer_hint")
-    static sync fn done() -> String:
+    static fn done() -> String:
         register()
         return RaisinI18n.t("done")
-    static sync fn drawerTitle() -> String:
+    static fn drawerTitle() -> String:
         register()
         return RaisinI18n.t("drawer_title")
-    static sync fn forecast7Days() -> String:
+    static fn forecast7Days() -> String:
         register()
         return RaisinI18n.t("forecast_7_days")
-    static sync fn loaded() -> String:
+    static fn loaded() -> String:
         register()
         return RaisinI18n.t("loaded")
-    static sync fn loadingForecast(city: String) -> String:
+    static fn loadingForecast(city: String) -> String:
         register()
         return RaisinI18n.fmt1("loading_forecast", "city", city)
-    static sync fn locationsTitle() -> String:
+    static fn locationsTitle() -> String:
         register()
         return RaisinI18n.t("locations_title")
-    static sync fn metricHumidity() -> String:
+    static fn metricHumidity() -> String:
         register()
         return RaisinI18n.t("metric_humidity")
-    static sync fn metricPressure() -> String:
+    static fn metricPressure() -> String:
         register()
         return RaisinI18n.t("metric_pressure")
-    static sync fn metricUv() -> String:
+    static fn metricUv() -> String:
         register()
         return RaisinI18n.t("metric_uv")
-    static sync fn metricWind() -> String:
+    static fn metricWind() -> String:
         register()
         return RaisinI18n.t("metric_wind")
-    static sync fn moonPhase() -> String:
+    static fn moonPhase() -> String:
         register()
         return RaisinI18n.t("moon_phase")
-    static sync fn openNavSettings() -> String:
+    static fn openNavSettings() -> String:
         register()
         return RaisinI18n.t("open_nav_settings")
-    static sync fn openWeather() -> String:
+    static fn openWeather() -> String:
         register()
         return RaisinI18n.t("open_weather")
-    static sync fn pluginDescription() -> String:
+    static fn pluginDescription() -> String:
         register()
         return RaisinI18n.t("plugin_description")
-    static sync fn popularCities() -> String:
+    static fn popularCities() -> String:
         register()
         return RaisinI18n.t("popular_cities")
-    static sync fn precipHourly() -> String:
+    static fn precipHourly() -> String:
         register()
         return RaisinI18n.t("precip_hourly")
-    static sync fn savedCities() -> String:
+    static fn savedCities() -> String:
         register()
         return RaisinI18n.t("saved_cities")
-    static sync fn searchEmptyHint() -> String:
+    static fn searchEmptyHint() -> String:
         register()
         return RaisinI18n.t("search_empty_hint")
-    static sync fn searchPlaceholder() -> String:
+    static fn searchPlaceholder() -> String:
         register()
         return RaisinI18n.t("search_placeholder")
-    static sync fn searchResults() -> String:
+    static fn searchResults() -> String:
         register()
         return RaisinI18n.t("search_results")
-    static sync fn settingsHeader() -> String:
+    static fn settingsHeader() -> String:
         register()
         return RaisinI18n.t("settings_header")
-    static sync fn sunAndHorizon() -> String:
+    static fn sunAndHorizon() -> String:
         register()
         return RaisinI18n.t("sun_and_horizon")
-    static sync fn sunrise() -> String:
+    static fn sunrise() -> String:
         register()
         return RaisinI18n.t("sunrise")
-    static sync fn sunset() -> String:
+    static fn sunset() -> String:
         register()
         return RaisinI18n.t("sunset")
-    static sync fn unloaded() -> String:
+    static fn unloaded() -> String:
         register()
         return RaisinI18n.t("unloaded")
-    static sync fn updatingData() -> String:
+    static fn updatingData() -> String:
         register()
         return RaisinI18n.t("updating_data")
-    static sync fn visibility() -> String:
+    static fn visibility() -> String:
         register()
         return RaisinI18n.t("visibility")

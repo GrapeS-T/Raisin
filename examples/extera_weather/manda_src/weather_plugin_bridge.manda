@@ -40,7 +40,7 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
         self.ctrl = null
         self.mediaDir = mediaDir
 
-    sync fn finishHostFragment() -> void:
+    fn finishHostFragment() -> void:
         if self.frag != null:
             try:
                 self.frag.finishFragment()
@@ -48,9 +48,9 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
                 return
 
     @override
-    sync fn beforeCreateView() -> View:
+    fn beforeCreateView() -> View:
         guard self.frag != null else: return null
-        let ctx: Context = self.frag.getParentActivity()
+        var ctx: Context = self.frag.getParentActivity()
         if ctx == null:
             ctx = self.frag.getContext()
         if ctx == null:
@@ -76,24 +76,24 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
         return rootView
 
     @override
-    sync fn afterCreateView(view: View) -> View:
+    fn afterCreateView(view: View) -> View:
         return view
 
     @override
-    sync fn fillItems(items: ArrayList, adapter: UniversalAdapter) -> void:
+    fn fillItems(items: ArrayList, adapter: UniversalAdapter) -> void:
         val _1 = items
         val _2 = adapter
 
     @override
-    sync fn getTitle() -> CharSequence:
+    fn getTitle() -> CharSequence:
         return ExteraWeatherBridge.drawerTitle
 
     @override
-    sync fn onBackPressed() -> JBool:
+    fn onBackPressed() -> JBool:
         return JBool.FALSE
 
     @override
-    sync fn onClick(item: UItem, view: View, position: i32, x: f32, y: f32) -> void:
+    fn onClick(item: UItem, view: View, position: i32, x: f32, y: f32) -> void:
         val _1 = item
         val _2 = view
         val _3 = position
@@ -101,11 +101,11 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
         val _5 = y
 
     @override
-    sync fn onFragmentCreate() -> void:
+    fn onFragmentCreate() -> void:
         val _ = 0
 
     @override
-    sync fn onFragmentDestroy() -> void:
+    fn onFragmentDestroy() -> void:
         ExteraWeatherBridge.weatherFrags.remove(self.frag)
         if ExteraWeatherBridge.activeFrag == self.frag:
             ExteraWeatherBridge.activeFrag = null
@@ -117,7 +117,7 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
             self.fragScope.dispose()
 
     @override
-    sync fn onLongClick(item: UItem, view: View, position: i32, x: f32, y: f32) -> bool:
+    fn onLongClick(item: UItem, view: View, position: i32, x: f32, y: f32) -> bool:
         val _1 = item
         val _2 = view
         val _3 = position
@@ -126,12 +126,12 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
         return false
 
     @override
-    sync fn onMenuItemClick(id: i32) -> void:
+    fn onMenuItemClick(id: i32) -> void:
         val _ = id
 
 class _OpenWeatherAction implements Runnable:
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         ExteraWeatherBridge.openWeather(null)
 
 class _PrefetchJob implements Runnable:
@@ -141,7 +141,7 @@ class _PrefetchJob implements Runnable:
         self.ctx = ctx
 
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         guard self.ctx != null else: return
         try:
             WeatherConfig.ensureInit()
@@ -169,7 +169,7 @@ class _PrefetchJob implements Runnable:
 
 class _UiRefreshJob implements Runnable:
     @override
-    sync fn run() -> void:
+    fn run() -> void:
         ExteraWeatherBridge.notifyDrawerRefresh()
 
 class ExteraWeatherBridge:
@@ -194,23 +194,23 @@ class ExteraWeatherBridge:
 
     @main_thread
     @before(BaseFragment.isSupportEdgeToEdge, "()Z", 20, error_policy = ISOLATE)
-    sync fn onWeatherFragEdgeToEdge(param: MethodHookParam) -> void:
+    fn onWeatherFragEdgeToEdge(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JBool.TRUE)
 
     @main_thread
     @before(BaseFragment.drawEdgeNavigationBar, "()Z", 20, error_policy = ISOLATE)
-    sync fn onWeatherFragDrawEdgeNav(param: MethodHookParam) -> void:
+    fn onWeatherFragDrawEdgeNav(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JBool.FALSE)
 
     @main_thread
     @before(BaseFragment.getNavigationBarColor, "()I", 20, error_policy = ISOLATE)
-    sync fn onWeatherFragNavBarColor(param: MethodHookParam) -> void:
+    fn onWeatherFragNavBarColor(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             param.setResult(JInt.valueOf(0))
 
-    static sync fn applyTransparentSystemBars(frag: BaseFragment) -> void:
+    static fn applyTransparentSystemBars(frag: BaseFragment) -> void:
         guard frag != null else: return
         try:
             val act: Activity = frag.getParentActivity()
@@ -230,13 +230,13 @@ class ExteraWeatherBridge:
 
     @main_thread
     @after(BaseFragment.onPause, "()V", 20)
-    sync fn onWeatherFragPause(param: MethodHookParam) -> void:
+    fn onWeatherFragPause(param: MethodHookParam) -> void:
         if param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null:
             activeCtrl.onPause()
 
     @main_thread
     @after(BaseFragment.onResume, "()V", 20)
-    sync fn onWeatherFragResume(param: MethodHookParam) -> void:
+    fn onWeatherFragResume(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
             applyTransparentSystemBars(param.thisObject as? BaseFragment)
             if param.thisObject == activeFrag and activeCtrl != null:
@@ -244,13 +244,13 @@ class ExteraWeatherBridge:
 
     @main_thread
     @before(BaseFragment.isSwipeBackEnabled, "(Landroid/view/MotionEvent;)Z", 20)
-    sync fn onWeatherFragSwipeBackEnabled(param: MethodHookParam) -> void:
+    fn onWeatherFragSwipeBackEnabled(param: MethodHookParam) -> void:
         if param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null and activeCtrl.hasOpenOverlay():
             param.setResult(JBool.FALSE)
 
     @main_thread
     @before(PluginUniversalFragment.onBackPressed, "(Z)Z", 20)
-    sync fn onWeatherFragBackPressed(param: MethodHookParam) -> void:
+    fn onWeatherFragBackPressed(param: MethodHookParam) -> void:
         guard param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null and activeCtrl.hasOpenOverlay() else: return
         val invObj = param.arg(0) as? JBool
         if invObj != null and invObj.booleanValue():
@@ -259,7 +259,7 @@ class ExteraWeatherBridge:
 
     @main_thread
     @before(MainMenuHelper.resolveDrawerMenuItems, "(ILcom/exteragram/messenger/drawer/MainMenuHelper$MenuContext;)Ljava/util/List;", 20)
-    sync fn onResolveDrawerMenuItems(param: MethodHookParam) -> void:
+    fn onResolveDrawerMenuItems(param: MethodHookParam) -> void:
         val idObj = param.arg(0) as? JInt
         guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
         val info = buildMenuItemInfo(param.arg(1) as? MenuContext)
@@ -268,7 +268,7 @@ class ExteraWeatherBridge:
 
     @main_thread
     @before(MainMenuHelper.resolveMenuItem, "(ILcom/exteragram/messenger/drawer/MainMenuHelper$MenuContext;)Lcom/exteragram/messenger/drawer/MainMenuHelper$MenuItemInfo;", 20)
-    sync fn onResolveMenuItem(param: MethodHookParam) -> void:
+    fn onResolveMenuItem(param: MethodHookParam) -> void:
         val idObj = param.arg(0) as? JInt
         guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
         val info = buildMenuItemInfo(param.arg(1) as? MenuContext)
@@ -277,7 +277,7 @@ class ExteraWeatherBridge:
 
     @main_thread
     @before(MainMenuHelper.addConfiguredItemOption, "(Lorg/telegram/ui/Components/ItemOptions;Lcom/exteragram/messenger/drawer/MainMenuHelper$MenuContext;I)Z", 20)
-    sync fn onAddConfiguredItemOption(param: MethodHookParam) -> void:
+    fn onAddConfiguredItemOption(param: MethodHookParam) -> void:
         val idObj = param.arg(2) as? JInt
         guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
         val options = param.arg(0) as? ItemOptions
@@ -288,7 +288,7 @@ class ExteraWeatherBridge:
 
     @main_thread
     @after("com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity", "initItemDetails", "()V", 20)
-    sync fn onInitItemDetails(param: MethodHookParam) -> void:
+    fn onInitItemDetails(param: MethodHookParam) -> void:
         val act = param.thisObject
         guard act != null else: return
         try:
@@ -306,7 +306,7 @@ class ExteraWeatherBridge:
 
     @main_thread
     @after(MainMenuLayout.saveMainMenuLayout, "()V", 20)
-    sync fn onAfterSaveMainMenuLayout(param: MethodHookParam) -> void:
+    fn onAfterSaveMainMenuLayout(param: MethodHookParam) -> void:
         guard not suppressSave and appContext != null else: return
         try:
             val layout = MainMenuLayout.getMainMenuLayout()
@@ -321,13 +321,13 @@ class ExteraWeatherBridge:
 
     @main_thread
     @after(MainMenuLayout.sanitizeMenu, "()V", 20)
-    sync fn onAfterSanitizeMenu(param: MethodHookParam) -> void:
+    fn onAfterSanitizeMenu(param: MethodHookParam) -> void:
         if not suppressSave and Looper.myLooper() == Looper.getMainLooper():
             ensureItemInMenuLayout(false)
 
     @main_thread
     @after("com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity", "resetToDefault", "()V", 20)
-    sync fn onAfterResetToDefault(param: MethodHookParam) -> void:
+    fn onAfterResetToDefault(param: MethodHookParam) -> void:
         guard not suppressSave else: return
         if appContext != null:
             WeatherStore.saveDrawerPlacement(appContext, true, -1)
@@ -342,7 +342,7 @@ class ExteraWeatherBridge:
         occurrence = 0,
         error_policy = ISOLATE
     )
-    sync fn onDrawerSetMenuItemCall(param: MethodHookParam) -> void:
+    fn onDrawerSetMenuItemCall(param: MethodHookParam) -> void:
         param.proceed()
         val idObj = param.arg(0) as? JInt
         guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
@@ -352,7 +352,7 @@ class ExteraWeatherBridge:
         if tempStr != null and tempStr.length() > 0:
             attachTempBadgeToDrawerItem(itemView, tempStr)
 
-    static sync fn attachTempBadgeToDrawerItem(itemView: DrawerMenuItemView, tempStr: String) -> void:
+    static fn attachTempBadgeToDrawerItem(itemView: DrawerMenuItemView, tempStr: String) -> void:
         val existing = itemView.findViewWithTag(BADGE_TAG) as? TextView
         if existing != null:
             existing.setText(tempStr)
@@ -369,16 +369,16 @@ class ExteraWeatherBridge:
         lp.rightMargin = _WUi.dp(18.0f)
         itemView.addView(rv.getView(), lp)
 
-    static sync fn resolveWeatherIconRes(ctx: Context) -> i32:
+    static fn resolveWeatherIconRes(ctx: Context) -> i32:
         guard ctx != null else: return 0
         val res = ctx.getResources()
         val pkg = ctx.getPackageName()
-        let id = res.getIdentifier("menu_day_mode_solar", "drawable", pkg)
+        var id = res.getIdentifier("menu_day_mode_solar", "drawable", pkg)
         if id == 0:
             id = res.getIdentifier("menu_day_mode", "drawable", pkg)
         return id != 0 ? id : res.getIdentifier("msg_location_solar", "drawable", pkg)
 
-    static sync fn buildMenuItemInfo(mc: MenuContext) -> MenuItemInfo:
+    static fn buildMenuItemInfo(mc: MenuContext) -> MenuItemInfo:
         val _ = mc
         if globalScope == null:
             globalScope = RaisinCallbackScope()
@@ -386,7 +386,7 @@ class ExteraWeatherBridge:
             cachedOpenAction = _OpenWeatherAction()
         return MenuItemInfo(resolveWeatherIconRes(appContext), drawerTitle as CharSequence, cachedOpenAction, null)
 
-    static sync fn ensureItemInMenuLayout(saveAfter: bool) -> void:
+    static fn ensureItemInMenuLayout(saveAfter: bool) -> void:
         try:
             val layout = MainMenuLayout.getMainMenuLayout()
             val hidden = MainMenuLayout.getMainMenuHiddenItems()
@@ -395,7 +395,7 @@ class ExteraWeatherBridge:
             if layout.contains(key) or hidden.contains(key):
                 return
             if WeatherStore.isDrawerVisible(appContext):
-                let savedIdx = WeatherStore.getDrawerIndex(appContext)
+                var savedIdx = WeatherStore.getDrawerIndex(appContext)
                 val defIdx = WeatherConfig.pluginInt("default-index", 3)
                 if savedIdx < 0 or savedIdx > layout.size():
                     savedIdx = layout.size() >= defIdx ? defIdx : layout.size()
@@ -410,7 +410,7 @@ class ExteraWeatherBridge:
             suppressSave = false
             Log.w(TAG, "ensureItemInMenuLayout failed", e)
 
-    static sync fn removeItemFromMenuLayout() -> void:
+    static fn removeItemFromMenuLayout() -> void:
         try:
             suppressSave = true
             val layout = MainMenuLayout.getMainMenuLayout()
@@ -424,7 +424,7 @@ class ExteraWeatherBridge:
         catch _e:
             suppressSave = false
 
-    static sync fn notifyDrawerRefresh() -> void:
+    static fn notifyDrawerRefresh() -> void:
         if Looper.myLooper() != Looper.getMainLooper():
             postDrawerRefresh()
             return
@@ -436,7 +436,7 @@ class ExteraWeatherBridge:
         catch _e:
             return
 
-    static sync fn postDrawerRefreshDelayed(delayMs: i64) -> void:
+    static fn postDrawerRefreshDelayed(delayMs: i64) -> void:
         guard mainHandler != null and globalScope != null else: return
         if cachedUiRefresh == null:
             cachedUiRefresh = _UiRefreshJob()
@@ -447,9 +447,9 @@ class ExteraWeatherBridge:
             else:
                 mainHandler.post(cachedUiRefresh)
 
-    static sync fn postDrawerRefresh() -> void = postDrawerRefreshDelayed(0 as i64)
+    static fn postDrawerRefresh() -> void = postDrawerRefreshDelayed(0 as i64)
 
-    static sync fn openWeather(hostFrag: BaseFragment) -> void:
+    static fn openWeather(hostFrag: BaseFragment) -> void:
         try:
             val targetFrag = hostFrag != null ? hostFrag : LaunchActivity.getSafeLastFragment()
             val weatherFrag = PluginUniversalFragment()
@@ -463,13 +463,13 @@ class ExteraWeatherBridge:
         catch e:
             Log.e(TAG, "Failed presenting Weather fragment", e)
 
-    static sync fn openWeatherFromPython() -> void = openWeather(null)
+    static fn openWeatherFromPython() -> void = openWeather(null)
 
-    static sync fn setDrawerTitle(title: String) -> void:
+    static fn setDrawerTitle(title: String) -> void:
         if title != null and title.length() > 0:
             drawerTitle = title
 
-    static sync fn onLoad(ctxObj: Object, mediaDir: String, title: String) -> void:
+    static fn onLoad(ctxObj: Object, mediaDir: String, title: String) -> void:
         val ctx = ctxObj as? Context
         if ctx != null:
             appContext = ctx.getApplicationContext()
@@ -496,7 +496,7 @@ class ExteraWeatherBridge:
         ensureItemInMenuLayout(false)
         postDrawerRefreshDelayed(WeatherConfig.pluginInt("prefetch-delay-ms", 350) as i64)
 
-        // Schedule zero-battery IdleHandler micro-warmup (<= 2-3ms/tick, cancels on unload, zero retained Activity)
+        # Schedule zero-battery IdleHandler micro-warmup (<= 2-3ms/tick, cancels on unload, zero retained Activity)
         RaisinWarmup.scheduleIdle(appContext, || => WeatherScreenController.prewarm(), false)
 
         if prefetchExec != null:
@@ -509,7 +509,7 @@ class ExteraWeatherBridge:
         if appContext != null:
             prefetchExec.execute(r)
 
-    static sync fn onUnload() -> void:
+    static fn onUnload() -> void:
         RaisinWarmup.cancel()
         removeItemFromMenuLayout()
         if Looper.myLooper() == Looper.getMainLooper():
@@ -537,12 +537,12 @@ class ExteraWeatherBridge:
         appContext = null
         Log.i(TAG, "Unloaded ExteraWeather cleanly")
 
-    static sync fn getDebugSummary() -> String:
+    static fn getDebugSummary() -> String:
         val backend = MandaBridge.getHookBackend()
         val hasCtx = appContext != null
         return f"installed={installed} hooks={attachedHookCount} backend={backend} ctx={hasCtx} media={mediaDirPath}"
 
-    static sync fn mountForHost(ctx: Context, root: FrameLayout, rp: ResourcesProvider, mediaDir: String, liveMode: bool) -> WeatherScreenController:
+    static fn mountForHost(ctx: Context, root: FrameLayout, rp: ResourcesProvider, mediaDir: String, liveMode: bool) -> WeatherScreenController:
         appContext = ctx.getApplicationContext()
         mediaDirPath = mediaDir != null ? mediaDir : ""
         root.removeAllViews()

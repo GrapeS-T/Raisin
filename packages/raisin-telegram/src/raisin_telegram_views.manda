@@ -49,11 +49,11 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         self.scope = scope
         self.suppressFeedback = false
 
-    sync fn isDisposed() -> bool:
+    fn isDisposed() -> bool:
         return self.scope != null and not self.scope.active
 
     @override
-    sync fn onScrollChange(v: View, scrollX: i32, scrollY: i32, oldScrollX: i32, oldScrollY: i32) -> void:
+    fn onScrollChange(v: View, scrollX: i32, scrollY: i32, oldScrollX: i32, oldScrollY: i32) -> void:
         val _ = v
         val _1 = scrollX
         val _2 = scrollY
@@ -64,7 +64,7 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         if self.rc != null:
             self.rc.onScrollSync()
 
-    static sync fn runAction(act: RaisinAction, store: RaisinStore, newValue: RaisinValue = null) -> void:
+    static fn runAction(act: RaisinAction, store: RaisinStore, newValue: RaisinValue = null) -> void:
         guard act != null else: return
         when act.kind:
             RaisinAction.KIND_EMIT:
@@ -81,7 +81,7 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
             else -> val _ = 0
 
     @override
-    sync fn onClick(v: View) -> void:
+    fn onClick(v: View) -> void:
         if self.isDisposed() or self.node == null:
             return
         val k = self.node.kind
@@ -149,7 +149,7 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onTapAction, self.store, null)
 
     @override
-    sync fn onLongClick(v: View) -> bool:
+    fn onLongClick(v: View) -> bool:
         if self.isDisposed() or self.node == null or self.node.onLongPressAction == null:
             return false
         if v != null:
@@ -158,7 +158,7 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         return true
 
     @override
-    sync fn onCheckedChanged(view: Switch, isOn: bool) -> void:
+    fn onCheckedChanged(view: Switch, isOn: bool) -> void:
         val _ = view
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
@@ -168,7 +168,7 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofBool(isOn))
 
     @override
-    sync fn onSeek(frac: f32) -> void:
+    fn onSeek(frac: f32) -> void:
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
         val lo = self.node.minVal
@@ -180,20 +180,20 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
 
     @override
-    sync fn onDragStateChanged(dragging: bool) -> void:
+    fn onDragStateChanged(dragging: bool) -> void:
         val _ = dragging
 
     @override
-    sync fn getTimeLabel(progress: f32) -> CharSequence:
+    fn getTimeLabel(progress: f32) -> CharSequence:
         val pct = (progress * 100.0f) as i32
         return f"{pct}%"
 
     @override
-    sync fn getAccessibilityValue() -> CharSequence:
+    fn getAccessibilityValue() -> CharSequence:
         return null
 
     @override
-    sync fn onSeekBarDrag(stop: bool, frac: f32) -> void:
+    fn onSeekBarDrag(stop: bool, frac: f32) -> void:
         val _ = stop
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
@@ -206,23 +206,23 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofFloat(mapped))
 
     @override
-    sync fn onSeekBarPressed(pressed: bool) -> void:
+    fn onSeekBarPressed(pressed: bool) -> void:
         val _ = pressed
 
     @override
-    sync fn getContentDescription() -> CharSequence:
+    fn getContentDescription() -> CharSequence:
         return null
 
     @override
-    sync fn getStepsCount() -> i32:
+    fn getStepsCount() -> i32:
         return 0
 
     @override
-    sync fn needVisuallyDivideSteps() -> bool:
+    fn needVisuallyDivideSteps() -> bool:
         return false
 
     @override
-    sync fn onOptionSelected(chosen: i32) -> void:
+    fn onOptionSelected(chosen: i32) -> void:
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
         self.node.intVal = chosen
@@ -231,11 +231,11 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofInt(chosen))
 
     @override
-    sync fn onTouchEnd() -> void:
+    fn onTouchEnd() -> void:
         val _ = 0
 
     @override
-    sync fn run(arg: Object) -> void:
+    fn run(arg: Object) -> void:
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
         val iObj = arg as? JInt
@@ -243,12 +243,12 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         self.dispatchTabChosen(chosen)
 
     @override
-    sync fn run(chosen: i32) -> void:
+    fn run(chosen: i32) -> void:
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
         self.dispatchTabChosen(chosen)
 
-    sync fn dispatchTabChosen(chosen: i32) -> void:
+    fn dispatchTabChosen(chosen: i32) -> void:
         self.node.intVal = chosen
         if self.store != null and self.node.bindingSlot.length() > 0:
             self.store.setInt(self.node.bindingSlot, chosen)
@@ -256,21 +256,21 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onTapAction, self.store, RaisinValue.ofInt(chosen))
 
     @override
-    sync fn beforeTextChanged(s: CharSequence, start: i32, count: i32, after: i32) -> void:
+    fn beforeTextChanged(s: CharSequence, start: i32, count: i32, after: i32) -> void:
         val _ = s
         val _1 = start
         val _2 = count
         val _3 = after
 
     @override
-    sync fn onTextChanged(s: CharSequence, start: i32, before: i32, count: i32) -> void:
+    fn onTextChanged(s: CharSequence, start: i32, before: i32, count: i32) -> void:
         val _ = s
         val _1 = start
         val _2 = before
         val _3 = count
 
     @override
-    sync fn afterTextChanged(ed: Editable) -> void:
+    fn afterTextChanged(ed: Editable) -> void:
         if self.isDisposed() or self.node == null or self.suppressFeedback:
             return
         val nextText = ed != null ? ed.toString() : ""
@@ -282,9 +282,9 @@ class RaisinViewEventBinding implements OnClickListener, OnLongClickListener, On
         runAction(self.node.onChangeAction, self.store, RaisinValue.ofString(nextText))
 
 object RaisinTelegramViews:
-    static sync fn formatTelegramText(raw: String, fontMetrics: FontMetricsInt, richTags: bool) -> CharSequence:
+    static fn formatTelegramText(raw: String, fontMetrics: FontMetricsInt, richTags: bool) -> CharSequence:
         val safe = raw != null ? raw : ""
-        let cs: CharSequence = safe
+        var cs: CharSequence = safe
         if richTags and safe.indexOf("*") >= 0:
             try:
                 val tagged: CharSequence = AndroidUtilities.replaceTags(safe)
@@ -300,14 +300,14 @@ object RaisinTelegramViews:
             return cs
         return cs
 
-    static sync fn resolveForeground(st: RaisinStyle, theme: RaisinTheme, defaultToken: String) -> i32:
+    static fn resolveForeground(st: RaisinStyle, theme: RaisinTheme, defaultToken: String) -> i32:
         if st.fgKey >= 0:
             return theme.getColorByKey(st.fgKey, theme.resolveToken(defaultToken, 0xFF000000 as i32))
         if st.fgToken != null and st.fgToken.length() > 0:
             return theme.resolveColor(st.fgToken, theme.resolveToken(defaultToken, 0xFF000000 as i32))
         return theme.resolveToken(defaultToken, 0xFF000000 as i32)
 
-    static sync fn resolveGravity(align: i32, verticalContainer: bool) -> i32:
+    static fn resolveGravity(align: i32, verticalContainer: bool) -> i32:
         if verticalContainer:
             when align:
                 RaisinStyle.ALIGN_START -> return Gravity.LEFT
@@ -320,7 +320,7 @@ object RaisinTelegramViews:
             RaisinStyle.ALIGN_END -> return Gravity.BOTTOM
             else -> return Gravity.CENTER_VERTICAL
 
-    static sync fn createIconSettingRow(ctx: Context) -> View:
+    static fn createIconSettingRow(ctx: Context) -> View:
         val row = LinearLayout(ctx)
         row.setOrientation(LinearLayout.HORIZONTAL)
         row.setGravity(Gravity.CENTER_VERTICAL)
@@ -351,7 +351,7 @@ object RaisinTelegramViews:
         row.addView(valTv, valLp)
         return row
 
-    static sync fn createView(
+    static fn createView(
         ctx: Context,
         node: RaisinNode,
         rc: RaisinSurface.RaisinRenderContext,
@@ -531,7 +531,7 @@ object RaisinTelegramViews:
                 val fallback = FrameLayout(ctx)
                 return fallback
 
-    static sync fn patchView(
+    static fn patchView(
         view: View,
         node: RaisinNode,
         rc: RaisinSurface.RaisinRenderContext,
@@ -559,7 +559,7 @@ object RaisinTelegramViews:
                 if ll != null:
                     ll.setGravity(st.gravity != 0 ? st.gravity : resolveGravity(st.align, false))
             RaisinNode.KIND_DIVIDER:
-                let isLine = true
+                var isLine = true
                 try:
                     isLine = (ExteraConfig.getDividerStyle() == DividerStyle.LINE)
                 catch _e:
@@ -596,7 +596,7 @@ object RaisinTelegramViews:
                     else:
                         tv.setGravity(Gravity.LEFT)
                     val flags = tv.getPaintFlags()
-                    let nextFlags = flags
+                    var nextFlags = flags
                     if st.underline:
                         nextFlags = (nextFlags | Paint.UNDERLINE_TEXT_FLAG)
                     if st.strikethrough:
@@ -637,7 +637,7 @@ object RaisinTelegramViews:
                         if bmp != null:
                             iv.setImageBitmap(bmp)
                     else:
-                        let resId = node.iconRes
+                        var resId = node.iconRes
                         if resId == 0 and node.iconName != null and node.iconName.length() > 0:
                             resId = iv.getContext().getResources().getIdentifier(node.iconName, "drawable", iv.getContext().getPackageName())
                         if resId != 0:
@@ -730,7 +730,7 @@ object RaisinTelegramViews:
                     sb.updateColors()
                     val lo = node.minVal
                     val hi = node.maxVal > lo ? node.maxVal : (lo + 1.0f)
-                    let frac = (node.floatVal - lo) / (hi - lo)
+                    var frac = (node.floatVal - lo) / (hi - lo)
                     if frac < 0.0f:
                         frac = 0.0f
                     if frac > 1.0f:
@@ -804,7 +804,7 @@ object RaisinTelegramViews:
                         wsb.setWaveStyle(2.5f, 2.0f, 20.0f, 12.0f, 3.0f, 14.0f)
                     val lo = node.minVal
                     val hi = node.maxVal > lo ? node.maxVal : 1.0f
-                    let frac = (node.floatVal - lo) / (hi - lo)
+                    var frac = (node.floatVal - lo) / (hi - lo)
                     if frac < 0.0f: frac = 0.0f
                     if frac > 1.0f: frac = 1.0f
                     wsb.setProgress(frac, (not isNew) or animated)
@@ -827,7 +827,7 @@ object RaisinTelegramViews:
                     if st.widthDp > 0.0f:
                         rpv.setSize(AndroidUtilities.dp(st.widthDp))
             RaisinNode.KIND_TEXT_FIELD:
-                let et: EditTextBoldCursor = view as? EditTextBoldCursor
+                var et: EditTextBoldCursor = view as? EditTextBoldCursor
                 val otc = view as? OutlineTextContainerView
                 if otc != null:
                     otc.updateColors()
@@ -863,7 +863,7 @@ object RaisinTelegramViews:
                 val fsf = view as? FragmentSearchField
                 if fsf != null:
                     fsf.updateColors()
-                    val et = fsf.editText
+                    var et = fsf.editText
                     if et != null:
                         if node.placeholder.length() > 0:
                             et.setHint(node.placeholder)
@@ -939,7 +939,7 @@ object RaisinTelegramViews:
                     if node.checked:
                         try:
                             val ctx = tipc.getContext()
-                            val resId = ctx.getResources().getIdentifier("greydivider", "drawable", ctx.getPackageName())
+                            var resId = ctx.getResources().getIdentifier("greydivider", "drawable", ctx.getPackageName())
                             if resId != 0:
                                 val d = Theme.getThemedDrawableByKey(ctx, resId, Theme.key_windowBackgroundGrayShadow, rp)
                                 tipc.setBackground(d)
@@ -1033,5 +1033,5 @@ object RaisinTelegramViews:
 
         binding.suppressFeedback = false
 
-    static sync fn ownsBackground(kind: i32) -> bool:
+    static fn ownsBackground(kind: i32) -> bool:
         return kind == RaisinNode.KIND_BUTTON or kind == RaisinNode.KIND_CIRCLE or kind == RaisinNode.KIND_DIVIDER or kind == RaisinNode.KIND_DIVIDER_CELL or kind == RaisinNode.KIND_GRAY_SECTION or kind == RaisinNode.KIND_SEGMENTS or kind == RaisinNode.KIND_SEARCH_FIELD or kind == RaisinNode.KIND_TEXT_FIELD or kind == RaisinNode.KIND_TG_SHADOW or kind == RaisinNode.KIND_TG_FOOTER or kind == RaisinNode.KIND_HEADER_FADE

@@ -37,13 +37,13 @@ class _BackdropBlur3Capture implements IBlur3Capture:
     init(backdropView: View):
         self.backdropView = backdropView
 
-    static sync fn drawBackdropClamped(canvas: Canvas, position: RectF, backdropView: View) -> void:
+    static fn drawBackdropClamped(canvas: Canvas, position: RectF, backdropView: View) -> void:
         guard canvas != null and backdropView != null else: return
         val bw = backdropView.getWidth()
         val bh = backdropView.getHeight()
         val bx = backdropView.getX()
         val by = backdropView.getY()
-        // Fill negative/overflow blur padding edges with stretched sky color so blurred edges NEVER bleed black/transparent
+        # Fill negative/overflow blur padding edges with stretched sky color so blurred edges NEVER bleed black/transparent
         if position != null and bw > 0 and bh > 0:
             val bwf = bw as f32
             val bhf = bh as f32
@@ -62,11 +62,11 @@ class _BackdropBlur3Capture implements IBlur3Capture:
         canvas.restore()
 
     @override
-    sync fn capture(canvas: Canvas, position: RectF) -> void:
+    fn capture(canvas: Canvas, position: RectF) -> void:
         drawBackdropClamped(canvas, position, self.backdropView)
 
     @override
-    sync fn captureCalculateHash(hash: IBlur3Hash, position: RectF) -> void:
+    fn captureCalculateHash(hash: IBlur3Hash, position: RectF) -> void:
         val _p = position
         if hash != null:
             hash.unsupported()
@@ -78,7 +78,7 @@ class _HeaderFadeCapture implements IBlur3Capture:
         self.fade = fade
 
     @override
-    sync fn capture(canvas: Canvas, position: RectF) -> void:
+    fn capture(canvas: Canvas, position: RectF) -> void:
         guard canvas != null and self.fade != null else: return
         val f = self.fade
         _BackdropBlur3Capture.drawBackdropClamped(canvas, position, f.backdropView)
@@ -124,7 +124,7 @@ class _HeaderFadeCapture implements IBlur3Capture:
             canvas.restore()
 
     @override
-    sync fn captureCalculateHash(hash: IBlur3Hash, position: RectF) -> void:
+    fn captureCalculateHash(hash: IBlur3Hash, position: RectF) -> void:
         val _p = position
         if hash != null:
             hash.unsupported()
@@ -136,43 +136,43 @@ class _NeutralGlassColorProvider implements BlurredBackgroundColorProvider:
         self.bgColor = bgColor
 
     @override
-    sync fn getBackgroundColor() -> i32:
+    fn getBackgroundColor() -> i32:
         return self.bgColor
 
     @override
-    sync fn getOutlineColor() -> i32:
+    fn getOutlineColor() -> i32:
         return 0
 
     @override
-    sync fn getOutlineShadowColor() -> i32:
+    fn getOutlineShadowColor() -> i32:
         return 0
 
     @override
-    sync fn getOutlineWidth() -> f32:
+    fn getOutlineWidth() -> f32:
         return 0.0f
 
     @override
-    sync fn getShadowColor() -> i32:
+    fn getShadowColor() -> i32:
         return 0
 
     @override
-    sync fn getShadowDyOverride() -> f32:
+    fn getShadowDyOverride() -> f32:
         return 0.0f
 
     @override
-    sync fn getShadowRadiusOverride() -> f32:
+    fn getShadowRadiusOverride() -> f32:
         return 0.0f
 
     @override
-    sync fn getStrokeColorBottom() -> i32:
+    fn getStrokeColorBottom() -> i32:
         return 0
 
     @override
-    sync fn getStrokeColorFull() -> i32:
+    fn getStrokeColorFull() -> i32:
         return 0
 
     @override
-    sync fn getStrokeColorTop() -> i32:
+    fn getStrokeColorTop() -> i32:
         return 0
 
 class RaisinHeaderFade:
@@ -233,8 +233,8 @@ class RaisinHeaderFade:
 
             let fadeSrc: GlassSource = ovCol as GlassSource
             if BuildVersion.SDK_INT >= 31:
-                // 5x downsampled GlassCaptureSourceCanvas (216x64 = 25x fewer pixels, single AGSL pass -> 60/120fps)
-                // Shared between BOTH header fade AND header liquid glass buttons so header controls refract live scrolled content!
+                # 5x downsampled GlassCaptureSourceCanvas (216x64 = 25x fewer pixels, single AGSL pass -> 60/120fps)
+                # Shared between BOTH header fade AND header liquid glass buttons so header controls refract live scrolled content!
                 val hc = GlassCaptureSourceCanvas()
                 hc.setAllowDownsample(true)
                 val capImpl: IBlur3Capture = _HeaderFadeCapture(self)
@@ -283,46 +283,46 @@ class RaisinHeaderFade:
         catch e:
             RaisinDebug.e("RaisinBlur", "RaisinHeaderFade init failed", e)
 
-    sync fn trackOverlayView(v: View) -> void:
+    fn trackOverlayView(v: View) -> void:
         guard v != null and not self.disposed else: return
         for i in 0..self.headerOverlayViews.size():
             if self.headerOverlayViews.get(i) == v:
                 return
         self.headerOverlayViews.add(v)
 
-    sync fn invalidateOverlayViews() -> void:
+    fn invalidateOverlayViews() -> void:
         val n = self.headerOverlayViews.size()
         for i in 0..n:
             val v = self.headerOverlayViews.get(i) as? View
             if v != null and v.isAttachedToWindow() and v.getVisibility() == View.VISIBLE:
                 v.postInvalidateOnAnimation()
 
-    sync fn updateRefs(backdropView: View, contentView: View) -> void:
+    fn updateRefs(backdropView: View, contentView: View) -> void:
         if backdropView != null:
             self.backdropView = backdropView
         if contentView != null:
             self.contentView = contentView
         self.dirty = true
 
-    sync fn markScrollDirty() -> void:
+    fn markScrollDirty() -> void:
         guard not self.disposed and self.headerView != null else: return
         self.dirty = true
         self.headerView.postInvalidateOnAnimation()
         self.invalidateOverlayViews()
 
-    sync fn invalidateHeader() -> void:
+    fn invalidateHeader() -> void:
         guard not self.disposed and self.headerView != null else: return
         self.dirty = true
         self.headerView.postInvalidateOnAnimation()
         self.invalidateOverlayViews()
 
-    sync fn needsScrollSync() -> bool:
+    fn needsScrollSync() -> bool:
         if self.disposed or self.headerView == null or self.headerView.getVisibility() != View.VISIBLE:
             return false
         val curScrollY = self.contentView != null ? self.contentView.getScrollY() : 0
         return self.dirty or self.lastScrollY != curScrollY
 
-    sync fn record(width: i32, allowInvalidate: bool = false) -> void:
+    fn record(width: i32, allowInvalidate: bool = false) -> void:
         guard not self.disposed and self.headerView != null and self.fadeDrawable != null else: return
         guard self.headerView.getVisibility() == View.VISIBLE else: return
         val hh = self.headerView.getHeight()
@@ -334,7 +334,7 @@ class RaisinHeaderFade:
         if not self.dirty and not geomChanged and not scrollChanged:
             return
         val now = SystemClock.uptimeMillis()
-        // Zero throttle while scrolling or on size change; 150ms idle throttle for video backdrop refresh
+        # Zero throttle while scrolling or on size change; 150ms idle throttle for video backdrop refresh
         val minGap = (geomChanged or scrollChanged or self.lastRecordMs == (0 as i64)) ? (0 as i64) : (150 as i64)
         if minGap > (0 as i64) and (now - self.lastRecordMs) < minGap:
             return
@@ -364,7 +364,7 @@ class RaisinHeaderFade:
         catch _e:
             return
 
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         self.disposed = true
         if self.headerView != null:
             try:
@@ -444,12 +444,12 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
         self.lastCapH = 0
         self.frameCount = 0
 
-    sync fn markDirty() -> void:
+    fn markDirty() -> void:
         self.dirty = true
         if self.headerFade != null:
             self.headerFade.dirty = true
 
-    sync fn forceRecordNow() -> void:
+    fn forceRecordNow() -> void:
         guard not self.paused and self.rootContainer != null and self.backdropView != null else: return
         val now = SystemClock.uptimeMillis()
         val minInterval = self.fastCapture ? (33 as i64) : (100 as i64)
@@ -460,12 +460,12 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
             if self.headerFade != null:
                 self.headerFade.invalidateHeader()
 
-    sync fn invalidateIfAttached() -> void:
+    fn invalidateIfAttached() -> void:
         val rootRef = self.rootContainer
         if rootRef != null and rootRef.isAttachedToWindow():
             rootRef.postInvalidateOnAnimation()
 
-    static sync fn detachPreDrawSafe(root: ViewGroup, listener: OnPreDrawListener) -> void:
+    static fn detachPreDrawSafe(root: ViewGroup, listener: OnPreDrawListener) -> void:
         if root == null or listener == null:
             return
         try:
@@ -475,12 +475,12 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
         catch _e:
             val _ = 0
 
-    sync fn _captureHardware(rw: i32, rh: i32, useCaptureCanvas: bool, needInitial: bool) -> void:
+    fn _captureHardware(rw: i32, rh: i32, useCaptureCanvas: bool, needInitial: bool) -> void:
         if useCaptureCanvas:
             try:
                 if needInitial and self.positions != null:
                     self.positions.clear()
-                    // Overscan top/bottom so cards scrolling under the header never clip to transparent/black at y < 0
+                    # Overscan top/bottom so cards scrolling under the header never clip to transparent/black at y < 0
                     self.positions.add(0.0f, -240.0f, rw as f32, (rh + 120) as f32)
                     self.captureCanvas.setPositions(self.positions)
                     self.captureCanvas.setRootView(self.rootContainer)
@@ -523,7 +523,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
                 RaisinDebug.e("RaisinBlur", "Native Frosted GlassSourceRenderNode recording failed", e)
 
     @override
-    sync fn onPreDraw() -> bool:
+    fn onPreDraw() -> bool:
         if self.paused or self.rootContainer == null or self.backdropView == null:
             return true
         if self.scope != null and not self.scope.active:
@@ -533,7 +533,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
         if rw <= 0 or rh <= 0:
             return true
 
-        // First-frame instant-open: let frame 1 draw with fast fallback tint and defer heavy Blur3 capture to frame 2
+        # First-frame instant-open: let frame 1 draw with fast fallback tint and defer heavy Blur3 capture to frame 2
         if not self.firstFrameDeferred:
             self.firstFrameDeferred = true
             self.dirty = true
@@ -581,7 +581,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
                         self.backdropView.draw(c)
                         c.restore()
 
-                        let blurred: Bitmap = null
+                        var blurred: Bitmap = null
                         if NativeLoader.loaded():
                             if self.blurBmp == null or self.blurBmp.getWidth() != sw or self.blurBmp.getHeight() != sh:
                                 self.blurBmp = Bitmap.createBitmap(sw, sh, BitmapConfig.ARGB_8888)
@@ -605,7 +605,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
                 self.headerFade.dirty = true
 
         if hw and self.headerFade != null:
-            // Only sync card positions right before headerFade captures scrolled cards (VTO watcher stays a fast no-op afterward)
+            # Only sync card positions right before headerFade captures scrolled cards (VTO watcher stays a fast no-op afterward)
             if self.positionWatcher != null and self.headerFade.needsScrollSync():
                 try:
                     self.positionWatcher.onPreDraw()
@@ -616,7 +616,7 @@ class RaisinGlassPreDrawRecorder implements OnPreDrawListener, RaisinDisposable:
         return true
 
     @override
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         self.paused = true
         self.dirty = false
         if self.rootContainer != null:
@@ -687,33 +687,33 @@ class RaisinRenderContext extends RaisinRenderContextBase:
         self.liveGlassActive = (glassFactory != null)
         self.saturationBoost = false
 
-    sync fn markBackdropDirty() -> void:
+    fn markBackdropDirty() -> void:
         if self.recorder != null:
             self.recorder.markDirty()
 
-    sync fn requestGlassUpdate() -> void:
+    fn requestGlassUpdate() -> void:
         if self.recorder != null:
             self.recorder.forceRecordNow()
 
-    sync fn setFastCapture(fast: bool) -> void:
+    fn setFastCapture(fast: bool) -> void:
         if self.recorder != null:
             self.recorder.fastCapture = fast
             if fast:
                 self.recorder.markDirty()
 
-    sync fn setPaused(paused: bool) -> void:
+    fn setPaused(paused: bool) -> void:
         if self.recorder != null:
             self.recorder.paused = paused
             if not paused:
                 self.recorder.markDirty()
 
     @override
-    sync fn onScrollSync() -> void:
-        // Never capture or run ViewPositionWatcher synchronously inside onScrollChange; defer to single VSYNC onPreDraw
+    fn onScrollSync() -> void:
+        # Never capture or run ViewPositionWatcher synchronously inside onScrollChange; defer to single VSYNC onPreDraw
         if self.headerFade != null:
             self.headerFade.markScrollDirty()
 
-    sync fn attachHeaderFade(headerView: View, contentView: View = null, overlayAlpha: i32 = 52) -> void:
+    fn attachHeaderFade(headerView: View, contentView: View = null, overlayAlpha: i32 = 52) -> void:
         guard headerView != null else: return
         if self.headerFade != null and self.headerFade.headerView == headerView:
             self.headerFade.updateRefs(self.backdropView, contentView)
@@ -726,7 +726,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
             self.recorder.headerFade = hf
             self.recorder.markDirty()
 
-    static sync fn fromFragment(fragment: BaseFragment) -> RaisinRenderContext:
+    static fn fromFragment(fragment: BaseFragment) -> RaisinRenderContext:
         guard fragment != null else: return RaisinRenderContext(RaisinTheme.current(null), null, null)
         val rp = fragment.getResourceProvider()
         val theme = RaisinTheme.current(rp)
@@ -742,7 +742,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
             RaisinDebug.w("RaisinBlur", f"BaseFragment.getBaseSimpleGlass() unavailable, using standard context: {e}")
         return RaisinRenderContext(theme, null, null)
 
-    static sync fn createLiveGlass(
+    static fn createLiveGlass(
         theme: RaisinTheme,
         rootContainer: ViewGroup,
         backdropView: View,
@@ -757,22 +757,22 @@ class RaisinRenderContext extends RaisinRenderContextBase:
             return rc
         try:
             val staticColor = GlassSourceColor()
-            // Transparent staticColor so live backdrop shows through cleanly (never opaque white slab)
+            # Transparent staticColor so live backdrop shows through cleanly (never opaque white slab)
             staticColor.setColor(0x00000000)
 
             val bmpFallback = GlassSourceBitmap()
-            let capCanvas: GlassCaptureSourceCanvas = null
+            var capCanvas: GlassCaptureSourceCanvas = null
 
             val glassSource = GlassSourceRenderNode(bmpFallback)
             glassSource.setUnderSource(staticColor)
             glassSource.noClip()
 
-            let frostedSource: GlassSourceRenderNode = glassSource
+            var frostedSource: GlassSourceRenderNode = glassSource
 
             if BuildVersion.SDK_INT >= 31:
-                // Native Telegram Blur3 5x/10x downsampled pipeline (25x-100x faster than full-res RenderNode blur).
-                // IMPORTANT: SourceIndex.GLASS and FROSTED_GLASS bake in RenderNodeEffects.getSaturationX3RenderEffect() (300% saturation -> blue tint).
-                // Use SourceIndex.BLURRED (5x blur, 100% natural color) + SourceIndex.FROSTED_FILTERED (10x frosted, IDENTITY_FILTER) when saturationBoost == false!
+                # Native Telegram Blur3 5x/10x downsampled pipeline (25x-100x faster than full-res RenderNode blur).
+                # IMPORTANT: SourceIndex.GLASS and FROSTED_GLASS bake in RenderNodeEffects.getSaturationX3RenderEffect() (300% saturation -> blue tint).
+                # Use SourceIndex.BLURRED (5x blur, 100% natural color) + SourceIndex.FROSTED_FILTERED (10x frosted, IDENTITY_FILTER) when saturationBoost == false!
                 val cc = GlassCaptureSourceCanvas()
                 cc.setAllowDownsample(true)
                 val capImpl: IBlur3Capture = _BackdropBlur3Capture(backdropView)
@@ -832,7 +832,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
             RaisinDebug.e("RaisinBlur", "Failed to initialize native Components.blur3 GlassSourceRenderNode", e)
         return rc
 
-    static sync fn createSnapshotGlass(
+    static fn createSnapshotGlass(
         theme: RaisinTheme,
         hostContainer: ViewGroup,
         colorProvOverride: BlurredBackgroundColorProvider = null,
@@ -876,21 +876,21 @@ class RaisinRenderContext extends RaisinRenderContextBase:
             RaisinDebug.e("RaisinBlur", "createSnapshotGlass failed", e)
         return rc
 
-    sync fn recaptureSnapshot(overlayToHide: View = null) -> void:
+    fn recaptureSnapshot(overlayToHide: View = null) -> void:
         if self.glassRoot == null:
             return
         val w = self.glassRoot.getWidth()
         val h = self.glassRoot.getHeight()
         if w <= 0 or h <= 0:
             return
-        let prevVis = View.VISIBLE
+        var prevVis = View.VISIBLE
         if overlayToHide != null:
             prevVis = overlayToHide.getVisibility()
             overlayToHide.setVisibility(View.INVISIBLE)
         try:
             val hw = self.glassRoot.isHardwareAccelerated()
             if hw and BuildVersion.SDK_INT >= 31:
-                let wantLiquid = false
+                var wantLiquid = false
                 try:
                     wantLiquid = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
                 catch _el:
@@ -926,7 +926,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
         if overlayToHide != null:
             overlayToHide.setVisibility(prevVis)
 
-    sync fn getOrCreateGlassFactory() -> BlurredBackgroundDrawableViewFactory:
+    fn getOrCreateGlassFactory() -> BlurredBackgroundDrawableViewFactory:
         if self.glassFactory != null:
             return self.glassFactory
         if self.fallbackGlassFactory == null:
@@ -942,18 +942,18 @@ class RaisinRenderContext extends RaisinRenderContextBase:
                 self.fallbackGlassFactory = null
         return self.fallbackGlassFactory
 
-    sync fn getOrCreateFrostedGlassFactory() -> BlurredBackgroundDrawableViewFactory:
+    fn getOrCreateFrostedGlassFactory() -> BlurredBackgroundDrawableViewFactory:
         if self.frostedGlassFactory != null:
             return self.frostedGlassFactory
         return self.getOrCreateGlassFactory()
 
-    sync fn getOrCreateHeaderGlassFactory() -> BlurredBackgroundDrawableViewFactory:
+    fn getOrCreateHeaderGlassFactory() -> BlurredBackgroundDrawableViewFactory:
         if self.headerFade != null and self.headerFade.headerGlassFactory != null:
             return self.headerFade.headerGlassFactory
         return self.getOrCreateGlassFactory()
 
     @override
-    sync fn dispose() -> void:
+    fn dispose() -> void:
         if self.recorder != null:
             self.recorder.dispose()
             self.recorder = null
@@ -981,7 +981,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
         self.captureCanvas = null
         self.frostedGlassFactory = null
 
-    sync fn refreshGlassSettings() -> void:
+    fn refreshGlassSettings() -> void:
         try:
             val _gs = GlassEngine.getCurrentGlassSettings()
             if self.liveGlassSource != null:
@@ -993,7 +993,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
         catch e:
             RaisinDebug.w("RaisinBlur", f"refreshGlassSettings notice: {e}")
 
-    sync fn resolveNeutralProvider(col: i32) -> BlurredBackgroundColorProvider:
+    fn resolveNeutralProvider(col: i32) -> BlurredBackgroundColorProvider:
         val key = JInt.valueOf(col)
         val cached = self.neutralProviders.get(key) as? BlurredBackgroundColorProvider
         if cached != null:
@@ -1002,7 +1002,7 @@ class RaisinRenderContext extends RaisinRenderContextBase:
         self.neutralProviders.put(key, created)
         return created
 
-    sync fn resolveGlassProvider(preset: String) -> BlurredBackgroundColorProvider:
+    fn resolveGlassProvider(preset: String) -> BlurredBackgroundColorProvider:
         val rp: ResourcesProvider = self.theme != null ? self.theme.rp : null
         val p = preset != null ? preset : "liquid"
         try:
@@ -1067,13 +1067,13 @@ object RaisinSurface:
     static ARROW_RIGHT: i32 = 2
     static ARROW_BOTTOM: i32 = 3
 
-    static sync fn dp(v: f32) -> i32:
+    static fn dp(v: f32) -> i32:
         return AndroidUtilities.dp(v)
 
-    static sync fn dpf(v: f32) -> f32:
+    static fn dpf(v: f32) -> f32:
         return AndroidUtilities.dpf2(v)
 
-    static sync fn attachArrowGlass(
+    static fn attachArrowGlass(
         view: View,
         rc: RaisinRenderContext,
         preset: String = "hint",
@@ -1115,14 +1115,14 @@ object RaisinSurface:
         view.setBackground(gd)
         return null
 
-    static sync fn resolveCornerRadiusDp(st: RaisinStyle, theme: RaisinTheme) -> f32:
+    static fn resolveCornerRadiusDp(st: RaisinStyle, theme: RaisinTheme) -> f32:
         if st.cornerRadiusDp == RaisinStyle.RADIUS_SECTION:
             return theme.sectionRadiusDp()
         if st.cornerRadiusDp > 0.0f:
             return st.cornerRadiusDp
         return 0.0f
 
-    static sync fn applyStyle(
+    static fn applyStyle(
         view: View,
         st: RaisinStyle,
         rc: RaisinRenderContext,
@@ -1164,7 +1164,7 @@ object RaisinSurface:
         if st.shadowRadiusDp > 0.0f and not st.glassEnabled:
             view.setElevation(dpf(st.shadowRadiusDp))
 
-        let activeGlass: BlurredBackgroundDrawable = existingGlass
+        var activeGlass: BlurredBackgroundDrawable = existingGlass
         if not skipBackground:
             if st.glassEnabled:
                 activeGlass = applyLiquidGlass(view, st, rc, existingGlass)
@@ -1201,17 +1201,17 @@ object RaisinSurface:
 
         return activeGlass
 
-    static sync fn isFrostedOnlyPreset(preset: String) -> bool:
+    static fn isFrostedOnlyPreset(preset: String) -> bool:
         if preset == null:
             return false
         return preset == "frosted" or preset == "frostedPanel" or preset == "frostedBar" or preset == "frostedFab" or preset == "frostedPill" or preset == "frostedSheet" or preset == "neutralFrosted" or preset == "neutralActiveFrosted"
 
-    static sync fn isHeaderGlassPreset(preset: String) -> bool:
+    static fn isHeaderGlassPreset(preset: String) -> bool:
         if preset == null:
             return false
         return preset == "header" or preset == "headerLiquid" or preset == "headerPill" or preset == "headerNeutral" or preset == "headerNeutralActive"
 
-    static sync fn invalidateTree(v: View) -> void:
+    static fn invalidateTree(v: View) -> void:
         if v == null:
             return
         val bg = v.getBackground()
@@ -1227,7 +1227,7 @@ object RaisinSurface:
             for i in 0..n:
                 invalidateTree(vg.getChildAt(i))
 
-    static sync fn applyLiquidGlass(
+    static fn applyLiquidGlass(
         view: View,
         st: RaisinStyle,
         rc: RaisinRenderContext,
@@ -1288,11 +1288,11 @@ object RaisinSurface:
         view.setBackground(gd)
         return null
 
-    static sync fn parseGradientColors(spec: String, theme: RaisinTheme) -> [i32]:
+    static fn parseGradientColors(spec: String, theme: RaisinTheme) -> [i32]:
         if spec == null or spec.length() == 0:
             return null
         val list = ArrayList()
-        let start = 0
+        var start = 0
         val n = spec.length()
         while start <= n:
             val comma = spec.indexOf(",", start)
@@ -1311,8 +1311,8 @@ object RaisinSurface:
             arr[i] = v != null ? v.intValue() : 0
         return arr
 
-    static sync fn applySolidOrRippleBackground(view: View, st: RaisinStyle, theme: RaisinTheme) -> void:
-        let bgCol = 0
+    static fn applySolidOrRippleBackground(view: View, st: RaisinStyle, theme: RaisinTheme) -> void:
+        var bgCol = 0
         if st.bgKey >= 0:
             bgCol = theme.getColorByKey(st.bgKey, 0)
         elif st.bgToken != null and st.bgToken.length() > 0:
@@ -1377,7 +1377,7 @@ object RaisinSurface:
         elif bgCol != 0:
             view.setBackgroundColor(bgCol)
 
-    static sync fn playEnterTransition(
+    static fn playEnterTransition(
         view: View,
         transitionKind: String,
         durationMs: i64 = 280,

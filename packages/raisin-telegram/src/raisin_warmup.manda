@@ -27,7 +27,7 @@ class _RaisinWarmupIdle implements IdleHandler:
         self.appCtx = appCtx
         self.totalNs = 0 as i64
 
-    sync fn isLowPower() -> bool:
+    fn isLowPower() -> bool:
         try:
             if self.appCtx != null:
                 val pm = self.appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -37,7 +37,7 @@ class _RaisinWarmupIdle implements IdleHandler:
             val _ = 0
         return false
 
-    sync fn isGlassAllowed() -> bool:
+    fn isGlassAllowed() -> bool:
         if not self.allowGlass:
             return false
         if self.isLowPower():
@@ -48,7 +48,7 @@ class _RaisinWarmupIdle implements IdleHandler:
             return true
 
     @override
-    sync fn queueIdle() -> bool:
+    fn queueIdle() -> bool:
         if self.cancelled:
             RaisinWarmup.onFinished(self)
             return false
@@ -58,11 +58,11 @@ class _RaisinWarmupIdle implements IdleHandler:
             return false
 
         val t0 = System.nanoTime()
-        let keepGoing = false
+        var keepGoing = false
         try:
             when self.step:
                 0:
-                    // Step 0 (<= 1ms): <clinit> + theme token precache (zero View allocations)
+                    # Step 0 (<= 1ms): <clinit> + theme token precache (zero View allocations)
                     val theme = RaisinTheme.current(null)
                     val _c1 = theme.resolveToken("card", 0)
                     val _c2 = theme.resolveToken("text", 0)
@@ -72,7 +72,7 @@ class _RaisinWarmupIdle implements IdleHandler:
                     self.step = 1
                     keepGoing = true
                 1:
-                    // Step 1 (<= 2ms): ThreadLocal MandaArena slab warmup + optional comptime KDL doc cache
+                    # Step 1 (<= 2ms): ThreadLocal MandaArena slab warmup + optional comptime KDL doc cache
                     arena w:
                         val _p = w.allocPaint()
                         val _r = w.allocRect()
@@ -84,7 +84,7 @@ class _RaisinWarmupIdle implements IdleHandler:
                     self.step = 2
                     keepGoing = self.isGlassAllowed()
                 2:
-                    // Step 2 (optional, <= 2ms): lightweight Blur3/Glass class-load warmup when not in LiteMode/Battery Saver
+                    # Step 2 (optional, <= 2ms): lightweight Blur3/Glass class-load warmup when not in LiteMode/Battery Saver
                     if self.isGlassAllowed():
                         val _gs = GlassEngine.getCurrentGlassSettings()
                     self.step = 3
@@ -99,7 +99,7 @@ class _RaisinWarmupIdle implements IdleHandler:
         self.totalNs = self.totalNs + dt
         RaisinWarmup.recordStep(self.step, dt)
 
-        // Strict budget guard: if a step exceeded 4ms on a busy device, yield remaining steps cleanly
+        # Strict budget guard: if a step exceeded 4ms on a busy device, yield remaining steps cleanly
         if dt > (4000000 as i64) and self.step >= 2:
             keepGoing = false
 
@@ -115,10 +115,10 @@ object RaisinWarmup:
     totalWarmupNs: i64 = 0 as i64
     hasOpenedBefore: bool = false
 
-    static sync fn markScreenOpened() -> void:
+    static fn markScreenOpened() -> void:
         hasOpenedBefore = true
 
-    static sync fn attachOnMainThread(handler: _RaisinWarmupIdle) -> void:
+    static fn attachOnMainThread(handler: _RaisinWarmupIdle) -> void:
         if handler == null or handler.cancelled:
             return
         try:
@@ -128,7 +128,7 @@ object RaisinWarmup:
         catch _e2:
             val _ = 0
 
-    static sync fn scheduleIdle(ctx: Context = null, prewarmHook: Runnable = null, allowGlassWarmup: bool = false) -> bool:
+    static fn scheduleIdle(ctx: Context = null, prewarmHook: Runnable = null, allowGlassWarmup: bool = false) -> bool:
         cancel()
         val appCtx = ctx != null ? ctx.getApplicationContext() : null
         val wantGlass = allowGlassWarmup or hasOpenedBefore
@@ -149,7 +149,7 @@ object RaisinWarmup:
             activeHandler = null
             return false
 
-    static sync fn cancel() -> void:
+    static fn cancel() -> void:
         val h = activeHandler
         activeHandler = null
         if h == null:
@@ -166,15 +166,15 @@ object RaisinWarmup:
         catch _e:
             val _ = 0
 
-    static sync fn recordStep(stepDone: i32, dtNs: i64) -> void:
+    static fn recordStep(stepDone: i32, dtNs: i64) -> void:
         completedSteps = stepDone
         totalWarmupNs = totalWarmupNs + dtNs
 
-    static sync fn onFinished(h: _RaisinWarmupIdle) -> void:
+    static fn onFinished(h: _RaisinWarmupIdle) -> void:
         if activeHandler == h:
             activeHandler = null
             if RaisinDebug.enabled:
                 RaisinDebug.d("RaisinWarmup", f"Idle micro-warmup done: steps={completedSteps} total={RaisinDebug.profFormatUs(totalWarmupNs)}")
 
-    static sync fn stats() -> String:
+    static fn stats() -> String:
         return f"steps={completedSteps} total={RaisinDebug.profFormatUs(totalWarmupNs)} active={activeHandler != null}"

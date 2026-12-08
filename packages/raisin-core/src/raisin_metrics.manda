@@ -9,7 +9,7 @@ object RaisinMetrics:
     static volatile statusBarPxVal: i32 = 0
     static volatile navBarPxVal: i32 = 0
 
-    static sync fn syncFromContext(ctx: Context) -> void:
+    static fn syncFromContext(ctx: Context) -> void:
         guard ctx != null else: return
         try:
             val res = ctx.getResources()
@@ -26,7 +26,7 @@ object RaisinMetrics:
         catch _e:
             val _ = 0
 
-    static sync fn setInsets(density: f32, statusBarPx: i32, navBarPx: i32) -> void:
+    static fn setInsets(density: f32, statusBarPx: i32, navBarPx: i32) -> void:
         if density > 0.0f:
             densityVal = density
         if statusBarPx > 0:
@@ -34,7 +34,7 @@ object RaisinMetrics:
         if navBarPx >= 0:
             navBarPxVal = navBarPx
 
-    static sync fn density() -> f32:
+    static fn density() -> f32:
         if densityVal > 0.0f:
             return densityVal
         try:
@@ -48,16 +48,16 @@ object RaisinMetrics:
             val _ = 0
         return 1.0f
 
-    static sync fn dpf(dpVal: f32) -> f32:
+    static fn dpf(dpVal: f32) -> f32:
         return dpVal * density()
 
-    static sync fn dp(dpVal: f32) -> i32:
+    static fn dp(dpVal: f32) -> i32:
         if dpVal == 0.0f:
             return 0
         val raw = dpVal * density()
         return raw >= 0.0f ? ((raw + 0.5f) as i32) : ((raw - 0.5f) as i32)
 
-    static sync fn statusBarDp() -> f32:
+    static fn statusBarDp() -> f32:
         if statusBarPxVal > 0:
             return (statusBarPxVal as f32) / density()
         try:
@@ -73,7 +73,7 @@ object RaisinMetrics:
             val _ = 0
         return 34.0f
 
-    static sync fn navBarDp() -> f32:
+    static fn navBarDp() -> f32:
         if navBarPxVal > 0:
             return (navBarPxVal as f32) / density()
         try:

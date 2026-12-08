@@ -19,14 +19,14 @@ class WeatherCity:
         self.lat = lat
         self.lon = lon
 
-    sync fn subtitle() -> String:
+    fn subtitle() -> String:
         val hasReg = self.region != null and self.region.length() > 0
         val hasCtry = self.country != null and self.country.length() > 0
         if hasReg and hasCtry:
             return self.region.equals(self.name) ? self.country : f"{self.region}, {self.country}"
         return hasCtry ? self.country : (hasReg ? self.region : "")
 
-    sync fn idKey() -> String = f"{self.name}|{JMath.round(self.lat * 100.0) as i64}|{JMath.round(self.lon * 100.0) as i64}"
+    fn idKey() -> String = f"{self.name}|{JMath.round(self.lat * 100.0) as i64}|{JMath.round(self.lon * 100.0) as i64}"
 
 class HourlyPoint:
     hourLabel: String
@@ -109,11 +109,11 @@ class WeatherSnapshot:
     precipBars: ArrayList = ArrayList()
 
 object WeatherFormat:
-    static sync fn formatTemp(t: i32) -> String = t > 0 ? f"+{t}°" : f"{t}°"
+    static fn formatTemp(t: i32) -> String = t > 0 ? f"+{t}°" : f"{t}°"
 
-    static sync fn isRainyCode(code: i32) -> bool = (code >= 51 and code <= 67) or (code >= 80 and code <= 82) or (code >= 95 and code <= 99)
+    static fn isRainyCode(code: i32) -> bool = (code >= 51 and code <= 67) or (code >= 80 and code <= 82) or (code >= 95 and code <= 99)
 
-    static sync fn describeWmo(code: i32, isDay: bool) -> String:
+    static fn describeWmo(code: i32, isDay: bool) -> String:
         when code:
             0 -> return isDay ? "Ясно" : "Ясная ночь"
             1 -> return "Преимущественно ясно"
@@ -131,7 +131,7 @@ object WeatherFormat:
             80, 81 -> return "Ливневый дождь"
             else -> return code >= 95 ? "Гроза с ливнем" : "Облачно"
 
-    static sync fn sceneKeyForWmo(code: i32, isDay: bool) -> String:
+    static fn sceneKeyForWmo(code: i32, isDay: bool) -> String:
         if code >= 95:
             return "thunder"
         if (code >= 71 and code <= 77) or code == 85 or code == 86:
@@ -146,17 +146,17 @@ object WeatherFormat:
             return "overcast"
         return not isDay ? "clear_night" : (code == 0 ? "clear_day" : "cloudy")
 
-    static sync fn iconForWmo(code: i32, isDay: bool) -> String:
+    static fn iconForWmo(code: i32, isDay: bool) -> String:
         if isRainyCode(code) or (code >= 71 and code <= 86) or not isDay:
             return "menu_night_mode_24_solar"
         return code <= 2 ? "menu_day_mode_solar" : "menu_night_mode_24_solar"
 
-    static sync fn hpaToMmHg(hpa: f64) -> i32 = JMath.round(hpa * 0.750062) as i32
+    static fn hpaToMmHg(hpa: f64) -> i32 = JMath.round(hpa * 0.750062) as i32
 
-    static sync fn pressureDesc(mmHg: i32) -> String = mmHg < 746 ? "Пониженное · Циклон" : (mmHg > 764 ? "Повышенное · Антициклон" : "Стабильное · Норма")
+    static fn pressureDesc(mmHg: i32) -> String = mmHg < 746 ? "Пониженное · Циклон" : (mmHg > 764 ? "Повышенное · Антициклон" : "Стабильное · Норма")
 
-    static sync fn compassDir(deg: f64) -> String:
-        let d = deg
+    static fn compassDir(deg: f64) -> String:
+        var d = deg
         while d < 0.0:
             d += 360.0
         while d >= 360.0:
@@ -171,26 +171,26 @@ object WeatherFormat:
             6 -> return "З"
             else -> return "СЗ"
 
-    static sync fn uvLabel(uv: f32) -> String = uv < 3.0f ? "Низк." : (uv < 6.0f ? "Умер." : (uv < 8.0f ? "Высок." : "Очень выс."))
+    static fn uvLabel(uv: f32) -> String = uv < 3.0f ? "Низк." : (uv < 6.0f ? "Умер." : (uv < 8.0f ? "Высок." : "Очень выс."))
 
-    static sync fn aqiTitle(aqi: i32) -> String = aqi <= 20 ? f"{aqi} · Идеальное" : (aqi <= 40 ? f"{aqi} · Отличное" : (aqi <= 60 ? f"{aqi} · Умеренное" : (aqi <= 80 ? f"{aqi} · Среднее" : f"{aqi} · Повышенное")))
+    static fn aqiTitle(aqi: i32) -> String = aqi <= 20 ? f"{aqi} · Идеальное" : (aqi <= 40 ? f"{aqi} · Отличное" : (aqi <= 60 ? f"{aqi} · Умеренное" : (aqi <= 80 ? f"{aqi} · Среднее" : f"{aqi} · Повышенное")))
 
-    static sync fn aqiDesc(aqi: i32, rainy: bool) -> String:
+    static fn aqiDesc(aqi: i32, rainy: bool) -> String:
         if aqi <= 20:
             return rainy ? "Дождь полностью очистил воздух от пыли." : "Идеально чистый воздух, отлично для прогулок."
         if aqi <= 40:
             return "Воздух чистый, комфортные условия на улице."
         return aqi <= 60 ? "Приемлемое качество воздуха для большинства людей." : "Повышенная концентрация частиц PM2.5 в воздухе."
 
-    static sync fn format1Dec(v: f32) -> String:
+    static fn format1Dec(v: f32) -> String:
         val tenths = JMath.round((v as f64) * 10.0) as i32
         val absT = tenths < 0 ? -tenths : tenths
         return f"{tenths < 0 ? "-" : ""}{absT / 10}.{absT % 10}"
 
-    static sync fn dayOfWeekRu(isoDate: String) -> String:
+    static fn dayOfWeekRu(isoDate: String) -> String:
         guard isoDate != null and isoDate.length() >= 10 else: return "День"
         try:
-            let y = java.lang.Integer.parseInt(isoDate.substring(0, 4))
+            var y = java.lang.Integer.parseInt(isoDate.substring(0, 4))
             val m = java.lang.Integer.parseInt(isoDate.substring(5, 7))
             val d = java.lang.Integer.parseInt(isoDate.substring(8, 10))
             val tArr: [i32] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]
@@ -207,21 +207,21 @@ object WeatherFormat:
         catch _e:
             return "День"
 
-    static sync fn extractTimeHHMM(isoDateTime: String) -> String:
+    static fn extractTimeHHMM(isoDateTime: String) -> String:
         guard isoDateTime != null else: return "00:00"
         val tIdx = isoDateTime.indexOf("T")
         return (tIdx >= 0 and isoDateTime.length() >= tIdx + 6) ? isoDateTime.substring(tIdx + 1, tIdx + 6) : "00:00"
 
-    static sync fn parseTimeMinutes(hhmm: String) -> i32:
+    static fn parseTimeMinutes(hhmm: String) -> i32:
         guard hhmm != null and hhmm.length() >= 5 else: return 720
         try:
             return java.lang.Integer.parseInt(hhmm.substring(0, 2)) * 60 + java.lang.Integer.parseInt(hhmm.substring(3, 5))
         catch _e:
             return 720
 
-    static sync fn formatDaylight(secs: f64) -> String = f"Световой день {((secs / 60.0) as i32) / 60} ч {((secs / 60.0) as i32) % 60} мин"
+    static fn formatDaylight(secs: f64) -> String = f"Световой день {((secs / 60.0) as i32) / 60} ч {((secs / 60.0) as i32) % 60} мин"
 
-    static sync fn buildDemoSnapshot(cityName: String, rainy: bool) -> WeatherSnapshot:
+    static fn buildDemoSnapshot(cityName: String, rainy: bool) -> WeatherSnapshot:
         val s = WeatherSnapshot()
         with s:
             s.cityName = cityName
@@ -292,31 +292,31 @@ object WeatherStore:
     static memSnapCache: HashMap = HashMap()
     static seededDefaults: ArrayList = null
 
-    static sync fn prefs(ctx: Context) -> SharedPreferences = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    static fn prefs(ctx: Context) -> SharedPreferences = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    static sync fn seedDefaults(list: ArrayList) -> void:
+    static fn seedDefaults(list: ArrayList) -> void:
         if list != null and list.size() > 0:
             seededDefaults = list
 
-    static sync fn putMemSnapshot(city: WeatherCity, snap: WeatherSnapshot) -> void:
+    static fn putMemSnapshot(city: WeatherCity, snap: WeatherSnapshot) -> void:
         guard city != null and snap != null else: return
         if memSnapCache.size() >= 24:
             memSnapCache.clear()
         memSnapCache.put(city.idKey(), snap)
 
-    static sync fn getMemSnapshot(city: WeatherCity) -> WeatherSnapshot = city != null ? (memSnapCache.get(city.idKey()) as? WeatherSnapshot) : null
+    static fn getMemSnapshot(city: WeatherCity) -> WeatherSnapshot = city != null ? (memSnapCache.get(city.idKey()) as? WeatherSnapshot) : null
 
-    static sync fn clearMemCache() -> void:
+    static fn clearMemCache() -> void:
         memSnapCache.clear()
 
-    static sync fn defaultCities() -> ArrayList:
+    static fn defaultCities() -> ArrayList:
         if seededDefaults != null and seededDefaults.size() > 0:
             return seededDefaults
         val list = ArrayList()
         list.add(WeatherCity("Москва", "Москва", "Россия", 55.7558, 37.6173))
         return list
 
-    static sync fn loadCities(ctx: Context) -> ArrayList:
+    static fn loadCities(ctx: Context) -> ArrayList:
         guard ctx != null else: return defaultCities()
         val raw = prefs(ctx).getString(KEY_CITIES, null)
         if raw == null or raw.length() < 4:
@@ -336,7 +336,7 @@ object WeatherStore:
             return defaultCities()
         return defaultCities()
 
-    static sync fn saveCities(ctx: Context, cities: ArrayList) -> void:
+    static fn saveCities(ctx: Context, cities: ArrayList) -> void:
         guard ctx != null and cities != null else: return
         try:
             val arr = JSONArray()
@@ -354,30 +354,30 @@ object WeatherStore:
         catch _e:
             return
 
-    static sync fn getActiveIndex(ctx: Context, count: i32) -> i32:
+    static fn getActiveIndex(ctx: Context, count: i32) -> i32:
         guard ctx != null and count > 0 else: return 0
         val idx = prefs(ctx).getInt(KEY_ACTIVE_IDX, 0)
         return (idx >= 0 and idx < count) ? idx : 0
 
-    static sync fn setActiveIndex(ctx: Context, idx: i32) -> void:
+    static fn setActiveIndex(ctx: Context, idx: i32) -> void:
         if ctx != null:
             prefs(ctx).edit().putInt(KEY_ACTIVE_IDX, idx).apply()
 
-    static sync fn saveDrawerPlacement(ctx: Context, visible: bool, idx: i32) -> void:
+    static fn saveDrawerPlacement(ctx: Context, visible: bool, idx: i32) -> void:
         if ctx != null:
             prefs(ctx).edit().putBoolean(KEY_DRAWER_VISIBLE, visible).putInt(KEY_DRAWER_INDEX, idx).apply()
 
-    static sync fn isDrawerVisible(ctx: Context) -> bool = ctx != null ? prefs(ctx).getBoolean(KEY_DRAWER_VISIBLE, true) : true
-    static sync fn getDrawerIndex(ctx: Context) -> i32 = ctx != null ? prefs(ctx).getInt(KEY_DRAWER_INDEX, -1) : -1
+    static fn isDrawerVisible(ctx: Context) -> bool = ctx != null ? prefs(ctx).getBoolean(KEY_DRAWER_VISIBLE, true) : true
+    static fn getDrawerIndex(ctx: Context) -> i32 = ctx != null ? prefs(ctx).getInt(KEY_DRAWER_INDEX, -1) : -1
 
-    static sync fn saveLastSummary(ctx: Context, tempStr: String, rainy: bool) -> void:
+    static fn saveLastSummary(ctx: Context, tempStr: String, rainy: bool) -> void:
         if ctx != null:
             prefs(ctx).edit().putString(KEY_LAST_TEMP, tempStr).putBoolean(KEY_LAST_RAINY, rainy).apply()
 
-    static sync fn getLastTemp(ctx: Context) -> String = ctx != null ? prefs(ctx).getString(KEY_LAST_TEMP, "") : ""
-    static sync fn getLastRainy(ctx: Context) -> bool = ctx != null ? prefs(ctx).getBoolean(KEY_LAST_RAINY, false) : false
+    static fn getLastTemp(ctx: Context) -> String = ctx != null ? prefs(ctx).getString(KEY_LAST_TEMP, "") : ""
+    static fn getLastRainy(ctx: Context) -> bool = ctx != null ? prefs(ctx).getBoolean(KEY_LAST_RAINY, false) : false
 
-    static sync fn saveCityPreview(ctx: Context, city: WeatherCity, tempStr: String, cond: String, hiLo: String, rainy: bool) -> void:
+    static fn saveCityPreview(ctx: Context, city: WeatherCity, tempStr: String, cond: String, hiLo: String, rainy: bool) -> void:
         guard ctx != null and city != null else: return
         try:
             val o = JSONObject()
@@ -389,7 +389,7 @@ object WeatherStore:
         catch _e:
             return
 
-    static sync fn saveCachedForecast(ctx: Context, city: WeatherCity, rawJson: String, aqiVal: i32) -> void:
+    static fn saveCachedForecast(ctx: Context, city: WeatherCity, rawJson: String, aqiVal: i32) -> void:
         guard ctx != null and city != null and rawJson != null and rawJson.length() >= 10 else: return
         try:
             val key = city.idKey()
@@ -397,10 +397,10 @@ object WeatherStore:
         catch _e:
             return
 
-    static sync fn loadCachedForecastJson(ctx: Context, city: WeatherCity) -> String = (ctx != null and city != null) ? prefs(ctx).getString(f"snap_json_{city.idKey()}", null) : null
-    static sync fn loadCachedForecastAqi(ctx: Context, city: WeatherCity) -> i32 = (ctx != null and city != null) ? prefs(ctx).getInt(f"snap_aqi_{city.idKey()}", 24) : 24
+    static fn loadCachedForecastJson(ctx: Context, city: WeatherCity) -> String = (ctx != null and city != null) ? prefs(ctx).getString(f"snap_json_{city.idKey()}", null) : null
+    static fn loadCachedForecastAqi(ctx: Context, city: WeatherCity) -> i32 = (ctx != null and city != null) ? prefs(ctx).getInt(f"snap_aqi_{city.idKey()}", 24) : 24
 
-    static sync fn getCachedForecastAgeMs(ctx: Context, city: WeatherCity) -> i64:
+    static fn getCachedForecastAgeMs(ctx: Context, city: WeatherCity) -> i64:
         guard ctx != null and city != null else: return 999999999 as i64
         val ts = prefs(ctx).getLong(f"snap_ts_{city.idKey()}", 0 as i64)
         if ts <= (0 as i64):
@@ -408,7 +408,7 @@ object WeatherStore:
         val diff = System.currentTimeMillis() - ts
         return diff >= (0 as i64) ? diff : (0 as i64)
 
-    static sync fn clearCityCache(ctx: Context, city: WeatherCity) -> void:
+    static fn clearCityCache(ctx: Context, city: WeatherCity) -> void:
         guard city != null else: return
         val key = city.idKey()
         memSnapCache.remove(key)
@@ -418,7 +418,7 @@ object WeatherStore:
         catch _e:
             return
 
-    static sync fn loadCityPreview(ctx: Context, city: WeatherCity) -> [String]:
+    static fn loadCityPreview(ctx: Context, city: WeatherCity) -> [String]:
         guard ctx != null and city != null else: return null
         val raw = prefs(ctx).getString(f"prev_{city.idKey()}", null)
         guard raw != null and raw.length() >= 4 else: return null
@@ -429,8 +429,8 @@ object WeatherStore:
         catch _e:
             return null
 
-    static sync fn formatCoord(v: f64) -> String:
-        let scaled = JMath.round(v * 10000.0)
+    static fn formatCoord(v: f64) -> String:
+        var scaled = JMath.round(v * 10000.0)
         val neg = scaled < (0 as i64)
         if neg:
             scaled = -scaled

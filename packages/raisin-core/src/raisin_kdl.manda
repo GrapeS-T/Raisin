@@ -24,7 +24,7 @@ class _KdlSingleNodePatcher implements RaisinCallbacks.RaisinNodePatcher:
         self.localsCopy = localsCopy
 
     @override
-    sync fn rebuildNode(store: RaisinStore) -> RaisinNode:
+    fn rebuildNode(store: RaisinStore) -> RaisinNode:
         guard self.kn != null else: return null
         return KdlCompiledDocument.buildRaisinNodeShallow(self.kn, self.tag, store, self.localsCopy)
 
@@ -44,13 +44,13 @@ class KdlParser:
         if self.len > 0 and (self.src.charAt(0) as i32) == 0xFEFF:
             self.pos = 1
 
-    sync fn peek(offset: i32 = 0) -> i32:
+    fn peek(offset: i32 = 0) -> i32:
         val idx = self.pos + offset
         if idx < 0 or idx >= self.len:
             return -1
         return self.src.charAt(idx) as i32
 
-    sync fn advance() -> i32:
+    fn advance() -> i32:
         if self.pos >= self.len:
             return -1
         val ch = self.src.charAt(self.pos) as i32
@@ -59,13 +59,13 @@ class KdlParser:
             self.line = self.line + 1
         return ch
 
-    sync fn isNewline(c: i32) -> bool:
+    fn isNewline(c: i32) -> bool:
         return c == 10 or c == 13 or c == 0x85 or c == 0x0C or c == 0x2028 or c == 0x2029
 
-    sync fn isHorizSpace(c: i32) -> bool:
+    fn isHorizSpace(c: i32) -> bool:
         return c == 32 or c == 9 or c == 0xA0 or c == 0x1680 or c == 0x202F or c == 0x205F or c == 0x3000
 
-    sync fn isIdentDisallowed(c: i32) -> bool:
+    fn isIdentDisallowed(c: i32) -> bool:
         if c < 0 or c <= 0x20 or c == 0x7F:
             return true
         if c == 40 or c == 41 or c == 123 or c == 125 or c == 91 or c == 93:
@@ -74,10 +74,10 @@ class KdlParser:
             return true
         return self.isNewline(c) or self.isHorizSpace(c)
 
-    sync fn skipBlockComment() -> void:
+    fn skipBlockComment() -> void:
         self.advance()
         self.advance()
-        let depth = 1
+        var depth = 1
         while self.pos < self.len and depth > 0:
             val c = self.peek(0)
             val n = self.peek(1)
@@ -92,11 +92,11 @@ class KdlParser:
             else:
                 self.advance()
 
-    sync fn skipLineComment() -> void:
+    fn skipLineComment() -> void:
         while self.pos < self.len and not self.isNewline(self.peek(0)):
             self.advance()
 
-    sync fn skipNodeSpace() -> void:
+    fn skipNodeSpace() -> void:
         while self.pos < self.len:
             val c = self.peek(0)
             if self.isHorizSpace(c):
@@ -120,7 +120,7 @@ class KdlParser:
             else:
                 break
 
-    sync fn skipInterNode() -> void:
+    fn skipInterNode() -> void:
         while self.pos < self.len:
             val c = self.peek(0)
             if self.isHorizSpace(c) or self.isNewline(c) or c == 59:
@@ -132,7 +132,7 @@ class KdlParser:
             else:
                 break
 
-    sync fn skipWsAndNewlines() -> void:
+    fn skipWsAndNewlines() -> void:
         while self.pos < self.len:
             val c = self.peek(0)
             if self.isHorizSpace(c) or self.isNewline(c):
@@ -144,7 +144,7 @@ class KdlParser:
             else:
                 break
 
-    sync fn parseDocument() -> ArrayList:
+    fn parseDocument() -> ArrayList:
         val nodes = ArrayList()
         while self.pos < self.len:
             self.skipInterNode()
@@ -163,7 +163,7 @@ class KdlParser:
                 nodes.add(node)
         return nodes
 
-    sync fn parseTypeAnnotation() -> String:
+    fn parseTypeAnnotation() -> String:
         if self.peek(0) != 40:
             return ""
         self.advance()
@@ -175,7 +175,7 @@ class KdlParser:
         self.skipNodeSpace()
         return ty
 
-    sync fn parseNode() -> KdlNode:
+    fn parseNode() -> KdlNode:
         val typeAnn = self.parseTypeAnnotation()
         val name = self.parseStringOrIdent()
         if name.length() == 0:
@@ -197,7 +197,7 @@ class KdlParser:
                 self.skipLineComment()
                 break
 
-            let entrySlashed = false
+            var entrySlashed = false
             if c == 47 and self.peek(1) == 45:
                 entrySlashed = true
                 self.advance()
@@ -216,7 +216,7 @@ class KdlParser:
 
             val savedPos = self.pos
             val savedLine = self.line
-            let parsedProp = false
+            var parsedProp = false
             if nc != 40 and not (nc == 35 and self.peek(1) != 34 and self.peek(1) != 35):
                 val maybeKey = self.tryReadPropKey()
                 if maybeKey != null:
@@ -237,7 +237,7 @@ class KdlParser:
 
         return node
 
-    sync fn parseChildrenBlock() -> ArrayList:
+    fn parseChildrenBlock() -> ArrayList:
         val kids = ArrayList()
         while self.pos < self.len:
             self.skipInterNode()
@@ -256,7 +256,7 @@ class KdlParser:
                 kids.add(child)
         return kids
 
-    sync fn tryReadPropKey() -> String:
+    fn tryReadPropKey() -> String:
         val key = self.parseStringOrIdent()
         if key.length() == 0:
             return null
@@ -267,7 +267,7 @@ class KdlParser:
         self.skipNodeSpace()
         return key
 
-    sync fn parseStringOrIdent() -> String:
+    fn parseStringOrIdent() -> String:
         val c = self.peek(0)
         if c == 34:
             return self.parseQuotedString()
@@ -277,14 +277,14 @@ class KdlParser:
             return ""
         return self.parseBareIdent()
 
-    sync fn isRawStringStart() -> bool:
-        let off = 0
+    fn isRawStringStart() -> bool:
+        var off = 0
         while self.peek(off) == 35:
             off = off + 1
         return off > 0 and self.peek(off) == 34
 
-    sync fn parseRawString() -> String:
-        let hashes = 0
+    fn parseRawString() -> String:
+        var hashes = 0
         while self.peek(0) == 35:
             self.advance()
             hashes = hashes + 1
@@ -301,7 +301,7 @@ class KdlParser:
             val sb = StringBuilder()
             while self.pos < self.len:
                 if self.peek(0) == 34 and self.peek(1) == 34 and self.peek(2) == 34:
-                    let matched = true
+                    var matched = true
                     for h in 0..hashes:
                         if self.peek(3 + h) != 35:
                             matched = false
@@ -320,7 +320,7 @@ class KdlParser:
         val sb = StringBuilder()
         while self.pos < self.len:
             if self.peek(0) == 34:
-                let matched = true
+                var matched = true
                 for h in 0..hashes:
                     if self.peek(1 + h) != 35:
                         matched = false
@@ -333,7 +333,7 @@ class KdlParser:
             sb.appendCodePoint(self.advance())
         return sb.toString()
 
-    sync fn parseQuotedString() -> String:
+    fn parseQuotedString() -> String:
         val isMulti = (self.peek(0) == 34 and self.peek(1) == 34 and self.peek(2) == 34)
         if isMulti:
             self.advance()
@@ -370,7 +370,7 @@ class KdlParser:
                 sb.appendCodePoint(self.advance())
         return sb.toString()
 
-    sync fn appendEscape(sb: StringBuilder) -> void:
+    fn appendEscape(sb: StringBuilder) -> void:
         self.advance()
         val e = self.advance()
         if e < 0:
@@ -406,13 +406,13 @@ class KdlParser:
                     sb.append("\\")
                     sb.appendCodePoint(e)
 
-    sync fn parseBareIdent() -> String:
+    fn parseBareIdent() -> String:
         val start = self.pos
         while self.pos < self.len and not self.isIdentDisallowed(self.peek(0)):
             self.advance()
         return self.src.substring(start, self.pos)
 
-    sync fn parseValue() -> RaisinValue:
+    fn parseValue() -> RaisinValue:
         val c = self.peek(0)
         if c < 0:
             return RaisinValue.nullVal()
@@ -443,7 +443,7 @@ class KdlParser:
 
         return RaisinValue.ofString(raw)
 
-    static sync fn dedentMultiline(raw: String) -> String:
+    static fn dedentMultiline(raw: String) -> String:
         val lastNl = raw.lastIndexOf("\n")
         if lastNl < 0:
             return raw
@@ -453,13 +453,13 @@ class KdlParser:
         if indentLen == 0:
             return body
         val out = StringBuilder()
-        let start = 0
+        var start = 0
         val n = body.length()
-        let first = true
+        var first = true
         while start <= n:
             val nl = body.indexOf("\n", start)
             val lineEnd = nl >= 0 ? nl : n
-            let lineStr = body.substring(start, lineEnd)
+            var lineStr = body.substring(start, lineEnd)
             if lineStr.startsWith(indent):
                 lineStr = lineStr.substring(indentLen)
             if not first:
@@ -471,13 +471,13 @@ class KdlParser:
             start = nl + 1
         return out.toString()
 
-    static sync fn tryParseKdlNumber(raw: String) -> RaisinValue:
+    static fn tryParseKdlNumber(raw: String) -> RaisinValue:
         val n = raw.length()
         if n == 0:
             return null
         val first = raw.charAt(0) as i32
-        let startIdx = 0
-        let neg = false
+        var startIdx = 0
+        var neg = false
         if first == 45:
             neg = true
             startIdx = 1
@@ -545,7 +545,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         self.stateOrder = ArrayList()
 
     @override
-    sync fn initStore(store: RaisinStore) -> void:
+    fn initStore(store: RaisinStore) -> void:
         guard store != null else: return
         val n = self.stateOrder.size()
         for i in 0..n:
@@ -556,7 +556,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                     store.set(k, v)
 
     @override
-    sync fn evaluate(store: RaisinStore) -> RaisinNode:
+    fn evaluate(store: RaisinStore) -> RaisinNode:
         val st = store != null ? store : RaisinStore.create()
         val locals = HashMap()
         val built = ArrayList()
@@ -566,7 +566,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             val kn = self.rootNodes.get(i) as? KdlNode
             if kn != null:
                 evalKdlNode(kn, st, locals, built, structural)
-        let root: RaisinNode = null
+        var root: RaisinNode = null
         if built.size() == 1:
             root = built.get(0) as? RaisinNode
         else:
@@ -581,7 +581,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                 root.addStructuralSlot(structural.get(i) as? String)
         return root
 
-    static sync fn lookupValue(name: String, store: RaisinStore, locals: HashMap) -> RaisinValue:
+    static fn lookupValue(name: String, store: RaisinStore, locals: HashMap) -> RaisinValue:
         if name == null or name.length() == 0:
             return RaisinValue.nullVal()
         if locals != null and locals.containsKey(name):
@@ -591,8 +591,8 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         if dot > 0 and locals != null:
             val rootKey = name.substring(0, dot)
             if locals.containsKey(rootKey):
-                let cur = locals.get(rootKey) as? RaisinValue
-                let pos = dot + 1
+                var cur = locals.get(rootKey) as? RaisinValue
+                var pos = dot + 1
                 while pos <= name.length() and cur != null and not cur.isNull():
                     val nextDot = name.indexOf(".", pos)
                     val seg = nextDot >= 0 ? name.substring(pos, nextDot) : name.substring(pos)
@@ -606,13 +606,13 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                 return RaisinValue.ofString(RaisinI18n.t(name.substring(2)))
         return store != null ? store.get(name) : RaisinValue.nullVal()
 
-    static sync fn interpolate(raw: String, store: RaisinStore, locals: HashMap = null) -> String:
+    static fn interpolate(raw: String, store: RaisinStore, locals: HashMap = null) -> String:
         if raw == null or raw.length() == 0:
             return ""
         if raw.indexOf("${") < 0 and raw.indexOf("\\(") < 0:
             return raw
         val sb = StringBuilder()
-        let i = 0
+        var i = 0
         val n = raw.length()
         while i < n:
             val ci = raw.charAt(i) as i32
@@ -636,7 +636,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             i = i + 1
         return sb.toString()
 
-    static sync fn resolveDynamicValue(v: RaisinValue, store: RaisinStore, locals: HashMap = null) -> RaisinValue:
+    static fn resolveDynamicValue(v: RaisinValue, store: RaisinStore, locals: HashMap = null) -> RaisinValue:
         if v == null:
             return null
         if v.kind == RaisinValue.KIND_STRING:
@@ -647,17 +647,17 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             return RaisinValue.ofString(interpolate(s, store, locals))
         return v
 
-    static sync fn propDynValue(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap) -> RaisinValue:
+    static fn propDynValue(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap) -> RaisinValue:
         val raw = kn.getProp(key)
         if raw == null:
             return null
         return resolveDynamicValue(raw, store, locals)
 
-    static sync fn propDynStr(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: String = "") -> String:
+    static fn propDynStr(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: String = "") -> String:
         val v = propDynValue(kn, key, store, locals)
         return (v != null and not v.isNull()) ? v.asText() : fallback
 
-    static sync fn propDynFloat(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: f32) -> f32:
+    static fn propDynFloat(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: f32) -> f32:
         val v = propDynValue(kn, key, store, locals)
         if v == null or v.isNull():
             return fallback
@@ -665,11 +665,11 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             return parseMetricDp(v.strVal, fallback)
         return v.asFloat(fallback)
 
-    static sync fn propDynInt(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: i32) -> i32:
+    static fn propDynInt(kn: KdlNode, key: String, store: RaisinStore, locals: HashMap, fallback: i32) -> i32:
         val v = propDynValue(kn, key, store, locals)
         return (v != null and not v.isNull()) ? v.asInt(fallback) : fallback
 
-    static sync fn resolveBoolProp(kn: KdlNode, key: String, store: RaisinStore, fallback: bool, locals: HashMap = null) -> bool:
+    static fn resolveBoolProp(kn: KdlNode, key: String, store: RaisinStore, fallback: bool, locals: HashMap = null) -> bool:
         val p = kn.getProp(key)
         if p == null:
             return fallback
@@ -682,18 +682,18 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             return false
         return dv.asBool(fallback)
 
-    static sync fn statusBarDp() -> f32:
+    static fn statusBarDp() -> f32:
         return RaisinMetrics.statusBarDp()
 
-    static sync fn navBarDp() -> f32:
+    static fn navBarDp() -> f32:
         return RaisinMetrics.navBarDp()
 
-    static sync fn parseMetricDp(raw: String, fallback: f32) -> f32:
+    static fn parseMetricDp(raw: String, fallback: f32) -> f32:
         if raw == null or raw.length() == 0:
             return fallback
         val s = raw.trim()
-        let base = 0.0f
-        let rest = s
+        var base = 0.0f
+        var rest = s
         if s.startsWith("sb"):
             base = statusBarDp()
             rest = s.substring(2).trim()
@@ -710,7 +710,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         catch _e:
             return fallback
 
-    static sync fn _recordStructural(slotName: String, locals: HashMap, structural: ArrayList) -> void:
+    static fn _recordStructural(slotName: String, locals: HashMap, structural: ArrayList) -> void:
         guard structural != null and slotName != null and slotName.length() > 0 else: return
         val dot = slotName.indexOf(".")
         val rootKey = dot > 0 ? slotName.substring(0, dot) : slotName
@@ -719,7 +719,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         if not structural.contains(rootKey):
             structural.add(rootKey)
 
-    static sync fn evalKdlNode(kn: KdlNode, store: RaisinStore, locals: HashMap, out: ArrayList, structural: ArrayList = null) -> void:
+    static fn evalKdlNode(kn: KdlNode, store: RaisinStore, locals: HashMap, out: ArrayList, structural: ArrayList = null) -> void:
         val tag = kn.name.toLowerCase()
         if tag == "state":
             return
@@ -759,7 +759,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             val slotName = slotArg != null ? slotArg.asText() : kn.propStr("slot", "")
             _recordStructural(slotName, locals, structural)
             val curVal = lookupValue(slotName, store, locals)
-            let cond = false
+            var cond = false
             val eqProp = propDynValue(kn, "eq", store, locals)
             val neqProp = propDynValue(kn, "neq", store, locals)
             val gtProp = propDynValue(kn, "gt", store, locals)
@@ -792,7 +792,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         if node != null:
             out.add(node)
 
-    static sync fn buildRaisinNodeFromKdl(kn: KdlNode, tag: String, store: RaisinStore, locals: HashMap, structural: ArrayList = null) -> RaisinNode:
+    static fn buildRaisinNodeFromKdl(kn: KdlNode, tag: String, store: RaisinStore, locals: HashMap, structural: ArrayList = null) -> RaisinNode:
         if tag == "section":
             val a0 = resolveDynamicValue(kn.argAt(0), store, locals)
             val s0 = a0 != null ? a0.asText() : ""
@@ -823,7 +823,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         if store != null:
             store.beginTrackReads()
         val node = buildRaisinNodeShallow(kn, tag, store, locals)
-        let deps: ArrayList = null
+        var deps: ArrayList = null
         if store != null:
             deps = store.endTrackReads()
         if node != null and deps != null and deps.size() > 0:
@@ -841,13 +841,13 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
 
         return node
 
-    static sync fn buildRaisinNodeShallow(kn: KdlNode, tag: String, store: RaisinStore, locals: HashMap) -> RaisinNode:
+    static fn buildRaisinNodeShallow(kn: KdlNode, tag: String, store: RaisinStore, locals: HashMap) -> RaisinNode:
         val a0 = resolveDynamicValue(kn.argAt(0), store, locals)
         val a1 = resolveDynamicValue(kn.argAt(1), store, locals)
         val s0 = a0 != null ? a0.asText() : ""
         val s1 = a1 != null ? a1.asText() : ""
 
-        let node: RaisinNode = null
+        var node: RaisinNode = null
         when tag:
             "vstack", "column":
                 node = RaisinNode(RaisinNode.KIND_VSTACK)
@@ -1072,11 +1072,11 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         applyKdlCommonStyle(node, kn, store, locals)
         return node
 
-    static sync fn parseGravitySpec(spec: String) -> i32:
+    static fn parseGravitySpec(spec: String) -> i32:
         if spec == null or spec.length() == 0:
             return 0
-        let g = 0
-        let start = 0
+        var g = 0
+        var start = 0
         val n = spec.length()
         while start <= n:
             val bar = spec.indexOf("|", start)
@@ -1096,7 +1096,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
             start = bar + 1
         return g
 
-    static sync fn applyKdlCommonStyle(node: RaisinNode, kn: KdlNode, store: RaisinStore, locals: HashMap) -> void:
+    static fn applyKdlCommonStyle(node: RaisinNode, kn: KdlNode, store: RaisinStore, locals: HashMap) -> void:
         val id = propDynStr(kn, "id", store, locals, "")
         if id.length() > 0:
             node.id(id)
@@ -1268,7 +1268,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                 node.onTapEmit(onTap, propDynStr(kn, "payload", store, locals, ""))
 
 object RaisinKdl:
-    static sync fn parse(source: String) -> ArrayList:
+    static fn parse(source: String) -> ArrayList:
         val t0 = RaisinDebug.profNowNs()
         val parser = KdlParser(source)
         val nodes = parser.parseDocument()
@@ -1280,7 +1280,7 @@ object RaisinKdl:
             RaisinDebug.d("RaisinKdl", f"Parsed KDL 2.0 ({nodes.size()} top-level node(s)) in {RaisinDebug.profFormatUs(dt)}")
         return nodes
 
-    static sync fn compile(source: String) -> KdlCompiledDocument:
+    static fn compile(source: String) -> KdlCompiledDocument:
         val t0 = RaisinDebug.profNowNs()
         val parser = KdlParser(source)
         val nodes = parser.parseDocument()

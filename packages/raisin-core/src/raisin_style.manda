@@ -178,28 +178,28 @@ class RaisinStyle:
         self.animDurationMs = 0
         self.accessibilityLabel = ""
 
-    sync fn hasAnyCorner() -> bool:
+    fn hasAnyCorner() -> bool:
         if self.cornerRadiusDp > 0.0f or self.cornerRadiusDp == -2.0f:
             return true
         return self.cornerTL > 0.0f or self.cornerTR > 0.0f or self.cornerBR > 0.0f or self.cornerBL > 0.0f
 
-    sync fn hasPerCornerRadii() -> bool:
+    fn hasPerCornerRadii() -> bool:
         return self.cornerTL >= 0.0f or self.cornerTR >= 0.0f or self.cornerBR >= 0.0f or self.cornerBL >= 0.0f
 
-    sync fn hasBackground() -> bool:
+    fn hasBackground() -> bool:
         return (self.bgToken != null and self.bgToken.length() > 0) or (self.bgGradient != null and self.bgGradient.length() > 0) or self.bgKey >= 0
 
-    sync fn hasForeground() -> bool:
+    fn hasForeground() -> bool:
         return (self.fgToken != null and self.fgToken.length() > 0) or self.fgKey >= 0
 
-    sync fn hasTint() -> bool:
+    fn hasTint() -> bool:
         return (self.tintToken != null and self.tintToken.length() > 0) or self.tintKey >= 0
 
-    sync fn hasBorder() -> bool:
+    fn hasBorder() -> bool:
         return self.borderWidthDp > 0.0f and self.borderToken != null and self.borderToken.length() > 0
 
-    sync fn surfaceHash() -> i64:
-        let h: i64 = 17 as i64
+    fn surfaceHash() -> i64:
+        var h: i64 = 17 as i64
         h = h * (31 as i64) + ((self.hidden ? 1 : 0) as i64)
         h = h * (31 as i64) + ((self.disabled ? 1 : 0) as i64)
         h = h * (31 as i64) + ((self.opacity * 1000.0f) as i64)
@@ -235,8 +235,8 @@ class RaisinStyle:
         h = h * (31 as i64) + ((self.shimmerEnabled ? 1 : 0) as i64)
         return h
 
-    sync fn textStyleHash() -> i64:
-        let h: i64 = 17 as i64
+    fn textStyleHash() -> i64:
+        var h: i64 = 17 as i64
         h = h * (31 as i64) + (self.fgKey as i64)
         h = h * (31 as i64) + ((self.fgToken != null ? self.fgToken.hashCode() : 0) as i64)
         h = h * (31 as i64) + (self.tintKey as i64)
