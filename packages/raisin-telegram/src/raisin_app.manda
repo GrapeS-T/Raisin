@@ -193,8 +193,7 @@ class RaisinApp implements RaisinRouterBackObserver:
         if want == self.backAnimRegistered:
             return
         try:
-            val empty: [Object] = []
-            val disp = MandaBridge.callMethod(self.hostActivity, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
+            val disp = MandaBridge.callMethod(self.hostActivity, "getOnBackInvokedDispatcher") as? OnBackInvokedDispatcher
             guard disp != null else: return
             if want:
                 if self.backAnimCb == null:
@@ -216,8 +215,7 @@ class RaisinApp implements RaisinRouterBackObserver:
         try:
             val cb = self.backAnimCb as? OnBackAnimationCallback
             if cb != null:
-                val empty: [Object] = []
-                val disp = MandaBridge.callMethod(self.hostActivity, "getOnBackInvokedDispatcher", empty) as? OnBackInvokedDispatcher
+                val disp = MandaBridge.callMethod(self.hostActivity, "getOnBackInvokedDispatcher") as? OnBackInvokedDispatcher
                 if disp != null:
                     disp.unregisterOnBackInvokedCallback(cb)
         catch _e:

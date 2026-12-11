@@ -60,7 +60,7 @@ class _WeatherFragmentHost implements PluginUniversalFragmentDelegate:
         val ab = self.frag.getActionBar()
         if ab != null:
             ab.setAddToContainer(false)
-        MandaBridge.setField(self.frag, "hasOwnBackground", JBool.TRUE)
+        MandaBridge.setBoolField(self.frag, "hasOwnBackground", true)
 
         val backRun: Runnable = || => self.finishHostFragment()
         val updRun: Runnable = || => ExteraWeatherBridge.notifyDrawerRefresh()
@@ -196,19 +196,19 @@ class ExteraWeatherBridge:
     @before(BaseFragment.isSupportEdgeToEdge, "()Z", 20, error_policy = ISOLATE)
     fn onWeatherFragEdgeToEdge(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
-            param.setResult(JBool.TRUE)
+            param.setResultBool(true)
 
     @main_thread
     @before(BaseFragment.drawEdgeNavigationBar, "()Z", 20, error_policy = ISOLATE)
     fn onWeatherFragDrawEdgeNav(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
-            param.setResult(JBool.FALSE)
+            param.setResultBool(false)
 
     @main_thread
     @before(BaseFragment.getNavigationBarColor, "()I", 20, error_policy = ISOLATE)
     fn onWeatherFragNavBarColor(param: MethodHookParam) -> void:
         if param.thisObject != null and weatherFrags.contains(param.thisObject):
-            param.setResult(JInt.valueOf(0))
+            param.setResultInt(0)
 
     static fn applyTransparentSystemBars(frag: BaseFragment) -> void:
         guard frag != null else: return
@@ -246,22 +246,20 @@ class ExteraWeatherBridge:
     @before(BaseFragment.isSwipeBackEnabled, "(Landroid/view/MotionEvent;)Z", 20)
     fn onWeatherFragSwipeBackEnabled(param: MethodHookParam) -> void:
         if param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null and activeCtrl.hasOpenOverlay():
-            param.setResult(JBool.FALSE)
+            param.setResultBool(false)
 
     @main_thread
     @before(PluginUniversalFragment.onBackPressed, "(Z)Z", 20)
     fn onWeatherFragBackPressed(param: MethodHookParam) -> void:
         guard param.thisObject != null and param.thisObject == activeFrag and activeCtrl != null and activeCtrl.hasOpenOverlay() else: return
-        val invObj = param.arg(0) as? JBool
-        if invObj != null and invObj.booleanValue():
+        if param.argBool(0):
             activeCtrl.handleBackPressed()
-        param.setResult(JBool.FALSE)
+        param.setResultBool(false)
 
     @main_thread
     @before(MainMenuHelper.resolveDrawerMenuItems, "(ILcom/exteragram/messenger/drawer/MainMenuHelper$MenuContext;)Ljava/util/List;", 20)
     fn onResolveDrawerMenuItems(param: MethodHookParam) -> void:
-        val idObj = param.arg(0) as? JInt
-        guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
+        guard param.argInt(0) == WEATHER_ITEM_ID else: return
         val info = buildMenuItemInfo(param.arg(1) as? MenuContext)
         if info != null:
             param.setResult(Collections.singletonList(info))
@@ -269,8 +267,7 @@ class ExteraWeatherBridge:
     @main_thread
     @before(MainMenuHelper.resolveMenuItem, "(ILcom/exteragram/messenger/drawer/MainMenuHelper$MenuContext;)Lcom/exteragram/messenger/drawer/MainMenuHelper$MenuItemInfo;", 20)
     fn onResolveMenuItem(param: MethodHookParam) -> void:
-        val idObj = param.arg(0) as? JInt
-        guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
+        guard param.argInt(0) == WEATHER_ITEM_ID else: return
         val info = buildMenuItemInfo(param.arg(1) as? MenuContext)
         if info != null:
             param.setResult(info)
@@ -278,13 +275,12 @@ class ExteraWeatherBridge:
     @main_thread
     @before(MainMenuHelper.addConfiguredItemOption, "(Lorg/telegram/ui/Components/ItemOptions;Lcom/exteragram/messenger/drawer/MainMenuHelper$MenuContext;I)Z", 20)
     fn onAddConfiguredItemOption(param: MethodHookParam) -> void:
-        val idObj = param.arg(2) as? JInt
-        guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
+        guard param.argInt(2) == WEATHER_ITEM_ID else: return
         val options = param.arg(0) as? ItemOptions
         val info = buildMenuItemInfo(param.arg(1) as? MenuContext)
         if options != null and info != null and info.onClick() != null:
             options.add(info.iconRes(), info.text(), info.onClick())
-            param.setResult(JBool.TRUE)
+            param.setResultBool(true)
 
     @main_thread
     @after("com.exteragram.messenger.preferences.appearance.AppNavigationPreferencesActivity", "initItemDetails", "()V", 20)
@@ -344,8 +340,7 @@ class ExteraWeatherBridge:
     )
     fn onDrawerSetMenuItemCall(param: MethodHookParam) -> void:
         param.proceed()
-        val idObj = param.arg(0) as? JInt
-        guard idObj != null and idObj.intValue() == WEATHER_ITEM_ID else: return
+        guard param.argInt(0) == WEATHER_ITEM_ID else: return
         val itemView = param.thisObject as? DrawerMenuItemView
         guard itemView != null and appContext != null else: return
         val tempStr = WeatherStore.getLastTemp(appContext)

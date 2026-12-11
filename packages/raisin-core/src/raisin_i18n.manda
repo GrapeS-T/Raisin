@@ -279,8 +279,8 @@ object RaisinI18n:
         var i = 0
         val n = raw.length()
         while i < n:
-            val ch = raw.charAt(i) as i32
-            if ch == 123:
+            val ch = raw.charAt(i)
+            if ch == '{':
                 val close = raw.indexOf("}", i + 1)
                 if close > i + 1:
                     val ph = raw.substring(i + 1, close)
@@ -289,7 +289,7 @@ object RaisinI18n:
                         sb.append(v != null ? v.toString() : "")
                         i = close + 1
                         continue
-            sb.appendCodePoint(ch)
+            sb.append(ch)
             i = i + 1
         return sb.toString()
 

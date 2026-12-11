@@ -41,7 +41,7 @@ class KdlParser:
         self.pos = 0
         self.line = 1
         self.errors = ArrayList()
-        if self.len > 0 and (self.src.charAt(0) as i32) == 0xFEFF:
+        if self.len > 0 and self.src.charAt(0) == '\uFEFF':
             self.pos = 1
 
     fn peek(offset: i32 = 0) -> i32:
@@ -55,22 +55,22 @@ class KdlParser:
             return -1
         val ch = self.src.charAt(self.pos) as i32
         self.pos = self.pos + 1
-        if ch == 10:
+        if ch == '\n':
             self.line = self.line + 1
         return ch
 
     fn isNewline(c: i32) -> bool:
-        return c == 10 or c == 13 or c == 0x85 or c == 0x0C or c == 0x2028 or c == 0x2029
+        return c == '\n' or c == '\r' or c == 0x85 or c == 0x0C or c == 0x2028 or c == 0x2029
 
     fn isHorizSpace(c: i32) -> bool:
-        return c == 32 or c == 9 or c == 0xA0 or c == 0x1680 or c == 0x202F or c == 0x205F or c == 0x3000
+        return c == ' ' or c == '\t' or c == 0xA0 or c == 0x1680 or c == 0x202F or c == 0x205F or c == 0x3000
 
     fn isIdentDisallowed(c: i32) -> bool:
         if c < 0 or c <= 0x20 or c == 0x7F:
             return true
-        if c == 40 or c == 41 or c == 123 or c == 125 or c == 91 or c == 93:
+        if c == '(' or c == ')' or c == '{' or c == '}' or c == '[' or c == ']':
             return true
-        if c == 47 or c == 92 or c == 34 or c == 35 or c == 59 or c == 61:
+        if c == '/' or c == '\\' or c == '"' or c == '#' or c == ';' or c == '=':
             return true
         return self.isNewline(c) or self.isHorizSpace(c)
 
@@ -81,11 +81,11 @@ class KdlParser:
         while self.pos < self.len and depth > 0:
             val c = self.peek(0)
             val n = self.peek(1)
-            if c == 47 and n == 42:
+            if c == '/' and n == '*':
                 self.advance()
                 self.advance()
                 depth = depth + 1
-            elif c == 42 and n == 47:
+            elif c == '*' and n == '/':
                 self.advance()
                 self.advance()
                 depth = depth - 1
@@ -101,18 +101,18 @@ class KdlParser:
             val c = self.peek(0)
             if self.isHorizSpace(c):
                 self.advance()
-            elif c == 47 and self.peek(1) == 42:
+            elif c == '/' and self.peek(1) == '*':
                 self.skipBlockComment()
-            elif c == 92:
+            elif c == '\\':
                 self.advance()
-                while self.pos < self.len and (self.isHorizSpace(self.peek(0)) or (self.peek(0) == 47 and self.peek(1) == 42)):
-                    if self.peek(0) == 47:
+                while self.pos < self.len and (self.isHorizSpace(self.peek(0)) or (self.peek(0) == '/' and self.peek(1) == '*')):
+                    if self.peek(0) == '/':
                         self.skipBlockComment()
                     else:
                         self.advance()
-                if self.peek(0) == 47 and self.peek(1) == 47:
+                if self.peek(0) == '/' and self.peek(1) == '/':
                     self.skipLineComment()
-                if self.peek(0) == 13 and self.peek(1) == 10:
+                if self.peek(0) == '\r' and self.peek(1) == '\n':
                     self.advance()
                     self.advance()
                 elif self.isNewline(self.peek(0)):
@@ -123,11 +123,11 @@ class KdlParser:
     fn skipInterNode() -> void:
         while self.pos < self.len:
             val c = self.peek(0)
-            if self.isHorizSpace(c) or self.isNewline(c) or c == 59:
+            if self.isHorizSpace(c) or self.isNewline(c) or c == ';':
                 self.advance()
-            elif c == 47 and self.peek(1) == 47:
+            elif c == '/' and self.peek(1) == '/':
                 self.skipLineComment()
-            elif c == 47 and self.peek(1) == 42:
+            elif c == '/' and self.peek(1) == '*':
                 self.skipBlockComment()
             else:
                 break
@@ -137,9 +137,9 @@ class KdlParser:
             val c = self.peek(0)
             if self.isHorizSpace(c) or self.isNewline(c):
                 self.advance()
-            elif c == 47 and self.peek(1) == 47:
+            elif c == '/' and self.peek(1) == '/':
                 self.skipLineComment()
-            elif c == 47 and self.peek(1) == 42:
+            elif c == '/' and self.peek(1) == '*':
                 self.skipBlockComment()
             else:
                 break
@@ -150,10 +150,10 @@ class KdlParser:
             self.skipInterNode()
             if self.pos >= self.len:
                 break
-            if self.peek(0) == 125:
+            if self.peek(0) == '}':
                 self.advance()
                 break
-            val slashdash = (self.peek(0) == 47 and self.peek(1) == 45)
+            val slashdash = (self.peek(0) == '/' and self.peek(1) == '-')
             if slashdash:
                 self.advance()
                 self.advance()
@@ -164,13 +164,13 @@ class KdlParser:
         return nodes
 
     fn parseTypeAnnotation() -> String:
-        if self.peek(0) != 40:
+        if self.peek(0) != '(':
             return ""
         self.advance()
         self.skipNodeSpace()
         val ty = self.parseStringOrIdent()
         self.skipNodeSpace()
-        if self.peek(0) == 41:
+        if self.peek(0) == ')':
             self.advance()
         self.skipNodeSpace()
         return ty
@@ -475,27 +475,27 @@ class KdlParser:
         val n = raw.length()
         if n == 0:
             return null
-        val first = raw.charAt(0) as i32
+        val first = raw.charAt(0)
         var startIdx = 0
         var neg = false
-        if first == 45:
+        if first == '-':
             neg = true
             startIdx = 1
-        elif first == 43:
+        elif first == '+':
             startIdx = 1
         if startIdx >= n:
             return null
-        val d0 = raw.charAt(startIdx) as i32
-        if d0 < 48 or d0 > 57:
+        val d0 = raw.charAt(startIdx)
+        if d0 < '0' or d0 > '9':
             return null
 
         val cleanSb = StringBuilder()
         if neg:
             cleanSb.append("-")
         for i in startIdx..n:
-            val code = raw.charAt(i) as i32
-            if code != 95:
-                cleanSb.appendCodePoint(code)
+            val code = raw.charAt(i)
+            if code != '_':
+                cleanSb.append(code)
         val clean = cleanSb.toString()
 
         val absStr = neg ? clean.substring(1) : clean
@@ -615,8 +615,8 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
         var i = 0
         val n = raw.length()
         while i < n:
-            val ci = raw.charAt(i) as i32
-            if i + 1 < n and ci == 36 and (raw.charAt(i + 1) as i32) == 123:
+            val ci = raw.charAt(i)
+            if i + 1 < n and ci == '$' and raw.charAt(i + 1) == '{':
                 val close = raw.indexOf("}", i + 2)
                 if close > i + 2:
                     val expr = raw.substring(i + 2, close).trim()
@@ -624,7 +624,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                     sb.append(v != null ? v.asText() : "")
                     i = close + 1
                     continue
-            if i + 1 < n and ci == 92 and (raw.charAt(i + 1) as i32) == 40:
+            if i + 1 < n and ci == '\\' and raw.charAt(i + 1) == '(':
                 val close = raw.indexOf(")", i + 2)
                 if close > i + 2:
                     val expr = raw.substring(i + 2, close).trim()
@@ -632,7 +632,7 @@ class KdlCompiledDocument implements RaisinCallbacks.RaisinDocumentSource:
                     sb.append(v != null ? v.asText() : "")
                     i = close + 1
                     continue
-            sb.appendCodePoint(ci)
+            sb.append(ci)
             i = i + 1
         return sb.toString()
 

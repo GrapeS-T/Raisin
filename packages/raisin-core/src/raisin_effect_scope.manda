@@ -133,8 +133,7 @@ class RaisinEffectScope implements RaisinCallbacks.RaisinDisposable:
                 val _ = 0
             return
         try:
-            val empty: [Object] = []
-            MandaBridge.callMethod(springObj, "cancel", empty)
+            MandaBridge.callMethod(springObj, "cancel")
         catch _e2:
             val _ = 0
 
